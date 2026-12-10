@@ -12,19 +12,6 @@ Experimental Android host for the official [Unkernel](https://unkernel.dev/) run
 ## Build
 JDK 17, Android SDK 35, Gradle 8.9. Open in Android Studio or run `gradle :app:assembleDebug`. The GitHub Actions workflow installs the required tools and uploads the debug APK as an artifact after build and lint. No Gradle wrapper binary is bundled. Debug signing is not appropriate for a production release.
 
-## GitHub
-Create an empty repository `madshei/unkernel-android` and run from this directory:
-
-```sh
-git init -b main
-git add .
-git commit -m 'Initial Android runtime prototype'
-git remote add origin https://github.com/madshei/unkernel-android.git
-git push -u origin main
-```
-
-Authenticate locally with GitHub CLI or credential manager. Never embed a personal access token in the URL or project. In GitHub Actions select the successful Android APK run and download the Unkernel-Android-debug artifact.
-
 ## Acceptance tests (device required)
 1. Update Android System WebView. Boot with 512 MiB and check JSPI in diagnostics; use `free -m` in guest to verify actual memory.
 2. In upstream Settings > Storage set disk size; reboot as requested, verify with `df -h`. Create a test file and confirm it persists after orderly shutdown and relaunch.
