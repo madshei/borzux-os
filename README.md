@@ -16,15 +16,7 @@ Android-hosted Linux workstation, powered by [Unkernel](https://github.com/pithi
 - A build-time packager checks out a pinned Unkernel release, obtains its release assets and builds the web interface from that source. Kernel, Debian/Alpine images, and desktop output are intended to be embedded in the APK. The application serves its own bundled static files using a read-only loopback HTTP server; it does not fall back to the public website for the top-level page.
 - HTTP Range support is included for distro images. The server sends isolation headers for Web Workers/SMP; actual WebView support is not guaranteed.
 - Apps remain on demand; no additional app packages are preinstalled by Borzux. The official catalog and package/launch logic are retained through the upstream web build. Their behavior in the new origin is not yet verified.
-- The About dialog and the supplied home README template include the approved memorial. Use Home > Copy Linux README command, paste into the Linux terminal, and execute. It creates `~/README.borzux.md` only if absent, leaving your existing README untouched. Automatic first-boot replacement is not implemented.
-
-## Build on GitHub (first integration build)
-
-1. Extract the source archive **into the existing repository working directory**, including `.github`. Do not delete `.git` or force-push. Preserve any unrelated changes.
-2. Commit and push on a branch (recommended); see `git diff` before pushing.
-3. Open Actions → **Borzux OS APK** → the latest run. Inspect `Package pinned upstream runtime`, `Build APK` and `Verify APK contains local boot assets`.
-4. If they succeed, download **Borzux-OS-v0.2.0-alpha** from Artifacts. Extract the ZIP and install the APK only for testing.
-
+- 
 The workflow requires network access to public GitHub/npm resources at build time. It does not need a personal access token. It uses the repository's built-in `github.token` only for the public release metadata request. `upstream-ref.txt` pins the upstream release. The current build is experimental: the release asset list, upstream static output and compatibility with the WebView host have not been tested end-to-end here. If upstream changes or static routes/assets are missing, the workflow may fail before producing an APK. Do not treat artifact verification as proof of a successful Linux boot.
 
 ### Local developer build
