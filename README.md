@@ -1,39 +1,59 @@
-# Unkernel Android — 0.1.0-alpha
+# Borzux OS — Beyond the Kernel
 
-Experimental Android host for the official [Unkernel](https://unkernel.dev/) runtime. The Linux kernel runs on the device as WebAssembly when the installed Android System WebView supports the required features. This is a hosted-runtime prototype, not an offline/native SDK port. Upstream code and assets are loaded from the official site, not bundled or redistributed here.
+**v0.2.0-alpha · Madshei**  
+Android-hosted Linux workstation, powered by [Unkernel](https://github.com/pithings/unkernel).
 
-## Features and limitations
-- Native Android launcher, saved RAM selection (128–4096 MiB, capped conservatively according to device RAM), network and JIT options. Documented URL parameters configure the upstream boot.
-- Real upstream desktop, terminal, app catalog, and disk settings are accessible in the embedded page. Disk capacity is configured in Settings > Storage > Disk size; it is not a native Android quota. Upstream app and storage functionality is unverified on WebView.
-- WebView origin storage persists across ordinary launches; do not clear application data. Blob export is not implemented. Guest networking may use the upstream proxy.
-- No JavaScript-to-native privileged bridge; top-level navigation limited to HTTPS unkernel.dev. No camera/microphone permissions. No background service or independent multi-VM sessions. WebView process death may stop the kernel.
-- No offline boot guarantee, custom SDK backend, native file sharing, verified GPU support, or signed release APK. Site updates can change behavior.
+![Borzux icon](app/src/main/assets/branding/borzux-icon.png)
 
-## Build
-JDK 17, Android SDK 35, Gradle 8.9. Open in Android Studio or run `gradle :app:assembleDebug`. The GitHub Actions workflow installs the required tools and uploads the debug APK as an artifact after build and lint. No Gradle wrapper binary is bundled. Debug signing is not appropriate for a production release.
+> In loving memory of my brother.  
+> Forever remembered. Never forgotten.
 
-## GitHub
-Create an empty repository `madshei/unkernel-android` and run from this directory:
+## What changed
+
+- Retains the Android application ID `dev.madshei.unkernel`; version code 2.
+- Mountain B branding, density-specific launcher icons, adaptive icon, dark violet native UI, About dialog, and optional desktop glass CSS.
+- Native guest RAM selector, device-dependent safety cap, three memory presets, JIT and networking toggles. Other machine settings (CPU, disk, swap, etc.) and app installation use the original upstream web interface, not simulated controls.
+- A build-time packager checks out a pinned Unkernel release, obtains its release assets and builds the web interface from that source. Kernel, Debian/Alpine images, and desktop output are intended to be embedded in the APK. The application serves its own bundled static files using a read-only loopback HTTP server; it does not fall back to the public website for the top-level page.
+- HTTP Range support is included for distro images. The server sends isolation headers for Web Workers/SMP; actual WebView support is not guaranteed.
+- Apps remain on demand; no additional app packages are preinstalled by Borzux. The official catalog and package/launch logic are retained through the upstream web build. Their behavior in the new origin is not yet verified.
+- The About dialog and the supplied home README template include the approved memorial. Use Home > Copy Linux README command, paste into the Linux terminal, and execute. It creates `~/README.borzux.md` only if absent, leaving your existing README untouched. Automatic first-boot replacement is not implemented.
+
+## Build on GitHub (first integration build)
+
+1. Extract the source archive **into the existing repository working directory**, including `.github`. Do not delete `.git` or force-push. Preserve any unrelated changes.
+2. Commit and push on a branch (recommended); see `git diff` before pushing.
+3. Open Actions → **Borzux OS APK** → the latest run. Inspect `Package pinned upstream runtime`, `Build APK` and `Verify APK contains local boot assets`.
+4. If they succeed, download **Borzux-OS-v0.2.0-alpha** from Artifacts. Extract the ZIP and install the APK only for testing.
+
+The workflow requires network access to public GitHub/npm resources at build time. It does not need a personal access token. It uses the repository's built-in `github.token` only for the public release metadata request. `upstream-ref.txt` pins the upstream release. The current build is experimental: the release asset list, upstream static output and compatibility with the WebView host have not been tested end-to-end here. If upstream changes or static routes/assets are missing, the workflow may fail before producing an APK. Do not treat artifact verification as proof of a successful Linux boot.
+
+### Local developer build
+
+Requires Linux/macOS shell, Python 3.11+, Git, curl, Node 24, pnpm matching the upstream lockfile, Android SDK 35, JDK 17 and Gradle 8.9. The pinned upstream web build may have extra prerequisites; consult its source.
 
 ```sh
-git init -b main
-git add .
-git commit -m 'Initial Android runtime prototype'
-git remote add origin https://github.com/madshei/unkernel-android.git
-git push -u origin main
+bash scripts/test-config.sh
+python3 tests/test-package.py
+bash scripts/prepare-runtime.sh
+gradle --no-daemon :app:assembleDebug
+python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Authenticate locally with GitHub CLI or credential manager. Never embed a personal access token in the URL or project. In GitHub Actions select the successful Android APK run and download the Unkernel-Android-debug artifact.
+Generated `app/src/main/assets/runtime/` is deliberately ignored by Git. GitHub Actions creates this directory before compiling the APK. Without that step, the native app cannot boot. A successful verify step checks the presence, lengths and SHA-256 hashes of the packaged boot files. It does not check all dynamic routes or app downloads.
 
-## Acceptance tests (device required)
-1. Update Android System WebView. Boot with 512 MiB and check JSPI in diagnostics; use `free -m` in guest to verify actual memory.
-2. In upstream Settings > Storage set disk size; reboot as requested, verify with `df -h`. Create a test file and confirm it persists after orderly shutdown and relaunch.
-3. Open Dock/Apps, install a supported Debian graphical app, launch it and test touch/keyboard.
-4. Check network using `curl`, rotate the device, test background/foreground and low memory recovery. Do not treat successful page load as successful kernel boot.
-5. Test clean shutdown before reload and document WebView version/device model. Verify data export before relying on it for important files.
+## Upgrade and storage precautions
 
-## Next architecture milestone
-Replace hosted page with version-pinned bundled upstream UI/SDK and assets, preserving a stable secure origin and cross-origin isolation headers as required; implement native storage/file export, verified disk sizing, lifecycle and socket backend. Review upstream MIT/GPL and third-party notices before distributing kernel binaries. See https://github.com/pithings/unkernel .
+- Back up/export important Linux data from the old version before testing. Old runtime storage is scoped to `https://unkernel.dev`; this release uses `http://127.0.0.1:18765`. The old OPFS disk is not automatically migrated and will not be visible in the new origin. Do not uninstall or clear storage without a backup.
+- A debug APK from a different GitHub-hosted runner may have a different signing key. An in-place upgrade requires the same signing certificate, even with the same package ID. Stable release signing is not set up in this alpha. Use a disposable test device/profile if necessary.
+- Close or suspend the guest cleanly. The runtime still depends on the Activity and WebView; reliable background service, native file sharing and snapshot export are not implemented.
+- The Android WebView needs JSPI, Workers and OPFS. SMP additionally needs cross-origin isolation; the Runtime diagnostics page displays these capabilities. Actual guest CPU/RAM may differ from the requested value. The loopback server serves only packaged static files, not user data. The fixed port is required for origin stability; if occupied, boot fails rather than falling back to another origin.
+- The base boot assets are meant to be local. Guest apps, network services, some wallpapers/docs, other distro images or GPU support may still need external resources or additional integration. Full first boot in airplane mode has not yet been verified. Remote `.erofs` requests are intentionally blocked in the WebView's request hook; optional distro behavior needs a separate design.
+- The native launcher uses a dark glass-inspired gradient; the optional CSS only enhances dialogs/menus where compatible with upstream markup, not a full upstream restyle.
 
-## Verification status
-Only standalone BootConfig tests and static file checks have been executed in the authoring environment. Android Gradle build, device boot, graphical apps and storage persistence have not been tested there.
+## Test checklist for the first successful APK
+
+See [TEST-ON-DEVICE.md](TEST-ON-DEVICE.md). Local tests cover configuration, static runtime packaging fixtures, the HTTP server with JVM test fixtures, and missing-file handling. They do not compile Android UI classes or boot Linux. No APK is included in this source archive.
+
+## Upstream attribution and redistribution
+
+The pinned version is recorded in `upstream-ref.txt`; source: https://github.com/pithings/unkernel/tree/v0.3.0-261208-e33fa0c . Upstream's page/SDK and kernel have distinct licenses, and the Linux distro contains packages under their own licenses. The packager retains available `LICENSE`, `LICENSE-MIT`, and `THIRD-PARTY.md` files from the exact checkout. A link and notices alone may not satisfy corresponding-source requirements for binary redistribution. Before distributing publicly, review GPL and other licenses, provide corresponding source/build scripts for the exact shipped binaries (including distro components as required), and publish the relevant notices. This is a private testing build workflow, not a completed redistribution compliance process.
