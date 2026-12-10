@@ -8,6 +8,14 @@ for n in required:
 if not (public/'index.html').is_file(): raise SystemExit('Missing upstream web entry')
 if dest.exists(): shutil.rmtree(dest)
 shutil.copytree(public,dest,ignore=shutil.ignore_patterns('*.map','.DS_Store'))
+# Android's asset merger strips the .gz suffix, so precompressed web
+# sidecars collide with their plain counterparts. Serve plain files locally.
+removed=0
+for compressed in sorted(dest.rglob('*.gz')):
+ if compressed.is_file() and compressed.with_suffix('').is_file():
+  compressed.unlink()
+  removed+=1
+print('Removed',removed,'redundant gzip sidecars')
 local=dest/'borzux-local'; local.mkdir(exist_ok=True)
 for name in required+['virgl.wasm','virgl.mjs','kwvk-naga.wasm']:
  if (release/name).is_file(): shutil.copyfile(release/name,local/name)
