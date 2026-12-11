@@ -19,11 +19,11 @@ function askNative(b:Bridge, request: object, timeout=30000):Promise<string>{
   try{b.postMessage(JSON.stringify(request));}catch(e){clearTimeout(timer);b.onmessage=null;reject(e);}
  });
 }
-export async function importNativeFile():Promise<File>{
+export async function importNativeFile(imageOnly=false):Promise<File>{
  const b=bridge();if(!b)throw new Error("Android file bridge unavailable");
  if(transferring)throw new Error("Another file transfer is active");transferring=true;
  try{
-  const meta=JSON.parse(await askNative(b,{op:"import-start"},180000)) as {name:string;size:number};
+  const meta=JSON.parse(await askNative(b,{op:"import-start",imageOnly},180000)) as {name:string;size:number};
   const parts:ArrayBuffer[]=[];let total=0;
   for(;;){const raw=await askNative(b,{op:"import-read"});if(raw==="eof")break;const decoded=atob(raw);if(!decoded.length||decoded.length>32768)throw new Error("Invalid file chunk");const bytes=new Uint8Array(decoded.length);for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);total+=bytes.length;if(total>32*1024*1024)throw new Error("Import limit is 32 MiB per file");parts.push(bytes.buffer);}
   if(meta.size>=0&&meta.size!==total)throw new Error("Selected file changed size during transfer");
@@ -33,7 +33,7 @@ export async function importNativeFile():Promise<File>{
 export async function saveNative(blob: Blob, name: string): Promise<boolean> {
  const b = bridge(); if (!b) return false;
  if (transferring) throw new Error("Another file transfer is running");
- if (blob.size > 32 * 1024 * 1024) throw new Error("Android export is limited to 32 MiB in v0.2.4");
+ if (blob.size > 32 * 1024 * 1024) throw new Error("Android export is limited to 32 MiB in this alpha");
  transferring = true;
  const ask=async(request:object,timeout=30000)=>{if(await askNative(b,request,timeout)!=="ok")throw new Error("Invalid Android reply");};
  try {
@@ -48,6 +48,15 @@ export async function saveNative(blob: Blob, name: string): Promise<boolean> {
  finally { b.onmessage=null; transferring=false; }
 }
 
+export function authorizeInstall(title:string,details:string):Promise<boolean>{
+ if(document.getElementById("borzux-admin-authorization"))return Promise.resolve(false);
+ return new Promise(resolve=>{const d=document.createElement("dialog");d.id="borzux-admin-authorization";d.className="borzux-personal-dialog";const heading=document.createElement("h2");heading.textContent="Administrator authorization";const body=document.createElement("p");body.textContent=title+" requires permission to change the Debian guest. Android root is not used.";const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;max-height:36vh;overflow:auto";pre.textContent=details;const actions=document.createElement("div");actions.className="borzux-personal-actions";let allowed=false;for(const label of ["Cancel","Authorize & Continue"]){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{allowed=label!=="Cancel";d.close();};actions.append(b);}d.append(heading,body,pre,actions);d.addEventListener("close",()=>{d.remove();resolve(allowed);},{once:true});document.body.append(d);d.showModal();});
+}
+export async function openAdminTerminal(args:string[],label="Package authorization"):Promise<void>{
+ if(!KW.windows)throw new Error("Open Linux before installing packages");
+ // The password is requested by sudo on a real guest PTY, never read by JS.
+ await KW.windows.open({name:label,window:"new",file:"/bin/sh",args:["-c",'sudo apt-get "$@"; s=$?; printf "\\nAPT exited %s. Return to the app catalog after success.\\n" "$s"; exec /usr/bin/zsh -l',"sh",...args]});
+}
 const packages = ["nano","htop","curl","git","python3","tmux","wget","vim","neovim","build-essential","openssh-client","zip","unzip","alsa-utils"];
 const valid = (name:string) => /^[a-z0-9][a-z0-9+.-]{0,127}$/.test(name);
 let busy=false;
@@ -65,15 +74,17 @@ export function openPackageManager():void {
  async function query(all:boolean){if(busy)return;busy=true;status.textContent="Reading actual dpkg database…";try{if(KW.config.guest!=="debian"||!KW.ready)throw new Error("Boot Debian first");const vm=await KW.ready();const p=name.value.trim();if(!all&&!valid(p))throw new Error("Invalid package name");const r=await vm.exec("dpkg-query",["-W","-f=${binary:Package} ${Version} ${db:Status-Status}\\n",...(all?[]:[p])]);output.textContent=(all?r.stdout.split("\n").filter(line=>line.endsWith(" installed")).join("\n"):r.stdout||r.stderr||"No matching package").slice(0,100000);status.textContent=r.exitCode===0?"Package database read":"Not installed or query failed";}catch(e){status.textContent=String(e);}finally{busy=false;}}
  async function apt(op:"install"|"remove"|"update"){
   if(busy)return;const pkg=name.value.trim();if(op!=="update"&&!valid(pkg)){status.textContent="Invalid package name";return;}
-  if(op==="update"&&!confirm("Update Debian package lists? Keep Linux running until it finishes."))return;
+  if(op==="update"&&!await authorizeInstall("APT update","Refresh Debian package lists. Keep Linux running until it finishes."))return;
   busy=true;status.textContent="Running APT…";output.textContent="";const append=(t:string)=>{output.textContent=((output.textContent||"")+t).slice(-60000);output.scrollTop=output.scrollHeight;};
   try{if(KW.config.guest!=="debian"||!KW.ready)throw new Error("Boot Debian first");const vm=await KW.ready();
    if(op!=="update"){
     const plan=await vm.exec("apt-get",["-s",...(op==="install"?["--no-remove"]:[]),op,"--",pkg]);
     const proposed=(plan.stdout+"\n"+plan.stderr).trim();output.textContent=proposed.slice(0,60000);
     if(plan.exitCode!==0)throw new Error("APT plan failed. Try APT update or review the package name.");
-    if(!confirm(`Review APT plan for ${op} ${pkg}:\n\n${proposed.slice(0,5000)}${proposed.length>5000?"\n… (full plan in log)":""}\n\nContinue?`)){status.textContent="Cancelled before making changes";return;}
+    if(!await authorizeInstall(`APT ${op} ${pkg}`,proposed.slice(0,12000))){status.textContent="Cancelled before making changes";return;}
    }
+   const auth=await vm.exec("sudo",["-n","true"]);
+   if(auth.exitCode!==0){await openAdminTerminal(["-o","DPkg::Lock::Timeout=60",...(op==="update"?["update"]:[...(op==="install"?["--no-remove"]:[]),op,"--",pkg])]);status.textContent="Complete sudo authorization in the Linux terminal, then refresh package status.";dialog.close();return;}
    const args=["-n","apt-get","-o","DPkg::Lock::Timeout=60","-o","APT::Status-Fd=1",...(op==="update"?["update"]:["-y",...(op==="install"?["--no-remove"]:[]),op,"--",pkg])];
    const proc=await vm.spawn("sudo",args,{pty:false});void proc.stdin.close().catch(()=>{});
    const read=async(stream:ReadableStream<Uint8Array>)=>{const rd=stream.getReader(),dec=new TextDecoder();let tail="";try{for(;;){const {done,value}=await rd.read();if(done)break;const text=dec.decode(value,{stream:true});append(text);tail=(tail+text).slice(-4096);const lines=tail.split("\n");tail=lines.pop()||"";for(const line of lines){const match=/^(?:dlstatus|pmstatus):[^:]*:([0-9.]+):(.*)$/.exec(line);if(match)status.textContent=`${op}: ${match[1]}% · ${match[2]}`;}}append(dec.decode());}finally{rd.releaseLock();}};

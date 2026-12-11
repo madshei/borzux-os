@@ -1,3 +1,7 @@
+# v0.2.5 device checks
+
+See [current acceptance tests](docs/V025-RELEASE.md#device-acceptance). Prior version tests below remain regression tests.
+
 # Current device acceptance: v0.2.4 Alpha
 
 See [v0.2.4 release checklist](docs/V024-RELEASE.md#device-acceptance-checklist). The earlier checklist below is historical.

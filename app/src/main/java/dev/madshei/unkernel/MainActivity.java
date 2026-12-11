@@ -14,7 +14,7 @@ import android.widget.*;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final String VERSION="0.2.4 Alpha";
+    private static final String VERSION="0.2.5 Alpha";
     private static final String PROBE_PATH="/borzux-probe-v021.html";
     private LinearLayout root, launcher, toolbar;
     private FrameLayout content;
@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
     private static long mib(long n){return n/(1024L*1024L);}
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if(!prefs().contains("offerPersonalSetup")) prefs().edit().putBoolean("offerPersonalSetup",!prefs().contains("ram")).apply();
         downloads=new HostDownloads(this);
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF090B14,0xFF24203B,0xFF101A29,0xFF090B14}));
         root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
@@ -102,8 +103,7 @@ public final class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
         });
         automaticRam.setOnCheckedChangeListener((b,on)->refreshMemory(selectedRam));
-        LinearLayout presets=new LinearLayout(this); String[] names={"Eco","Balanced","Performance"}; int[] values={256,512,2048};
-        for(int i=0;i<names.length;i++){final int target=values[i];Button b=button(names[i],()->{automaticRam.setChecked(false);refreshMemory(target);});LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(52),1);params.setMargins(dp(2),dp(3),dp(2),0);presets.addView(b,params);} memory.addView(presets);
+        memory.addView(note("Performance profiles are available below Virtual CPUs; manual settings are the Custom profile."));
         memory.addView(note("Uses at most 50% of Android available RAM, with additional headroom for WebView/JIT and the current 4096 MiB runtime cap. Applied only on next boot; no live memory resizing."));
         jit=toggle(memory,"JIT acceleration",p.getBoolean("jit",true));
         safeZram=toggle(memory,"Swap off (recommended)",p.getBoolean("safeZram",true));
@@ -116,6 +116,9 @@ public final class MainActivity extends Activity {
         cpuResult=note("Choose 2 or more vCPUs to test SMP.");cpu.addView(cpuResult);
         experimentalSmp.setOnCheckedChangeListener((b,on)->{if(!on){smpConsent=false;return;} if(!smpConsent)new AlertDialog.Builder(this).setTitle("Enable experimental SMP?").setMessage("WebView does not guarantee per-origin renderer isolation. This opt-in relaxes that protection for the bundled 127.0.0.1:18765 origin only, so shared-memory APIs may work. Do not load untrusted web content. It applies to the next boot and is not remembered after reopening the app.").setNegativeButton("Cancel",(d,w)->experimentalSmp.setChecked(false)).setPositiveButton("Enable",(d,w)->{smpConsent=true;}).setOnCancelListener(d->experimentalSmp.setChecked(false)).show();});
         cpu.addView(note("Multiple CPUs require a bundled SMP kernel and a real isolated shared-memory Worker. If the preflight fails, Borzux boots with one CPU. Confirm with nproc in Linux."));
+        LinearLayout profiles=card("Performance profiles");
+        profiles.addView(note("Profiles change the requested CPU/RAM, JIT and swap settings for the next boot. Android resource caps and SMP consent still apply."));
+        for(ProfilePolicy.Profile profile:ProfilePolicy.Profile.values())addButton(profiles,profile.label,()->applyProfile(profile));
         LinearLayout disk=card("Storage & network");
         diskLabel=text("Virtual disk: 4 GiB",18);disk.addView(diskLabel);
         diskSlider=new SeekBar(this);diskSlider.setContentDescription("Virtual disk capacity");disk.addView(diskSlider);refreshStorage(p.getInt("diskGiB",4));
@@ -127,6 +130,8 @@ public final class MainActivity extends Activity {
         LinearLayout apps=card("Linux applications"); apps.addView(note("The upstream desktop catalog installs apps on demand. Manage Debian packages and Linux downloads in Application Manager, or download directly into Android Downloads using Download Manager."));
         addButton(apps,"Open desktop / App Catalog",this::showDesktop); addButton(apps,"Application Manager",this::packageManager); addButton(apps,"Download Manager",()->downloads.show()); addButton(apps,"Paste Android clipboard",this::pasteAndroidClipboard);
         LinearLayout diagnostics=card("Diagnostics & acceptance tests");
+        addButton(diagnostics,"Test microphone / camera / speaker",()->desktopEvent("borzux-media-tests"));
+        addButton(diagnostics,"Android app permissions",()->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
         addButton(diagnostics,"Runtime capabilities",()->probe(true)); addButton(diagnostics,"Runtime / error log",this::showLogs);
         addButton(diagnostics,"Copy guest diagnostics command",()->copyGuestTool("report","Guest diagnostics"));
         addButton(diagnostics,"Create persistence marker",()->copyGuestTool("create","Create persistence marker"));
@@ -134,12 +139,24 @@ public final class MainActivity extends Activity {
         addButton(diagnostics,"Copy clean shutdown command",()->copyCommand("Clean shutdown","sync && sudo poweroff\n"));
         LinearLayout appearance=card("Appearance & identity");
         Switch effects=toggle(appearance,"Glass effects in desktop",p.getBoolean("glass",true));glass=effects.isChecked();effects.setOnCheckedChangeListener((b,on)->{glass=on;prefs().edit().putBoolean("glass",on).apply();applyGlass();});
+        addButton(appearance,"Personal wallpaper / offline themes",()->desktopEvent("borzux-wallpaper"));
+        addButton(appearance,"Create personal Linux account",()->desktopEvent("borzux-account"));
+        addButton(appearance,"Open personal Linux shell",()->desktopEvent("borzux-personal-shell"));
+        appearance.addView(note("New accounts are real Debian users, with passwords entered only in the terminal. The desktop compatibility account is preserved; use Personal shell to log in."));
         addButton(appearance,"Create Borzux README",()->copyGuestTool("readme","Borzux README"));
         addButton(appearance,"Set up README on shell login",()->copyGuestTool("readme-auto","Automatic README setup"));
         appearance.addView(note("One-time setup in Linux; preserves existing README files and shell profile. Automatic creation depends on the guest shell loading ~/.profile."));
         addButton(appearance,"About Borzux OS",this::about);
         launcher.addView(note("Bundled runtime • no remote desktop fallback • v"+VERSION));
     }
+    private void applyProfile(ProfilePolicy.Profile profile){
+        if(profile==ProfilePolicy.Profile.CUSTOM){Toast.makeText(this,"Adjust RAM and CPU manually above; applies on next boot",Toast.LENGTH_LONG).show();return;}
+        automaticRam.setChecked(false);refreshMemory(profile.ramMiB);
+        int cpu=ProfilePolicy.cpu(profile,cpuSteps.length);cpuSelector.setSelection(cpu-1);
+        jit.setChecked(true);safeZram.setChecked(true);
+        Toast.makeText(this,profile.label+" • "+cpu+" vCPU • "+selectedRam+" MiB requested for next boot",Toast.LENGTH_LONG).show();
+    }
+    private void desktopEvent(String event){if(!booted||!runtimePage()){Toast.makeText(this,"Boot Linux before using this feature",Toast.LENGTH_LONG).show();return;}showDesktop();web.evaluateJavascript("window.dispatchEvent(new Event("+JSONObject.quote(event)+"))",null);}
     private void refreshMemory(int requested) {
         ActivityManager.MemoryInfo i=memoryInfo();long total=mib(i.totalMem), available=mib(i.availMem), threshold=mib(i.threshold), budget=MemoryPolicy.budget(total,available,threshold);
         int max=MemoryPolicy.floorStep(budget), last=0;while(last+1<memorySteps.length&&memorySteps[last+1]<=max)last++;
@@ -198,7 +215,7 @@ public final class MainActivity extends Activity {
         cpuResult.setText("Requested: "+requested.cpus+" • preflight: "+effective+"\n"+reason+"\nConfirm actual CPUs with nproc.");
         if(effective==1){IsolationController.configure(web,false,logs);runtime.setDocumentIsolation(false);}
         BootConfig cfg=new BootConfig(requested.memoryMiB,requested.networking,requested.jit,effective,requested.requestNoZram,requested.diskGiB,requested.ramCapMiB,requested.diskCapGiB);
-        status.setText(effective<requested.cpus?"SMP unavailable • booting with one CPU":"Loading bundled runtime…");mainLoadFailed=false;loadStarted=SystemClock.elapsedRealtime();web.loadUrl(cfg.url());
+        status.setText(effective<requested.cpus?"SMP unavailable • booting with one CPU":"Loading bundled runtime…");mainLoadFailed=false;loadStarted=SystemClock.elapsedRealtime();web.loadUrl(cfg.url()+(prefs().getBoolean("offerPersonalSetup",false)?"&borzuxSetup=1":""));
     }
     private static boolean trusted(Uri u){return u!=null&&"http".equalsIgnoreCase(u.getScheme())&&"127.0.0.1".equals(u.getHost())&&u.getPort()==LocalRuntimeServer.PORT&&u.getUserInfo()==null;}
     private WebResourceResponse intercept(WebResourceRequest request){
@@ -246,6 +263,7 @@ public final class MainActivity extends Activity {
     private void packageManager(){if(!booted||!runtimePage()){Toast.makeText(this,"Boot Linux before managing packages",Toast.LENGTH_LONG).show();return;}showDesktop();web.evaluateJavascript("window.dispatchEvent(new Event('borzux-app-manager'))",null);}
     private void pasteAndroidClipboard(){if(!booted||!runtimePage()){Toast.makeText(this,"Boot Linux and select a terminal first",Toast.LENGTH_SHORT).show();return;} android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=c.getPrimaryClip();if(clip==null||clip.getItemCount()==0)return;CharSequence value=clip.getItemAt(0).getText();if(value==null||value.length()>65536){Toast.makeText(this,"Only plain text up to 64 KiB is supported",Toast.LENGTH_SHORT).show();return;}String text=value.toString();new AlertDialog.Builder(this).setTitle("Paste into current Linux terminal?").setMessage("Review before pasting; line breaks may execute commands.\n\n"+(text.length()>2000?text.substring(0,2000)+"… (truncated preview)":text)).setNegativeButton("Cancel",null).setPositiveButton("Paste",(d,w)->{if(runtimePage()){showDesktop();web.evaluateJavascript("window.KW?.term?.paste("+JSONObject.quote(text)+")",null);}}).show();}
     private void requestMedia(PermissionRequest r){
+        logs.add("MEDIA","Capture request; Android microphone permission="+(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)+", camera permission="+(checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED));
         if(!runtimePage()||!trusted(r.getOrigin())||mediaRequest!=null){r.deny();return;}
         java.util.ArrayList<String> permissions=new java.util.ArrayList<>();
         for(String resource:r.getResources()){
@@ -270,7 +288,7 @@ public final class MainActivity extends Activity {
                 if("import-start".equals(op)){
                     if(importPending||importStream!=null||exportPending||exportStream!=null){reply.postMessage("error:Another file transfer is active");return;}
                     importPending=true;importReply=reply;importRead=0;
-                    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(intent,PICK_NATIVE);return;
+                    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType(j.optBoolean("imageOnly",false)?"image/*":"*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(intent,PICK_NATIVE);return;
                 }
                 if("import-read".equals(op)&&importStream!=null){
                     if(transferChunkInFlight){reply.postMessage("error:Concurrent transfer chunk");return;}

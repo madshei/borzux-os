@@ -1,3 +1,12 @@
+## v0.2.5 Alpha — Personalization & Performance
+
+- Resource-limited CPU/RAM profiles, offline wallpaper presets, local image import and expanded glass.
+- Catalog authorization and real interactive sudo fallback; retain normal-user app execution.
+- Local camera/mic/speaker tests and one alternate microphone capture attempt on NotReadableError.
+- Optional first-run terminal account setup; real separate personal account with optional sudo; default desktop-account migration not implemented.
+- Retain v0.2.4 download and transfer managers; rate-limit-aware Maven build retry.
+- See docs/V025-RELEASE.md for tests and limitations.
+
 ## v0.2.4 Alpha — Application, Download & Transfer Manager
 
 - Retain v0.2.3 SMP, origin, system bundle, Zsh, About, boot branding and Docs.

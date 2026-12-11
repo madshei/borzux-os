@@ -1,3 +1,9 @@
+# Borzux OS v0.2.5 Alpha
+
+See [v0.2.5 release notes and acceptance tests](docs/V025-RELEASE.md). VersionCode 7. Adds performance profiles, offline/custom wallpapers, expanded glass styling, catalog installation authorization with interactive sudo fallback, media diagnostics and experimental personal Linux account creation via a real terminal. The desktop still uses its existing compatibility account. Kernel, Borzux System v0.1.0, origin, SMP opt-in and About design remain unchanged. Device tests are required; this is source, not a built APK.
+
+The older release notes below are historical.
+
 # Borzux OS v0.2.4 Alpha
 
 See [v0.2.4 release notes and device tests](docs/V024-RELEASE.md). The user tested eight online CPUs on v0.2.3; its SMP opt-in, kernel, system artifact, application ID and storage origin are unchanged. Version code is 6.

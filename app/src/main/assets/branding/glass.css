@@ -15,3 +15,15 @@
 @media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
   :where([role="dialog"], [role="menu"], dialog) { backdrop-filter:none; }
 }
+/* v0.2.5: glass-inspired chrome, no layout changes. The wallpaper remains independent. */
+:where([data-tb-pop], .popover, #dock, .wm-titlebar, .borzux-personal-dialog) {
+  border-color: rgba(180,140,255,.32);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.24);
+  background-image: linear-gradient(145deg, rgba(180,140,255,.10), rgba(76,203,255,.035));
+}
+@supports (backdrop-filter: blur(12px)) {
+  :where([data-tb-pop], .popover, #dock, .borzux-personal-dialog) { backdrop-filter: blur(12px) saturate(115%); }
+}
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
+  :where([data-tb-pop], .popover, #dock, .borzux-personal-dialog) { backdrop-filter:none; }
+}

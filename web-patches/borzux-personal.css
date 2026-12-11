@@ -1,0 +1,9 @@
+:root[data-borzux-wallpaper="on"] #app { background:var(--borzux-wallpaper) center / cover no-repeat !important; }
+:root[data-borzux-wallpaper="on"] #desktop { background:none !important; }
+:root[data-borzux-wallpaper="on"] .wallpaper { visibility:hidden !important; }
+:root[data-borzux-wallpaper="on"] .wp-credit { display:none !important; }
+.borzux-personal-dialog { color:#eee9ff;background:#1a2030;border:1px solid #8672bb;border-radius:22px;padding:20px;width:min(92vw,600px);max-height:85dvh;overflow:auto;box-shadow:0 12px 50px #0009;font:14px/1.5 system-ui; }
+.borzux-personal-dialog::backdrop {background:#080a14aa;}
+.borzux-personal-dialog h2 {color:#d9c6ff;font-size:20px;font-weight:600;margin-bottom:12px;}
+.borzux-personal-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;}
+.borzux-personal-actions button {color:#f3eeff;background:#44365f;border:1px solid #8a73bc;border-radius:12px;padding:10px 12px;min-height:44px;}

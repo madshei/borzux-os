@@ -74,7 +74,7 @@ if len(re.findall(r"\bREPO\b",s)) == 1: p.write_text(s.replace("INLINE_ONCE_KEY,
 
 # v0.2.4: native Android actions only on the local main-frame origin.
 import shutil
-for name in ('borzux-manager.ts','borzux-download.sh'):
+for name in ('borzux-manager.ts','borzux-download.sh','borzux-personal.ts','borzux-personal.css','borzux-account.sh'):
  shutil.copyfile(pathlib.Path(__file__).resolve().parents[1]/'web-patches'/name,root/'web/src'/name)
 patch('web/src/boot.ts',[
  ('import { desktop, wm } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";\nimport { openPackageManager } from "./borzux-manager.ts";'),
@@ -97,3 +97,46 @@ patch('web/src/wayland/copyout.ts',[
  ('const a = document.createElement("a");','if (await (await import("../borzux-manager.ts")).saveNative(blob, name)) { rec.finish({ done: blob.size }); return; }\n\t\tconst a = document.createElement("a");'),
  ('\t\trec.finish({ done: blob.size });\n\t\tif (await','\t\tif (await'),
  ('setTimeout(() => URL.revokeObjectURL(a.href), 60_000);','setTimeout(() => URL.revokeObjectURL(a.href), 60_000);\n\t\trec.finish({ done: blob.size });')])
+
+# v0.2.5: opt-in real account setup and local-only personalization.
+patch('web/src/config.ts', [
+ ('borzuxLimits(url);','borzuxLimits(url);\n\ttry { if(url.get("borzuxSetup")==="1") sessionStorage.setItem("borzux.setup.requested","1"); } catch {}')])
+patch('web/src/boot.ts', [
+ ('import { openPackageManager } from "./borzux-manager.ts";', 'import { openPackageManager } from "./borzux-manager.ts";\nimport { installPersonalization, offerFirstBoot } from "./borzux-personal.ts";'),
+ ('window.addEventListener("borzux-app-manager", openPackageManager);','window.addEventListener("borzux-app-manager", openPackageManager);\n\tinstallPersonalization();'),
+ ('guestUp = true;', 'guestUp = true;\n\t\tvoid offerFirstBoot();')])
+# The upstream installer already handles downloads, APT output, retry and cancel.
+# Require user approval before invoking it, and fall back to a real sudo PTY
+# when the existing account cannot sudo noninteractively. No root bypass.
+patch('web/src/launcher.ts', [
+ ('import { SUDO_SH } from "./sudo.ts";', 'import { SUDO_SH } from "./sudo.ts";\nimport { authorizeInstall, openAdminTerminal } from "./borzux-manager.ts";'),
+ ('\t\tif (needsWork(plan)) {', '''\t\tif (needsWork(plan)) {
+			const pkgs = appPackages(d);
+			if (plan.packages && KW.config.guest === "debian") {
+				if (!await authorizeInstall(d.title, "Required packages: " + pkgs.join(", ") + "\\nDownloads and installation use the Debian guest. The app itself will run as the normal user.")) return;
+				const auth = await vm.exec("sudo", ["-n", "true"]);
+				if (auth.exitCode !== 0) {
+					await openAdminTerminal(["-o", "DPkg::Lock::Timeout=600", "--no-install-recommends", "--no-remove", "install", "--", ...pkgs], d.title + " authorization");
+					ui.toast("Complete sudo in the terminal, then reopen the app. If APT lists are missing, run sudo apt update first.");
+					return;
+				}
+			}''')])
+# Do not fetch a random remote wallpaper on boot when a local theme is pinned.
+# Retain the original upstream wallpaper preferences for the explicit reset.
+patch('web/src/desktop.ts', [
+ ('\tconst w = desktop$.get().prefs.wallpaper;\n\tapplyRoot(false);', '''\tconst w = desktop$.get().prefs.wallpaper;
+	applyRoot(false);
+	window.addEventListener("borzux-wallpaper-reset", () => { void setWallpaper(desktop$.get().prefs.wallpaper); });
+	try { if (localStorage.getItem("borzux.wallpaper.local") === "1") { show({ key: "default", luma: DEFAULT_LUMA }, null); return; } } catch {}''')])
+# A bounded alternate capture attempt only when an already requested microphone
+# could not start. Do not retry denied permissions or camera access.
+patch('js/web/user-media.ts', [
+ ('\t\tconst msg = (e as { message?: string })?.message || String(e);', '''\t\tconst msg = (e as { message?: string })?.message || String(e);
+		if (what === "microphone" && constraints.audio && !constraints.video && name === "NotReadableError") {
+			try {
+				return { stream: await md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false }) };
+			} catch (retry) {
+				const failure = retry as { name?: string; message?: string };
+				return { error: failure.name === "NotAllowedError" ? "denied" : "failed", message: `${what}: ${name}: ${msg}; alternate capture: ${failure.name ?? "error"}: ${failure.message ?? String(retry)}` };
+			}
+		}''')])

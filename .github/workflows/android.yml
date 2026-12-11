@@ -51,18 +51,28 @@ jobs:
           bash tests/test-guest-tools.sh
           bash tests/test-linux-download.sh
           bash tests/test-web-manager.sh
+          bash tests/test-account-setup.sh
       - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee /tmp/borzux-gradle.log; then exit 0; fi
+            if ! grep -Eqi '429|Too Many Requests' /tmp/borzux-gradle.log; then exit 1; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            echo "Maven rate limited; retrying cached Gradle build"
+            sleep $((attempt * 20))
+          done
       - name: Verify APK contains local boot assets
         run: python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk --require-system
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.4-alpha.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.5-alpha.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Borzux-OS-v0.2.4-alpha
+          name: Borzux-OS-v0.2.5-alpha
           path: |
-            Borzux-OS-v0.2.4-alpha.apk
+            Borzux-OS-v0.2.5-alpha.apk
             app/src/main/assets/runtime/borzux-runtime.json
           if-no-files-found: error
           retention-days: 30
