@@ -57,6 +57,9 @@ final class LocalRuntimeServer implements Closeable {
             if(u.isAbsolute()||u.getRawAuthority()!=null||path==null||!path.startsWith("/")||path.contains("..")||path.contains("\\")||path.contains("\u0000")){error(out,400,"Bad Request");return;}
             String f=path.substring(1); if(f.isEmpty())f="index.html"; if(f.endsWith("/"))f+="index.html";
             if(!files.contains(f)){
+                if(f.startsWith("borzux-local/") && f.endsWith(".wasm.gz") && files.contains(f+".bin")) f+=".bin";
+            }
+            if(!files.contains(f)){
                 String base=f.substring(f.lastIndexOf('/')+1);
                 if(aliases.containsKey(base))f=aliases.get(base);
                 else if(files.contains(f+"/index.html"))f+="/index.html";

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Package browser output and release boot assets; keep app downloads on demand."""
-import hashlib,json,pathlib,re,shutil,sys
+import hashlib,json,pathlib,re,shutil,sys,gzip
 public,release,source=map(pathlib.Path,sys.argv[1:4]); ref=sys.argv[4]; dest=pathlib.Path(sys.argv[5])
 required=['unkernel.wasm','debian.erofs','alpine.erofs','distros.json']
 for n in required:
@@ -19,13 +19,26 @@ print('Removed',removed,'redundant gzip sidecars')
 local=dest/'borzux-local'; local.mkdir(exist_ok=True)
 for name in required+['virgl.wasm','virgl.mjs','kwvk-naga.wasm']:
  if (release/name).is_file(): shutil.copyfile(release/name,local/name)
+# Store gzip bytes under a non-.gz asset name: AGP strips .gz suffixes.
+variants=sorted(release.glob('unkernel*.wasm.gz'))
+if not (release/'unkernel-up.wasm.gz').is_file(): raise SystemExit('Missing UP kernel')
+for p in variants:
+ with gzip.open(p,'rb') as f:
+  if f.read(4)!=b'\x00asm': raise SystemExit('Invalid WASM: '+p.name)
+ shutil.copyfile(p,local/(p.name+'.bin'))
 # Rewrite only full, matching boot asset URLs, not upstream repository links or apps.
 origin='http://127.0.0.1:18765/borzux-local/'
-pattern=re.compile(r'https://(?:mirror\.unkernel\.dev/github/|github\.com/)pithings/unkernel/releases/download/'+re.escape(ref)+r'/(debian\.erofs|alpine\.erofs|distros\.json|unkernel\.wasm)')
+names=required+[p.name for p in variants]
+pattern=re.compile(r'https://(?:mirror\.unkernel\.dev/github/|github\.com/)pithings/unkernel/releases/download/'+re.escape(ref)+r'/('+ '|'.join(re.escape(n) for n in sorted(names,key=len,reverse=True))+r')(?![a-zA-Z0-9_.-])')
+remote_kernel=re.compile(r'https://(?:mirror\.unkernel\.dev/github/|github\.com/)pithings/unkernel/releases/download/[^/\s"\x27]+/unkernel[^/\s"\x27]*\.wasm(?:\.gz)?')
+rewritten=0
 for p in dest.rglob('*'):
  if p.is_file() and p.suffix in {'.js','.mjs','.json','.html'}:
-  data=p.read_text(encoding='utf-8'); new=pattern.sub(lambda m:origin+m.group(1),data)
+  data=p.read_text(encoding='utf-8'); new,count=pattern.subn(lambda m:origin+m.group(1),data)
+  rewritten+=count
+  if remote_kernel.search(new): raise SystemExit('Unmapped remote kernel in '+str(p))
   if data!=new: p.write_text(new,encoding='utf-8')
+print('Localized boot URLs:',rewritten)
 # Preserve matching upstream license notices alongside the runtime.
 licenses=dest/'borzux-licenses'; licenses.mkdir(exist_ok=True)
 for name in ['LICENSE','LICENSE-MIT','THIRD-PARTY.md']:
@@ -33,7 +46,7 @@ for name in ['LICENSE','LICENSE-MIT','THIRD-PARTY.md']:
 if not (licenses/'LICENSE').exists(): raise SystemExit('Missing upstream license')
 # Store origin/version and checksums for inspection (not a substitute for runtime testing).
 manifest={'upstream_ref':ref,'upstream_source':'https://github.com/pithings/unkernel/tree/'+ref,'boot_assets':{}}
-for name in required:
+for name in required+[p.name+'.bin' for p in variants]:
  p=local/name
  if p.stat().st_size==0: raise SystemExit('Empty '+name)
  with p.open('rb') as f: sha=hashlib.file_digest(f,'sha256').hexdigest()

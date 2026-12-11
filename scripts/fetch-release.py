@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import hashlib, json, os, pathlib, sys, urllib.request, subprocess
+import hashlib, json, os, pathlib, sys, urllib.request, subprocess, re, gzip
 ref, directory = sys.argv[1:]
 out = pathlib.Path(directory)
 headers={'Accept':'application/vnd.github+json','User-Agent':'Borzux-build'}
@@ -20,6 +20,13 @@ def fetch(name):
  print(name,digest,flush=True)
 for n in required+optional:
  if n in assets: fetch(n)
+# Keep the exact compressed boot variants published for this release.
+variants=sorted(n for n in assets if re.fullmatch(r'unkernel(?:-[a-zA-Z0-9_-]+)?\.wasm\.gz',n))
+if 'unkernel-up.wasm.gz' not in variants: raise SystemExit('Missing pinned UP kernel asset')
+for n in variants:
+ fetch(n)
+ with gzip.open(out/n,'rb') as f:
+  if f.read(4)!=b'\x00asm': raise RuntimeError('Invalid compressed WASM: '+n)
 # Some releases provide the kernel/renderers inside their npm tarball.
 missing=[n for n in ('unkernel.wasm',)+optional if not (out/n).exists()]
 if missing:
