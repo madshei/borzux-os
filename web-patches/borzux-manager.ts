@@ -55,7 +55,7 @@ export function authorizeInstall(title:string,details:string):Promise<boolean>{
 export async function openAdminTerminal(args:string[],label="Package authorization"):Promise<void>{
  if(!KW.windows)throw new Error("Open Linux before installing packages");
  // The password is requested by sudo on a real guest PTY, never read by JS.
- await KW.windows.open({name:label,window:"new",file:"/bin/sh",args:["-c",'sudo apt-get "$@"; s=$?; printf "\\nAPT exited %s. Return to the app catalog after success.\\n" "$s"; exec /usr/bin/zsh -l',"sh",...args]});
+ await KW.windows.open({name:label,window:"new",file:"/bin/sh",args:["-c",'sudo apt-get -o Acquire::Retries=2 "$@"; s=$?; printf "\\nAPT exited %s. Return to the app catalog after success.\\n" "$s"; exec /usr/bin/zsh -l',"sh",...args]});
 }
 const packages = ["nano","htop","curl","git","python3","tmux","wget","vim","neovim","build-essential","openssh-client","zip","unzip","alsa-utils"];
 const valid = (name:string) => /^[a-z0-9][a-z0-9+.-]{0,127}$/.test(name);
@@ -85,7 +85,7 @@ export function openPackageManager():void {
    }
    const auth=await vm.exec("sudo",["-n","true"]);
    if(auth.exitCode!==0){await openAdminTerminal(["-o","DPkg::Lock::Timeout=60",...(op==="update"?["update"]:[...(op==="install"?["--no-remove"]:[]),op,"--",pkg])]);status.textContent="Complete sudo authorization in the Linux terminal, then refresh package status.";dialog.close();return;}
-   const args=["-n","apt-get","-o","DPkg::Lock::Timeout=60","-o","APT::Status-Fd=1",...(op==="update"?["update"]:["-y",...(op==="install"?["--no-remove"]:[]),op,"--",pkg])];
+   const args=["-n","apt-get","-o","Acquire::Retries=2","-o","DPkg::Lock::Timeout=60","-o","APT::Status-Fd=1",...(op==="update"?["update"]:["-y",...(op==="install"?["--no-remove"]:[]),op,"--",pkg])];
    const proc=await vm.spawn("sudo",args,{pty:false});void proc.stdin.close().catch(()=>{});
    const read=async(stream:ReadableStream<Uint8Array>)=>{const rd=stream.getReader(),dec=new TextDecoder();let tail="";try{for(;;){const {done,value}=await rd.read();if(done)break;const text=dec.decode(value,{stream:true});append(text);tail=(tail+text).slice(-4096);const lines=tail.split("\n");tail=lines.pop()||"";for(const line of lines){const match=/^(?:dlstatus|pmstatus):[^:]*:([0-9.]+):(.*)$/.exec(line);if(match)status.textContent=`${op}: ${match[1]}% · ${match[2]}`;}}append(dec.decode());}finally{rd.releaseLock();}};
    await Promise.all([read(proc.stdout),read(proc.stderr)]);const end=await proc.ended;if(end.type!=="exit"||end.code!==0)throw new Error(end.type==="exit"?`APT exit ${end.code}`:"APT stopped");status.textContent="APT completed successfully. Refresh package status to verify.";

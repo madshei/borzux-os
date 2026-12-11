@@ -1,3 +1,7 @@
+# v0.2.6 device checks
+
+See [current acceptance tests](docs/V026-RELEASE.md#device-acceptance). Test account migration only after a verified backup.
+
 # v0.2.5 device checks
 
 See [current acceptance tests](docs/V025-RELEASE.md#device-acceptance). Prior version tests below remain regression tests.

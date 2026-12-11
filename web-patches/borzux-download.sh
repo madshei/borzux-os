@@ -12,7 +12,7 @@ trap 'rm -f -- "$temp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 [ ! -e "$name" ] && [ ! -L "$name" ] || { echo 'Destination already exists' >&2; exit 1; }
-curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 1800 --progress-bar --output "$temp" -- "$url"
+curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --retry 2 --retry-delay 2 --retry-max-time 1800 --max-time 1800 --progress-bar --output "$temp" -- "$url"
 # link fails if another process created destination while downloading.
 ln -T -- "$temp" "$name"
 stat -c %s -- "$name"

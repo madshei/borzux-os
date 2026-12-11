@@ -1,3 +1,14 @@
+## v0.2.6 Alpha — Optimization & Stability
+
+- Experimental primary Debian account rename on clean boot; UID/GID 1000 retained, mandatory sudo, password entered in guest PTY, root-only recovery copy. Existing account/home conflicts refused.
+- UID-based SDK session routing and console selection without replacing the bundled kernel.
+- Explicit App Drawer close, handle gesture and Android Back/Desktop routing.
+- Native microphone diagnostic; no audio samples stored. Actual guest microphone capture still requires device testing.
+- Android app traffic sampling, guest HTTPS/Wisp connection probe, bounded APT and curl retries; existing Wisp reconnect retained.
+- Local minimal Java crash/renderer summaries and runtime error count; user-initiated copy only.
+- Battery profile reduced effects, best-effort filesystem sync on memory pressure, interactive clean shutdown.
+- See docs/V026-RELEASE.md for safety limitations and device tests.
+
 ## v0.2.5 Alpha — Personalization & Performance
 
 - Resource-limited CPU/RAM profiles, offline wallpaper presets, local image import and expanded glass.

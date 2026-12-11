@@ -140,3 +140,20 @@ patch('js/web/user-media.ts', [
 				return { error: failure.name === "NotAllowedError" ? "denied" : "failed", message: `${what}: ${name}: ${msg}; alternate capture: ${failure.name ?? "error"}: ${failure.message ?? String(retry)}` };
 			}
 		}''')])
+
+# v0.2.6: UID 1000 remains stable after primary-account rename. Explicitly
+# address it in every distro session; never fall back silently to root.
+p=root/'js/core/tty.ts'; s=p.read_text()
+old='...(asDefault ? { user: DEFAULT_USER, asDefault } : {})'
+if s.count(old)!=2: raise SystemExit('Unexpected default session routing')
+s=s.replace(old,'...(opts.user === undefined && defaultUsers.has(vsock) ? { user: 1000 } : asDefault ? { user: DEFAULT_USER, asDefault } : {})')
+p.write_text(s)
+patch('web/src/config.ts', [
+ ('cmdline: root ? `${append || DEFAULT_CMDLINE} kw.root=${root}` : append || DEFAULT_CMDLINE,', 'cmdline: `${root ? `${append || DEFAULT_CMDLINE} kw.root=${root}` : append || DEFAULT_CMDLINE}${distroParam === "debian" && !/(?:^|\\s)kw\\.user=/.test(append || DEFAULT_CMDLINE) ? " kw.user=1000" : ""}`,')])
+patch('web/src/boot.ts', [
+ ('import { showcaseFromUrl, waitPort } from "./launcher.ts";', 'import { showcaseFromUrl, waitPort, setLauncher } from "./launcher.ts";'),
+ ('for (const w of wm.list()) wm.minimize(w.id);', 'setLauncher(false); for (const w of wm.list()) wm.minimize(w.id);')])
+patch('web/src/themes/mobile/AppList.tsx', [
+ ('{variant === "drawer" && <span className="m-grabber" aria-hidden="true" />}', '''{variant === "drawer" && <button type="button" aria-label="Close app drawer" style={{minHeight:32,touchAction:"none",width:"100%",display:"grid",placeItems:"center"}} onClick={close} onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerUp={close}><span className="m-grabber" aria-hidden="true" /></button>}
+                <button type="button" className="m-chip" aria-label="Return to desktop" onClick={close}>Close apps ×</button>'''),
+ ('aria-label="All apps" tabIndex={-1}>','aria-label="All apps" tabIndex={-1} onClick={e=>{if(e.target===e.currentTarget) close();}}>')])

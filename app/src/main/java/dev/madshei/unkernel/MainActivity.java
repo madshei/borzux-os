@@ -14,7 +14,7 @@ import android.widget.*;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final String VERSION="0.2.5 Alpha";
+    private static final String VERSION="0.2.6 Alpha";
     private static final String PROBE_PATH="/borzux-probe-v021.html";
     private LinearLayout root, launcher, toolbar;
     private FrameLayout content;
@@ -24,7 +24,10 @@ public final class MainActivity extends Activity {
     private PermissionRequest mediaRequest;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
-    private static final int PICK_FILES=2401, MEDIA_PERMISSIONS=2402;
+    private static final int PICK_FILES=2401, MEDIA_PERMISSIONS=2402, NATIVE_MIC_PERMISSION=2405;
+    private final java.util.concurrent.ExecutorService micIo=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> micTask;
+    private Thread.UncaughtExceptionHandler oldCrashHandler, crashHandler;
     private static final int SAVE_FILE=2403, PICK_NATIVE=2404;
     private InputStream importStream;
     private androidx.webkit.JavaScriptReplyProxy importReply;
@@ -44,6 +47,8 @@ public final class MainActivity extends Activity {
     private Spinner cpuSelector;
     private int[] cpuSteps;
     private boolean booted, full, booting, glass=true, mainLoadFailed, smpConsent;
+    private boolean lowEffects;
+    private long lastPressureSync;
     private int requestedCpus=1, preflightCpus=1;
     private TextView cpuResult;
     private volatile boolean externalNetwork=true;
@@ -75,8 +80,11 @@ public final class MainActivity extends Activity {
     private static long mib(long n){return n/(1024L*1024L);}
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        oldCrashHandler=Thread.getDefaultUncaughtExceptionHandler();
+        crashHandler=(thread,error)->{try{prefs().edit().putString("lastCrash",CrashSummary.describe(error)).commit();}catch(Throwable ignored){}if(oldCrashHandler!=null)oldCrashHandler.uncaughtException(thread,error);else android.os.Process.killProcess(android.os.Process.myPid());};
+        Thread.setDefaultUncaughtExceptionHandler(crashHandler);
         if(!prefs().contains("offerPersonalSetup")) prefs().edit().putBoolean("offerPersonalSetup",!prefs().contains("ram")).apply();
-        downloads=new HostDownloads(this);
+        downloads=new HostDownloads(this);lowEffects=prefs().getBoolean("lowEffects",false);
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF090B14,0xFF24203B,0xFF101A29,0xFF090B14}));
         root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         toolbar=new LinearLayout(this); toolbar.setPadding(dp(8),dp(6),dp(8),dp(6)); toolbar.setGravity(Gravity.CENTER_VERTICAL);
@@ -131,6 +139,11 @@ public final class MainActivity extends Activity {
         addButton(apps,"Open desktop / App Catalog",this::showDesktop); addButton(apps,"Application Manager",this::packageManager); addButton(apps,"Download Manager",()->downloads.show()); addButton(apps,"Paste Android clipboard",this::pasteAndroidClipboard);
         LinearLayout diagnostics=card("Diagnostics & acceptance tests");
         addButton(diagnostics,"Test microphone / camera / speaker",()->desktopEvent("borzux-media-tests"));
+        addButton(diagnostics,"Native microphone test",this::requestNativeMic);
+        addButton(diagnostics,"Network status and speed",this::networkStatus);
+        addButton(diagnostics,"Test Linux network / Wisp",()->desktopEvent("borzux-network-test"));
+        addButton(diagnostics,"Local crash report",this::crashReport);
+        addButton(diagnostics,"Clean shutdown Linux",()->desktopEvent("borzux-clean-shutdown"));
         addButton(diagnostics,"Android app permissions",()->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
         addButton(diagnostics,"Runtime capabilities",()->probe(true)); addButton(diagnostics,"Runtime / error log",this::showLogs);
         addButton(diagnostics,"Copy guest diagnostics command",()->copyGuestTool("report","Guest diagnostics"));
@@ -140,9 +153,9 @@ public final class MainActivity extends Activity {
         LinearLayout appearance=card("Appearance & identity");
         Switch effects=toggle(appearance,"Glass effects in desktop",p.getBoolean("glass",true));glass=effects.isChecked();effects.setOnCheckedChangeListener((b,on)->{glass=on;prefs().edit().putBoolean("glass",on).apply();applyGlass();});
         addButton(appearance,"Personal wallpaper / offline themes",()->desktopEvent("borzux-wallpaper"));
-        addButton(appearance,"Create personal Linux account",()->desktopEvent("borzux-account"));
+        addButton(appearance,"Configure primary Linux account",()->desktopEvent("borzux-account"));
         addButton(appearance,"Open personal Linux shell",()->desktopEvent("borzux-personal-shell"));
-        appearance.addView(note("New accounts are real Debian users, with passwords entered only in the terminal. The desktop compatibility account is preserved; use Personal shell to log in."));
+        appearance.addView(note("Rename the primary Linux account on a clean boot; UID/GID and home files are preserved. Existing name conflicts are refused. Passwords are entered only in the guest terminal."));
         addButton(appearance,"Create Borzux README",()->copyGuestTool("readme","Borzux README"));
         addButton(appearance,"Set up README on shell login",()->copyGuestTool("readme-auto","Automatic README setup"));
         appearance.addView(note("One-time setup in Linux; preserves existing README files and shell profile. Automatic creation depends on the guest shell loading ~/.profile."));
@@ -152,6 +165,7 @@ public final class MainActivity extends Activity {
     private void applyProfile(ProfilePolicy.Profile profile){
         if(profile==ProfilePolicy.Profile.CUSTOM){Toast.makeText(this,"Adjust RAM and CPU manually above; applies on next boot",Toast.LENGTH_LONG).show();return;}
         automaticRam.setChecked(false);refreshMemory(profile.ramMiB);
+        lowEffects=profile==ProfilePolicy.Profile.BATTERY;prefs().edit().putBoolean("lowEffects",lowEffects).apply();applyGlass();
         int cpu=ProfilePolicy.cpu(profile,cpuSteps.length);cpuSelector.setSelection(cpu-1);
         jit.setChecked(true);safeZram.setChecked(true);
         Toast.makeText(this,profile.label+" • "+cpu+" vCPU • "+selectedRam+" MiB requested for next boot",Toast.LENGTH_LONG).show();
@@ -245,7 +259,7 @@ public final class MainActivity extends Activity {
             @Override public void onPageFinished(WebView v,String url){if(!trusted(Uri.parse(url))||v!=web)return;if(PROBE_PATH.equals(Uri.parse(url).getPath())){pollSmp(bootGeneration,0);return;}if(!"/".equals(Uri.parse(url).getPath())||pendingBoot!=null||mainLoadFailed)return;booting=false;booted=true;long ms=SystemClock.elapsedRealtime()-loadStarted;logs.add("BOOT","Desktop document loaded in "+ms+" ms (not guest-ready timing)");status.setText("CPU requested: "+requestedCpus+" • preflight: "+preflightCpus+" • waiting for guest");probe(false);applyGlass();refreshGuestCpu(bootGeneration,0);syncFullState();}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){logs.add("WEB ERROR",e.getErrorCode()+" "+e.getDescription());if(r.isForMainFrame()&&!PROBE_PATH.equals(r.getUrl().getPath())){mainLoadFailed=true;booting=false;booted=false;status.setText("Runtime load failed: "+e.getDescription());}}
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){logs.add("HTTP ERROR",e.getStatusCode()+" "+r.getUrl().getHost());if(r.isForMainFrame()&&!PROBE_PATH.equals(r.getUrl().getPath())){mainLoadFailed=true;booting=false;booted=false;status.setText("Runtime HTTP error: "+e.getStatusCode());}}
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){logs.add("RENDERER",d.didCrash()?"Crashed":"Ended by Android");pendingBoot=null;bootGeneration++;abortExport();abortImport();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}mediaRequest=null;if(customView!=null){content.removeView(customView);customView=null;customCallback=null;}content.removeView(v);v.destroy();web=null;booted=false;booting=false;showLauncher();status.setText("Runtime process ended. Boot again; verify persistent disk.");return true;}
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){logs.add("RENDERER",d.didCrash()?"Crashed":"Ended by Android");prefs().edit().putString("lastRenderer",d.didCrash()?"Renderer crashed":"Renderer ended by Android").apply();pendingBoot=null;bootGeneration++;abortExport();abortImport();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}mediaRequest=null;if(customView!=null){content.removeView(customView);customView=null;customCallback=null;}content.removeView(v);v.destroy();web=null;booted=false;booting=false;showLauncher();status.setText("Runtime process ended. Boot again; verify persistent disk.");return true;}
         });
         web.setDownloadListener((url,ua,disposition,mime,length)->{if(url!=null&&url.startsWith("https://"))downloads.prompt(url);else Toast.makeText(this,"Use Borzux file export for guest files; unsupported download URL",Toast.LENGTH_LONG).show();});
     }
@@ -253,9 +267,24 @@ public final class MainActivity extends Activity {
         if(web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl()))){if(dialog)new AlertDialog.Builder(this).setMessage("Boot the desktop first. Update Android System WebView if JSPI is missing.").setPositiveButton("OK",null).show();return;}
         web.evaluateJavascript("({jspi:typeof WebAssembly.Suspending==='function'&&typeof WebAssembly.promising==='function',worker:typeof Worker==='function',opfs:!!navigator.storage?.getDirectory,isolated:crossOriginIsolated,sab:typeof SharedArrayBuffer==='function',webgpu:!!navigator.gpu})",result->{logs.add("CAPABILITIES",result);if(dialog)new AlertDialog.Builder(this).setTitle("Runtime capabilities").setMessage(result).setPositiveButton("OK",null).show();else try{if(!new JSONObject(result).optBoolean("jspi"))status.setText("JSPI missing • update Android System WebView");}catch(Exception ignored){}});
     }
+    private void requestNativeMic(){
+        new AlertDialog.Builder(this).setTitle("Native microphone diagnostic").setMessage("Close other recording apps and speak during the test. Audio samples are discarded; only signal level is displayed.").setNegativeButton("Cancel",null).setPositiveButton("Test",(d,w)->{if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},NATIVE_MIC_PERMISSION);else startNativeMic();}).show();
+    }
+    private void startNativeMic(){if(micTask!=null&&!micTask.isDone())return;status.setText("Testing Android AudioRecord…");micTask=micIo.submit(()->{String result=NativeMicProbe.run();runOnUiThread(()->{if(isFinishing()||isDestroyed()||!hasWindowFocus())return;logs.add("NATIVE MIC",result);status.setText("Native microphone test completed");new AlertDialog.Builder(this).setTitle("Android microphone result").setMessage(result).setPositiveButton("OK",null).show();});});}
+    @Override protected void onPause(){if(micTask!=null)micTask.cancel(true);super.onPause();}
+    private void crashReport(){if(runtimePage())web.evaluateJavascript("Number(window.KW?.errors?.length||0)",r->showCrashReport(r));else showCrashReport("not running");}
+    private void showCrashReport(String runtimeCount){String report="Borzux OS "+VERSION+"\nAndroid API "+Build.VERSION.SDK_INT+"\nLast Java exception: "+prefs().getString("lastCrash","None recorded")+"\nLast renderer event: "+prefs().getString("lastRenderer","None recorded")+"\nCurrent Runtime error count: "+runtimeCount;
+        new AlertDialog.Builder(this).setTitle("Local crash report — review before copying").setMessage(report).setNeutralButton("Clear",(d,w)->prefs().edit().remove("lastCrash").remove("lastRenderer").apply()).setNegativeButton("Close",null).setPositiveButton("Copy",(d,w)->copyRaw("Borzux crash summary",report)).show();}
+    private void networkStatus(){
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        android.net.Network active=cm==null?null:cm.getActiveNetwork();android.net.NetworkCapabilities c=active==null?null:cm.getNetworkCapabilities(active);
+        String state=c==null?"No active Android network":(c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)?"Validated Android network":"Android network not validated");
+        int uid=android.os.Process.myUid();long rx=android.net.TrafficStats.getUidRxBytes(uid),tx=android.net.TrafficStats.getUidTxBytes(uid),start=SystemClock.elapsedRealtime();
+        status.setText("Sampling application network traffic…");handler.postDelayed(()->{if(isFinishing()||isDestroyed())return;long r=android.net.TrafficStats.getUidRxBytes(uid),t=android.net.TrafficStats.getUidTxBytes(uid);double secs=Math.max(0.001,(SystemClock.elapsedRealtime()-start)/1000.0);String rate=rx<0||tx<0||r<rx||t<tx?"Traffic counters unavailable":String.format(java.util.Locale.ROOT,"App traffic: ↓ %.1f KiB/s · ↑ %.1f KiB/s",(r-rx)/1024.0/secs,(t-tx)/1024.0/secs);status.setText("Network sample completed");new AlertDialog.Builder(this).setTitle("Network status").setMessage(state+"\n"+rate+"\nGuest network requested: "+externalNetwork+"\nIncludes all Borzux app traffic, not a connection speed test. Guest Wisp errors remain in System diagnostics.").setPositiveButton("OK",null).show();},1000);
+    }
     private void showLogs(){String report="Borzux OS "+VERSION+"\n"+(runtime==null?"Local HTTP server not started":runtime.stats())+"\n\n"+logs.snapshot();ScrollView scroll=new ScrollView(this);TextView t=text(report,12);t.setTextIsSelectable(true);t.setTextColor(0xFFE2E8F0);t.setPadding(dp(16),dp(12),dp(16),dp(12));scroll.addView(t);new AlertDialog.Builder(this).setTitle("Runtime log (review before sharing)").setView(scroll).setNeutralButton("Clear",(d,w)->logs.clear()).setNegativeButton("Close",null).setPositiveButton("Copy",(d,w)->copyRaw("Borzux diagnostics",report)).show();}
     private String assetText(String name)throws IOException{try(InputStream in=getAssets().open(name);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return new String(out.toByteArray(),StandardCharsets.UTF_8);}}
-    private void applyGlass(){if(web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl())))return;try{String css=glass?assetText("branding/glass.css"):"";web.evaluateJavascript("(()=>{let s=document.getElementById('borzux-glass');if(!s){s=document.createElement('style');s.id='borzux-glass';document.head.appendChild(s)}s.textContent="+JSONObject.quote(css)+"})()",null);}catch(IOException e){logs.add("UI",e.toString());}}
+    private void applyGlass(){if(web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl())))return;try{String css=glass?assetText("branding/glass.css"):"";if(lowEffects)css+="\n:where([role=dialog],[role=menu],dialog,[data-tb-pop],.popover,#dock,.borzux-personal-dialog){backdrop-filter:none!important;box-shadow:none!important;}";web.evaluateJavascript("(()=>{let s=document.getElementById('borzux-glass');if(!s){s=document.createElement('style');s.id='borzux-glass';document.head.appendChild(s)}s.textContent="+JSONObject.quote(css)+"})()",null);}catch(IOException e){logs.add("UI",e.toString());}}
     private void copyRaw(String title,String value){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(title,value));}
     private void copyCommand(String title,String command){copyRaw(title,command);new AlertDialog.Builder(this).setTitle(title).setMessage("Command copied. Open the Linux terminal, review it and paste to execute. The Android app does not execute guest commands directly.").setPositiveButton("OK",null).show();}
     private void copyGuestTool(String action,String title){try{String script=assetText("branding/guest-tools.sh");copyCommand(title,"sh -s -- "+action+" <<'BORZUX_GUEST_TOOL_EOF'\n"+script+"\nBORZUX_GUEST_TOOL_EOF\n");}catch(IOException e){logs.add("GUEST TOOL",e.toString());status.setText(e.toString());}}
@@ -275,7 +304,7 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Deny",(d,w)->{if(mediaRequest==r){mediaRequest=null;r.deny();}}).setOnCancelListener(d->{if(mediaRequest==r){mediaRequest=null;r.deny();}})
             .setPositiveButton("Allow",(d,w)->{if(mediaRequest!=r)return;if(!runtimePage()||!trusted(r.getOrigin())){mediaRequest=null;r.deny();return;}if(permissions.isEmpty()){mediaRequest=null;r.grant(r.getResources());}else requestPermissions(permissions.toArray(new String[0]),MEDIA_PERMISSIONS);}).show();
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code!=MEDIA_PERMISSIONS)return;PermissionRequest r=mediaRequest;mediaRequest=null;if(r==null)return;boolean ok=results.length>0&&runtimePage()&&trusted(r.getOrigin());for(int result:results)ok&=result==android.content.pm.PackageManager.PERMISSION_GRANTED;if(ok)r.grant(r.getResources());else r.deny();logs.add("MEDIA",ok?"Capture allowed":"Capture denied");}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==NATIVE_MIC_PERMISSION){if(results.length==1&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startNativeMic();else Toast.makeText(this,"Microphone permission denied",Toast.LENGTH_SHORT).show();return;}if(code!=MEDIA_PERMISSIONS)return;PermissionRequest r=mediaRequest;mediaRequest=null;if(r==null)return;boolean ok=results.length>0&&runtimePage()&&trusted(r.getOrigin());for(int result:results)ok&=result==android.content.pm.PackageManager.PERMISSION_GRANTED;if(ok)r.grant(r.getResources());else r.deny();logs.add("MEDIA",ok?"Capture allowed":"Capture denied");}
     private void refreshGuestCpu(int generation,int tries){if(generation!=bootGeneration||!runtimePage())return;web.evaluateJavascript("window.borzuxGuestCpu || 0",result->{if(generation!=bootGeneration)return;try{int n=Integer.parseInt(result);if(n>0&&n<=16){status.setText("Guest CPUs available: "+n+" (nproc)");cpuResult.setText("Guest CPUs available: "+n+" • last Android preflight: "+preflightCpus);return;}}catch(Exception ignored){}if(tries<40)handler.postDelayed(()->refreshGuestCpu(generation,tries+1),500);});}
     private void installNativeMessages(){
         if(!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){logs.add("BRIDGE","Origin-scoped WebMessageListener unavailable");return;}
@@ -343,7 +372,7 @@ public final class MainActivity extends Activity {
     private void hideCustomView(){if(customView==null)return;content.removeView(customView);customView=null;if(web!=null)web.setVisibility(View.VISIBLE);WebChromeClient.CustomViewCallback cb=customCallback;customCallback=null;if(cb!=null)cb.onCustomViewHidden();setFull(false);}
     private void toggleFull(){if(customView!=null){hideCustomView();return;}setFull(!full);}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&full)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);}
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level!=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)logs.add("MEMORY","Android trim signal: "+level+"; save work if pressure persists");}
-    @Override public void onBackPressed(){if(customView!=null)hideCustomView();else if(full)setFull(false);else if(web!=null&&web.getVisibility()==View.VISIBLE)showLauncher();else super.onBackPressed();}
-    @Override protected void onDestroy(){pendingBoot=null;bootGeneration++;handler.removeCallbacksAndMessages(null);abortExport();abortImport();transferIo.shutdownNow();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}if(mediaRequest!=null){mediaRequest.deny();mediaRequest=null;}if(web!=null){IsolationController.configure(web,false,logs);content.removeView(web);web.destroy();web=null;}ServiceWorkerController.getInstance().setServiceWorkerClient(null);if(runtime!=null){try{runtime.close();}catch(IOException ignored){}runtime=null;}super.onDestroy();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level!=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW){logs.add("MEMORY","Android trim signal: "+level+"; save work if pressure persists");long now=SystemClock.elapsedRealtime();if(runtimePage()&&booted&&now-lastPressureSync>60000){lastPressureSync=now;web.evaluateJavascript("void window.KW?.sync?.({timeout:3000}).catch(()=>{})",null);}}}
+    @Override public void onBackPressed(){if(customView!=null)hideCustomView();else if(web!=null&&web.getVisibility()==View.VISIBLE&&runtimePage())web.evaluateJavascript("(()=>{if(document.getElementById('launcher')){window.dispatchEvent(new Event('borzux-show-desktop'));return true}return false})()",r->{if(!"true".equals(r)){if(full)setFull(false);else showLauncher();}});else if(full)setFull(false);else if(web!=null&&web.getVisibility()==View.VISIBLE)showLauncher();else super.onBackPressed();}
+    @Override protected void onDestroy(){if(micTask!=null)micTask.cancel(true);micIo.shutdownNow();if(Thread.getDefaultUncaughtExceptionHandler()==crashHandler)Thread.setDefaultUncaughtExceptionHandler(oldCrashHandler);pendingBoot=null;bootGeneration++;handler.removeCallbacksAndMessages(null);abortExport();abortImport();transferIo.shutdownNow();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}if(mediaRequest!=null){mediaRequest.deny();mediaRequest=null;}if(web!=null){IsolationController.configure(web,false,logs);content.removeView(web);web.destroy();web=null;}ServiceWorkerController.getInstance().setServiceWorkerClient(null);if(runtime!=null){try{runtime.close();}catch(IOException ignored){}runtime=null;}super.onDestroy();}
 }

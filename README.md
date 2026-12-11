@@ -1,6 +1,7 @@
-# Borzux OS v0.2.5 Alpha
+# Borzux OS v0.2.6 Alpha
 
-See [v0.2.5 release notes and acceptance tests](docs/V025-RELEASE.md). VersionCode 7. Adds performance profiles, offline/custom wallpapers, expanded glass styling, catalog installation authorization with interactive sudo fallback, media diagnostics and experimental personal Linux account creation via a real terminal. The desktop still uses its existing compatibility account. Kernel, Borzux System v0.1.0, origin, SMP opt-in and About design remain unchanged. Device tests are required; this is source, not a built APK.
+See [v0.2.6 release notes and device tests](docs/V026-RELEASE.md). VersionCode 8. Experimental UID-preserving primary account migration (cold boot), mandatory sudo membership, drawer navigation, Native AudioRecord diagnostic, bounded network retries and network status, local crash summaries, reduced-effects battery profile and clean shutdown. Existing account conflicts are refused; no automatic secondary-account merge. Kernel and pinned Borzux System v0.1.0 remain unchanged. Back up before migration; full APK/device tests are pending.
+
 
 The older release notes below are historical.
 
@@ -10,7 +11,7 @@ See [v0.2.4 release notes and device tests](docs/V024-RELEASE.md). The user test
 
 This alpha adds a real Android Download Manager, a Debian Application Manager with actual dpkg/APT output, HTTPS downloads inside Linux, SAF file selection and guest export (32 MiB per file), Android clipboard paste, media permission handling and synchronized fullscreen. No new packages are bundled. Android-managed downloads use host networking independently of guest networking. Test media, file transfer and fullscreen on the device; full Android build has not been run locally.
 
-> Older version notes below are historical. The current build imports the pinned Borzux System Actions artifact (16516828709); if needed configure `BORZUX_SYSTEM_TOKEN` with read access to that repository's Actions, not in source. Use `v0.2.3-alpha` as the base for `v0.2.4-alpha`.
+> Older version notes below are historical. The current build imports the pinned Borzux System Actions artifact (16516828709); if needed configure `BORZUX_SYSTEM_TOKEN` with read access to that repository's Actions, not in source. Use `v0.2.5-alpha` as the base for `v0.2.6-alpha`.
 
 > **v0.2.2 Alpha:** See [integration notes](docs/V022-INTEGRATION.md) for the current system bundle, limits, CI authentication and acceptance tests. Historical v0.2.1 notes below are retained for context.
 
