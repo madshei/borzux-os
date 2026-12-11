@@ -14,7 +14,7 @@ setup_account() (
  printf 'Rename user to %s, preserve UID/GID and home, and enable password-protected sudo? [y/N]: ' "$name"; read -r answer
  [[ $answer == y || $answer == Y || $answer == yes ]] || return 0
  sudo -v
- if sudo test -e /var/lib/borzux-account/pending || sudo test -e /var/lib/borzux-account/in-progress; then echo "A migration is already staged or recovering. Shut down and boot cold before retrying."; return 1; fi
+ if sudo test -e /var/lib/borzux-account/pending || sudo test -e /var/lib/borzux-account/in-progress; then echo "A migration is already staged or recovering. Check the boot migration status and shut down (not suspend) before retrying."; return 1; fi
  # Set a password while the original account is still valid.
  sudo passwd user
  sudo install -d -m 0700 /var/lib/borzux-account
@@ -81,7 +81,7 @@ MIGRATE
  sudo /bin/bash -c 'set -eu
 p=/usr/local/sbin/kw-init
 hook="/bin/bash /var/lib/borzux-account/migrate.sh || echo Borzux-account-migration-failed >&2"
-if ! grep -Fxq "$hook" "$p"; then
+if ! grep -Fxq "$hook" "$p" && ! grep -Fq "/usr/share/borzux/primary-migrate.sh" "$p"; then
  [ "$(grep -Fxc /usr/lib/kw/rc "$p")" = 1 ] || { echo "Unsupported init layout"; exit 1; }
  t=$(mktemp /usr/local/sbin/.kw-init-borzux.XXXXXX)
  awk -v hook="$hook" '\''{print; if ($0 == "/usr/lib/kw/rc") print hook}'\'' "$p" > "$t"
@@ -90,7 +90,7 @@ fi'
  printf '%s\n' "$name" | sudo tee /var/lib/borzux-account/pending >/dev/null
  sudo chmod 0600 /var/lib/borzux-account/pending
  sync
- printf '\nMigration armed. Save all work, then run sudo poweroff. Boot again using Borzux Home. Do not resume a saved snapshot.\n'
+ printf '\nMigration armed. Save all work, then run sudo poweroff. Boot again using Borzux Home. Do not resume a saved snapshot. After boot run whoami and id. If still user, run sudo ls -l /var/lib/borzux-account.\n'
 )
 setup_account
 result=$?

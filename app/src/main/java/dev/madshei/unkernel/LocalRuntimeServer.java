@@ -83,7 +83,7 @@ final class LocalRuntimeServer implements Closeable {
                 String base=f.substring(f.lastIndexOf('/')+1);
                 if(aliases.containsKey(base))f=aliases.get(base);
                 else if(files.contains(f+"/index.html"))f+="/index.html";
-                else {error(out,404,"Not Found");return;}
+                else {log.add("HTTP","Missing asset path: "+(f.matches("[A-Za-z0-9_./-]{1,160}")?f:"[redacted]"));error(out,404,"Not Found");return;}
             }
             String tag=etags.get(f), range=headers.get("range");
             // A cached response with isolation headers must not be re-used when opt-in changes.

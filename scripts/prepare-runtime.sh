@@ -14,7 +14,9 @@ mkdir -p "$work/release"
 if [[ "$ref" != "v0.3.0-261208-e33fa0c" ]]; then echo 'System bundle requires the pinned ABI-compatible upstream'; exit 1; fi
 bundle=${BORZUX_SYSTEM_ZIP:-$work/system.zip}
 if [[ ! -f "$bundle" ]]; then
-  GH_TOKEN="${BORZUX_SYSTEM_TOKEN:-${GH_TOKEN:-}}" gh api repos/madshei/borzux-system/actions/artifacts/16516828709/zip > "$bundle" || { echo "Cannot download pinned system artifact. Check expiry and configure BORZUX_SYSTEM_TOKEN with Actions read on borzux-system." >&2; exit 1; }
+  artifact=${BORZUX_SYSTEM_ARTIFACT_ID:?Set BORZUX_SYSTEM_ARTIFACT_ID to the v0.1.1 artifact ID}
+  [[ "$artifact" =~ ^[0-9]+$ ]] || { echo "Invalid artifact ID" >&2; exit 1; }
+  GH_TOKEN="${BORZUX_SYSTEM_TOKEN:-${GH_TOKEN:-}}" gh api "repos/madshei/borzux-system/actions/artifacts/$artifact/zip" > "$bundle" || { echo "Cannot download pinned system artifact. Check expiry and configure BORZUX_SYSTEM_TOKEN with Actions read on borzux-system." >&2; exit 1; }
 fi
 python3 "$root/scripts/import-system.py" "$bundle" "$work/release"
 release="$work/release"

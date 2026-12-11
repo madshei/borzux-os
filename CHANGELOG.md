@@ -1,3 +1,8 @@
+## v0.2.7 RC — Stabilization
+
+- System v0.1.1 integration, account setup retry, drawer gesture, automatic README, Developer Mode and 404 diagnostics.
+- Native microphone streaming and device acceptance remain open.
+
 ## v0.2.6 Alpha — Optimization & Stability
 
 - Experimental primary Debian account rename on clean boot; UID/GID 1000 retained, mandatory sudo, password entered in guest PTY, root-only recovery copy. Existing account/home conflicts refused.

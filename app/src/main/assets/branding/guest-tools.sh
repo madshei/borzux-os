@@ -24,7 +24,6 @@ Project: https://github.com/madshei/borzux-os
 Upstream: https://github.com/pithings/unkernel
 
 In loving memory of my brother.
-Forever remembered. Never forgotten.
 BORZUX_README
     )
     printf 'Created %s\n' "$file"
@@ -80,7 +79,6 @@ Project: https://github.com/madshei/borzux-os
 Upstream: https://github.com/pithings/unkernel
 
 In loving memory of my brother.
-Forever remembered. Never forgotten.
 BORZUX_LOGIN_README
   )
 fi

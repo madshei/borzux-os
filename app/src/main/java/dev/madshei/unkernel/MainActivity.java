@@ -14,7 +14,7 @@ import android.widget.*;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final String VERSION="0.2.6 Alpha";
+    private static final String VERSION="0.2.7 RC";
     private static final String PROBE_PATH="/borzux-probe-v021.html";
     private LinearLayout root, launcher, toolbar;
     private FrameLayout content;
@@ -137,13 +137,18 @@ public final class MainActivity extends Activity {
         addButton(disk,"Boot Linux desktop",this::requestBoot); addButton(disk,"Return to current session",this::showDesktop);
         LinearLayout apps=card("Linux applications"); apps.addView(note("The upstream desktop catalog installs apps on demand. Manage Debian packages and Linux downloads in Application Manager, or download directly into Android Downloads using Download Manager."));
         addButton(apps,"Open desktop / App Catalog",this::showDesktop); addButton(apps,"Application Manager",this::packageManager); addButton(apps,"Download Manager",()->downloads.show()); addButton(apps,"Paste Android clipboard",this::pasteAndroidClipboard);
-        LinearLayout diagnostics=card("Diagnostics & acceptance tests");
+        addButton(disk,"Clean shutdown Linux",()->desktopEvent("borzux-clean-shutdown"));
+        LinearLayout developer=card("Advanced settings");
+        Switch developerMode=toggle(developer,"Developer Mode",p.getBoolean("developerMode",false));
+        LinearLayout diagnostics=card("Developer tools");
+        diagnostics.setVisibility(developerMode.isChecked()?View.VISIBLE:View.GONE);
+        developerMode.setOnCheckedChangeListener((b,on)->{prefs().edit().putBoolean("developerMode",on).apply();diagnostics.setVisibility(on?View.VISIBLE:View.GONE);});
+        addButton(diagnostics,"Account setup / recovery",()->desktopEvent("borzux-account"));
         addButton(diagnostics,"Test microphone / camera / speaker",()->desktopEvent("borzux-media-tests"));
         addButton(diagnostics,"Native microphone test",this::requestNativeMic);
         addButton(diagnostics,"Network status and speed",this::networkStatus);
         addButton(diagnostics,"Test Linux network / Wisp",()->desktopEvent("borzux-network-test"));
         addButton(diagnostics,"Local crash report",this::crashReport);
-        addButton(diagnostics,"Clean shutdown Linux",()->desktopEvent("borzux-clean-shutdown"));
         addButton(diagnostics,"Android app permissions",()->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
         addButton(diagnostics,"Runtime capabilities",()->probe(true)); addButton(diagnostics,"Runtime / error log",this::showLogs);
         addButton(diagnostics,"Copy guest diagnostics command",()->copyGuestTool("report","Guest diagnostics"));
@@ -153,12 +158,6 @@ public final class MainActivity extends Activity {
         LinearLayout appearance=card("Appearance & identity");
         Switch effects=toggle(appearance,"Glass effects in desktop",p.getBoolean("glass",true));glass=effects.isChecked();effects.setOnCheckedChangeListener((b,on)->{glass=on;prefs().edit().putBoolean("glass",on).apply();applyGlass();});
         addButton(appearance,"Personal wallpaper / offline themes",()->desktopEvent("borzux-wallpaper"));
-        addButton(appearance,"Configure primary Linux account",()->desktopEvent("borzux-account"));
-        addButton(appearance,"Open personal Linux shell",()->desktopEvent("borzux-personal-shell"));
-        appearance.addView(note("Rename the primary Linux account on a clean boot; UID/GID and home files are preserved. Existing name conflicts are refused. Passwords are entered only in the guest terminal."));
-        addButton(appearance,"Create Borzux README",()->copyGuestTool("readme","Borzux README"));
-        addButton(appearance,"Set up README on shell login",()->copyGuestTool("readme-auto","Automatic README setup"));
-        appearance.addView(note("One-time setup in Linux; preserves existing README files and shell profile. Automatic creation depends on the guest shell loading ~/.profile."));
         addButton(appearance,"About Borzux OS",this::about);
         launcher.addView(note("Bundled runtime • no remote desktop fallback • v"+VERSION));
     }
@@ -364,7 +363,7 @@ public final class MainActivity extends Activity {
     private void about(){
         ScrollView scroll=new ScrollView(this); LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(24),dp(24),dp(24),dp(24));panel.setBackground(glassBackground(0xF035294D,0xF0101829));scroll.addView(panel);
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.borzux_logo);logo.setContentDescription("Borzux OS logo");LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(96),dp(96));lp.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(logo,lp);
-        for(String line:new String[]{"Borzux OS","Beyond the Kernel",VERSION,"Borzux System 0.1.0 Alpha • Debian ARM64","In loving memory of my brother.","Forever remembered. Never forgotten.","Created by Madshei","Powered by Unkernel"}){TextView t=text(line,line.equals("Borzux OS")?26:15);t.setGravity(Gravity.CENTER);t.setTextColor(0xFFEDE4FF);panel.addView(t);}
+        for(String line:new String[]{"Borzux OS","Beyond the Kernel",VERSION,"Borzux System 0.1.1 Alpha • Debian ARM64","In loving memory of my brother.","Created by Madshei","Powered by Unkernel"}){TextView t=text(line,line.equals("Borzux OS")?26:15);t.setGravity(Gravity.CENTER);t.setTextColor(0xFFEDE4FF);panel.addView(t);}
         AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).create();addButton(panel,"Close",dialog::dismiss);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
     }
     private void syncFullState(){if(runtimePage())web.evaluateJavascript("window.borzuxNativeFullscreen="+full+";document.dispatchEvent(new Event('borzux-fullscreenchange'))",null);}

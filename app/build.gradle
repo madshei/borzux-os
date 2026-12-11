@@ -6,8 +6,8 @@ android {
         applicationId 'dev.madshei.unkernel'
         minSdk 29
         targetSdk 35
-        versionCode 8
-        versionName '0.2.6-alpha'
+        versionCode 9
+        versionName '0.2.7-rc'
     }
     androidResources { noCompress += ['bin', 'wasm', 'erofs', 'kwsparse', 'gz', 'img', 'html', 'js', 'mjs', 'css', 'json', 'png', 'woff2', 'svg', 'md', 'txt'] }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

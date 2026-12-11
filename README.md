@@ -1,29 +1,6 @@
-# Borzux OS v0.2.6 Alpha
+# Borzux OS v0.2.7 RC
 
-See [v0.2.6 release notes and device tests](docs/V026-RELEASE.md). VersionCode 8. Experimental UID-preserving primary account migration (cold boot), mandatory sudo membership, drawer navigation, Native AudioRecord diagnostic, bounded network retries and network status, local crash summaries, reduced-effects battery profile and clean shutdown. Existing account conflicts are refused; no automatic secondary-account merge. Kernel and pinned Borzux System v0.1.0 remain unchanged. Back up before migration; full APK/device tests are pending.
-
-
-The older release notes below are historical.
-
-# Borzux OS v0.2.4 Alpha
-
-See [v0.2.4 release notes and device tests](docs/V024-RELEASE.md). The user tested eight online CPUs on v0.2.3; its SMP opt-in, kernel, system artifact, application ID and storage origin are unchanged. Version code is 6.
-
-This alpha adds a real Android Download Manager, a Debian Application Manager with actual dpkg/APT output, HTTPS downloads inside Linux, SAF file selection and guest export (32 MiB per file), Android clipboard paste, media permission handling and synchronized fullscreen. No new packages are bundled. Android-managed downloads use host networking independently of guest networking. Test media, file transfer and fullscreen on the device; full Android build has not been run locally.
-
-> Older version notes below are historical. The current build imports the pinned Borzux System Actions artifact (16516828709); if needed configure `BORZUX_SYSTEM_TOKEN` with read access to that repository's Actions, not in source. Use `v0.2.5-alpha` as the base for `v0.2.6-alpha`.
-
-> **v0.2.2 Alpha:** See [integration notes](docs/V022-INTEGRATION.md) for the current system bundle, limits, CI authentication and acceptance tests. Historical v0.2.1 notes below are retained for context.
-
-# Borzux OS — Beyond the Kernel
-
-**v0.2.1-alpha · Madshei**  
-Android-hosted Linux workstation, powered by [Unkernel](https://github.com/pithings/unkernel).
-
-![Borzux icon](app/src/main/assets/branding/borzux-icon.png)
-
-> In loving memory of my brother.  
-> Forever remembered. Never forgotten.
+Build Borzux System v0.1.1 first. See [release notes and exact build configuration](docs/V027-RELEASE.md).
 
 ## Status
 

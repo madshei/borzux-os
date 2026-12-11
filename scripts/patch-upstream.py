@@ -157,3 +157,17 @@ patch('web/src/themes/mobile/AppList.tsx', [
  ('{variant === "drawer" && <span className="m-grabber" aria-hidden="true" />}', '''{variant === "drawer" && <button type="button" aria-label="Close app drawer" style={{minHeight:32,touchAction:"none",width:"100%",display:"grid",placeItems:"center"}} onClick={close} onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerUp={close}><span className="m-grabber" aria-hidden="true" /></button>}
                 <button type="button" className="m-chip" aria-label="Return to desktop" onClick={close}>Close apps ×</button>'''),
  ('aria-label="All apps" tabIndex={-1}>','aria-label="All apps" tabIndex={-1} onClick={e=>{if(e.target===e.currentTarget) close();}}>')])
+
+# RC: take over a downward touch drag only when the list is at its top.
+patch('web/src/themes/mobile/AppList.tsx', [
+ ('const onEnter = () =>', """useEffect(() => {
+        const el = scroller.current;
+        if (!el) return;
+        let x=0, y=0, armed=false, dragging=false;
+        const start=(e:TouchEvent)=>{const p=e.touches[0]; armed=!!p && e.touches.length===1 && !(e.target as Element).closest('input'); dragging=false; if(p){x=p.clientX;y=p.clientY;}};
+        const move=(e:TouchEvent)=>{const p=e.touches[0];if(!armed||!p||e.touches.length!==1)return; if(el.scrollTop>1){x=p.clientX;y=p.clientY;return;} const dy=p.clientY-y, dx=p.clientX-x; if(!dragging && Math.abs(dx)>Math.abs(dy) && Math.abs(dx)>12){armed=false;return;} if(dy<0){y=p.clientY;return;} if(dy>12 && dy>Math.abs(dx)){dragging=true;if(e.cancelable)e.preventDefault();root.current?.style.setProperty('--m-lift',`${dy}px`);if(dy>90){armed=false;setLauncher(false);}}};
+        const end=()=>{armed=false;dragging=false;root.current?.style.removeProperty('--m-lift');};
+        el.addEventListener('touchstart',start,{passive:true});el.addEventListener('touchmove',move,{passive:false});el.addEventListener('touchend',end);el.addEventListener('touchcancel',end);
+        return()=>{el.removeEventListener('touchstart',start);el.removeEventListener('touchmove',move);el.removeEventListener('touchend',end);el.removeEventListener('touchcancel',end);};
+    }, []);
+    const onEnter = () =>""")])
