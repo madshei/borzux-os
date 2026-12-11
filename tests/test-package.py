@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory() as d:
  assert '\tborzux-local/debian.erofs\t' in (dest/'file-index.txt').read_text()
  assert (dest/'borzux-probe-v021.html').is_file()
  assert (dest/'borzux-probe-worker.js').is_file()
+ assert 'Offline Docs' in (dest/'borzux-docs.html').read_text()
  for line in (dest/'file-index.txt').read_text().splitlines():
   size,name,digest=line.split('\t'); data=(dest/name).read_bytes()
   assert len(data)==int(size)

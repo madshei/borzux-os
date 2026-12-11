@@ -7,12 +7,13 @@ window.borzuxProbe={done:false,isolated:globalThis.crossOriginIsolated===true,sh
  let worker, timer;
  function finish(ok,reason){if(result.done)return;result.done=true;result.sharedWorker=ok;result.reason=reason;if(timer)clearTimeout(timer);if(worker)worker.terminate();}
  try {
-  if(!result.isolated||typeof SharedArrayBuffer!=="function"||typeof Worker!=="function"||typeof Atomics.waitAsync!=="function") {finish(false,"Isolation/SAB/Worker/Atomics.waitAsync unavailable");return;}
+  result.sab=typeof SharedArrayBuffer==="function";result.worker=typeof Worker==="function";result.waitAsync=typeof Atomics.waitAsync==="function";
+  if(!result.isolated||!result.sab||!result.worker||!result.waitAsync) {finish(false,`isolated=${result.isolated}, SAB=${result.sab}, Worker=${result.worker}, waitAsync=${result.waitAsync}`);return;}
   const mem=new WebAssembly.Memory({initial:1,maximum:1,shared:true});
   const a=new Int32Array(mem.buffer);worker=new Worker("/borzux-probe-worker.js");
   worker.onmessage=e=>finish(e.data===true&&Atomics.load(a,0)===42,"Worker shared WASM memory round-trip");
   worker.onerror=()=>finish(false,"Worker load failed");
-  timer=setTimeout(()=>finish(false,"Worker timeout"),1800);
+  timer=setTimeout(()=>finish(false,"Worker timeout"),3500);
   worker.postMessage(mem.buffer);
  }catch(e){finish(false,String(e));}
 })();

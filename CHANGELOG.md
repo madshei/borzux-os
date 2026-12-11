@@ -1,3 +1,10 @@
+## v0.2.3 Alpha
+
+- Borzux boot pixel mark and repository link; branded replay of Debian welcome.
+- Bundled offline Docs and desktop minimize action.
+- Explicit SMP consent at boot and detailed preflight results; actual SMP remains device-dependent.
+- Show actual free Android storage; sudo package commands.
+
 # v0.2.2 Alpha
 
 - Integrate pinned Borzux System artifact and verify its exact contents.

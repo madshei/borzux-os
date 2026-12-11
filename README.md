@@ -1,3 +1,7 @@
+# Borzux OS v0.2.3 Alpha
+
+See `docs/V023-RELEASE.md` for the incremental changes and device acceptance tests. The system artifact, application ID and storage origin are unchanged.
+
 > **v0.2.2 Alpha:** See [integration notes](docs/V022-INTEGRATION.md) for the current system bundle, limits, CI authentication and acceptance tests. Historical v0.2.1 notes below are retained for context.
 
 # Borzux OS — Beyond the Kernel

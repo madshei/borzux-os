@@ -39,3 +39,35 @@ patch('web/index.html',[('<title>unkernel</title>','<title>Borzux OS — Beyond 
 patch('web/src/ui.ts',[('L.push(`unkernel diagnostics,','L.push(`Borzux OS diagnostics,')])
 patch('web/src/boot.ts',[('${SGR.bold}unkernel${SGR.off} ${SGR.dim}· Linux on WebAssembly','${SGR.bold}Borzux OS${SGR.off} ${SGR.dim}· Beyond the Kernel · Powered by Unkernel')])
 print('Applied Borzux host resource and presentation patches to pinned upstream')
+
+# Keep technical identifiers and credits intact; replace only the boot presentation.
+patch('web/src/boot.ts', [
+ ('import { desktop } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";'),
+ ('export function start(): void {', 'export function start(): void {\n\twindow.addEventListener("borzux-show-desktop", () => { for (const w of wm.list()) wm.minimize(w.id); });'),
+ ('O: "106;84;24", Y: "255;212;90", S: "232;168;60", H: "255;244;192",', 'O: "124;92;255", Y: "180;140;255", S: "76;203;255", H: "225;210;255",'),
+ ('''"...g.GG...",
+	"....g.....",
+	"..OOOOOO..",
+	".OHYYYYYO.",
+	".OYEYYEYO.",
+	".OBYYYYBO.",
+	".OYYYYSSO.",
+	"..OOOOOO..",''', '''"..YYYYY...",
+	"..Y....Y..",
+	"..Y....Y..",
+	"..YYYYY...",
+	"..Y....Y..",
+	"..Y.S..Y..",
+	".S.S.S.Y..",
+	"S...SYYYY.",'''),
+ ('link(REPO, REPO.replace(/^https:\\/\\//, ""))', 'link("https://github.com/madshei/borzux-os", "github.com/madshei/borzux-os")'),
+ ('+ intro() + "\\r\\n" + replay);', '+ intro() + "\\r\\n" + replay.replace(/Welcome to Debian GNU\\/Linux 13 \\(trixie\\) on unkernel/g, "Welcome to Borzux OS — Debian 13 (trixie)"));'),
+])
+patch('web/src/docs.ts', [('export const DOCS_URL = "https://docs.unkernel.dev/";', 'export const DOCS_URL = new URL("/borzux-docs.html", location.origin).href;')])
+patch('web/src/components/Docs.tsx', [('aria-label="unkernel\'s documentation"', 'aria-label="Borzux OS documentation"'), ('title="unkernel\'s documentation" {...CREDENTIALLESS}', 'title="Borzux OS documentation"'), ('{new URL(DOCS_URL).host}', '{"Borzux OS · Offline Docs"}'), ('const CREDENTIALLESS = { credentialless: "" } as Record<string, string>;', '')])
+patch('web/src/apps/system/docs.ts', [('desc: "unkernel\'s documentation: the SDK, the guest, the page"', 'desc: "Borzux OS offline documentation"')])
+
+p=root/'web/src/boot.ts'
+s=p.read_text()
+import re
+if len(re.findall(r"\bREPO\b",s)) == 1: p.write_text(s.replace("INLINE_ONCE_KEY, REPO, UP_ONCE_KEY", "INLINE_ONCE_KEY, UP_ONCE_KEY"))
