@@ -21,6 +21,11 @@ for f in virgl.mjs virgl.wasm; do if [[ -f "$release/$f" ]]; then cp "$release/$
 if [[ -f "$release/kwvk-naga.wasm" ]]; then cp "$release/kwvk-naga.wasm" "$src/vendor/build/vk/"; cp "$release/kwvk-naga.wasm" "$src/web/kernel/"; fi
 # Use the version's own web source and dependency lockfile, not a scraped live page.
 cd "$src"
+
+export KW_KERNEL_RELEASE="$ref"
+
+echo "Pinned kernel release: $KW_KERNEL_RELEASE"
+
 pnpm install --frozen-lockfile
 pnpm build:web
 # Find static browser output. Nitro may keep it under .output/public; Vite uses dist.
