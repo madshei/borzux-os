@@ -6,9 +6,12 @@ android {
         applicationId 'dev.madshei.unkernel'
         minSdk 29
         targetSdk 35
-        versionCode 2
-        versionName '0.2.0-alpha'
+        versionCode 4
+        versionName '0.2.2-alpha'
     }
-    androidResources { noCompress += ['wasm', 'erofs', 'kwsparse', 'gz', 'img', 'html', 'js', 'mjs', 'css', 'json', 'png', 'woff2', 'svg', 'md', 'txt'] }
+    androidResources { noCompress += ['bin', 'wasm', 'erofs', 'kwsparse', 'gz', 'img', 'html', 'js', 'mjs', 'css', 'json', 'png', 'woff2', 'svg', 'md', 'txt'] }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+// Official WebView profile-level isolation API; used only after explicit opt-in.
+dependencies { implementation "androidx.webkit:webkit:1.18.0" }

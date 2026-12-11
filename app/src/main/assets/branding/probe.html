@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Borzux CPU preflight</title>
+<body style="background:#090b14;color:#ece9ff;font-family:sans-serif;padding:24px">Checking local worker and shared memory…
+<script>
+window.borzuxProbe={done:false,isolated:globalThis.crossOriginIsolated===true,sharedWorker:false,reason:"pending"};
+(function(){
+ const result=window.borzuxProbe;
+ let worker, timer;
+ function finish(ok,reason){if(result.done)return;result.done=true;result.sharedWorker=ok;result.reason=reason;if(timer)clearTimeout(timer);if(worker)worker.terminate();}
+ try {
+  if(!result.isolated||typeof SharedArrayBuffer!=="function"||typeof Worker!=="function"||typeof Atomics.waitAsync!=="function") {finish(false,"Isolation/SAB/Worker/Atomics.waitAsync unavailable");return;}
+  const mem=new WebAssembly.Memory({initial:1,maximum:1,shared:true});
+  const a=new Int32Array(mem.buffer);worker=new Worker("/borzux-probe-worker.js");
+  worker.onmessage=e=>finish(e.data===true&&Atomics.load(a,0)===42,"Worker shared WASM memory round-trip");
+  worker.onerror=()=>finish(false,"Worker load failed");
+  timer=setTimeout(()=>finish(false,"Worker timeout"),1800);
+  worker.postMessage(mem.buffer);
+ }catch(e){finish(false,String(e));}
+})();
+</script></body></html>

@@ -1,6 +1,8 @@
+> **v0.2.2 Alpha:** See [integration notes](docs/V022-INTEGRATION.md) for the current system bundle, limits, CI authentication and acceptance tests. Historical v0.2.1 notes below are retained for context.
+
 # Borzux OS — Beyond the Kernel
 
-**v0.2.0-alpha · Madshei**  
+**v0.2.1-alpha · Madshei**  
 Android-hosted Linux workstation, powered by [Unkernel](https://github.com/pithings/unkernel).
 
 ![Borzux icon](app/src/main/assets/branding/borzux-icon.png)
@@ -8,44 +10,49 @@ Android-hosted Linux workstation, powered by [Unkernel](https://github.com/pithi
 > In loving memory of my brother.  
 > Forever remembered. Never forgotten.
 
-## What changed
+## Status
 
-- Retains the Android application ID `dev.madshei.unkernel`; version code 2.
-- Mountain B branding, density-specific launcher icons, adaptive icon, dark violet native UI, About dialog, and optional desktop glass CSS.
-- Native guest RAM selector, device-dependent safety cap, three memory presets, JIT and networking toggles. Other machine settings (CPU, disk, swap, etc.) and app installation use the original upstream web interface, not simulated controls.
-- A build-time packager checks out a pinned Unkernel release, obtains its release assets and builds the web interface from that source. Kernel, Debian/Alpine images, and desktop output are intended to be embedded in the APK. The application serves its own bundled static files using a read-only loopback HTTP server; it does not fall back to the public website for the top-level page.
-- HTTP Range support is included for distro images. The server sends isolation headers for Web Workers/SMP; actual WebView support is not guaranteed.
-- Apps remain on demand; no additional app packages are preinstalled by Borzux. The official catalog and package/launch logic are retained through the upstream web build. Their behavior in the new origin is not yet verified.
-- 
-The workflow requires network access to public GitHub/npm resources at build time. It does not need a personal access token. It uses the repository's built-in `github.token` only for the public release metadata request. `upstream-ref.txt` pins the upstream release. The current build is experimental: the release asset list, upstream static output and compatibility with the WebView host have not been tested end-to-end here. If upstream changes or static routes/assets are missing, the workflow may fail before producing an APK. Do not treat artifact verification as proof of a successful Linux boot.
+The previous 0.2.0 alpha (with the local-kernel and build fixes) was reported to boot Debian 13 on Android 12. A 512 MiB guest with swap disabled was reported healthy, a Home file survived a reboot, and nano was installed and executed after the developer created the missing APT sources list. Those are device observations for 0.2.0, **not** tests of this 0.2.1 build.
 
-### Local developer build
+This revision reconstructs the known 0.2.0 source and fixes from the delivered archives. The live private repository was not retrieved. Review changes against the latest branch before pushing.
 
-Requires Linux/macOS shell, Python 3.11+, Git, curl, Node 24, pnpm matching the upstream lockfile, Android SDK 35, JDK 17 and Gradle 8.9. The pinned upstream web build may have extra prerequisites; consult its source.
+## What changed in 0.2.1
+
+- Retains application ID `dev.madshei.unkernel`, default WebView profile and origin `http://127.0.0.1:18765/`; versionCode 3. No deliberate disk reset, origin migration or `data=0` boot.
+- Pins the source and build-time kernel release to `v0.3.0-261208-e33fa0c` (including `KW_KERNEL_RELEASE`), with compressed UP/SMP variants served from the APK if present. Standalone gzip files are stored under safe `.gz.bin` names and served through their original URL; duplicate gzip sidecars are removed. Optional renderer assets present in the release are localized and verified as well.
+- Auto RAM uses Android available/total memory and a conservative reserve; default target 512 MiB. Manual presets remain subject to the budget. The app does not perform live guest memory resizing or guarantee avoidance of Android OOM.
+- Requests `append=kw.zram%3D0` by default as an **experimental** swap-off mitigation. The exact pinned guest's interpretation must be verified via `/proc/cmdline` and `/proc/swaps`. The proven workaround is the upstream desktop's Swap OFF setting. The ZRAM allocator/root cause has not been fixed.
+- CPU selector requests 1/2/4/8 vCPUs subject to available host threads. Before SMP boot, a local Worker tests shared WebAssembly memory; requires isolation, successful shared-memory round-trip and the SMP release asset. Otherwise requests one CPU. AndroidX WebKit 1.18.0 enables an optional, explicitly consented experimental allowlist for the local origin only, with Document-Isolation-Policy. It is not enabled by default, does not provide renderer isolation and is not retained across app reopening. A successful preflight is not a guarantee of SMP guest boot.
+- Offline guest mode adds `net=0` and blocks external HTTP(S) requests seen by the app's WebView and service-worker interception hooks. External boot assets are blocked even when online. This is not a general network sandbox; test with airplane mode and Wi-Fi off. Extra apps, other distros, graphics, wallpapers and online help may need a network.
+- New runtime log panel collects bounded WebView console, local server/HTTP and renderer events in process memory; no upload. Guest `dmesg` output is not necessarily captured by the WebView, so copy the guest diagnostics command for actual kernel logs. Review logs before sharing.
+- ETag/content-hash revalidation for bundled assets; retains HTTP Range streaming. Records desktop document loading time, not Linux prompt/ready time. No device performance gain measured yet.
+- Glass-inspired Native cards and improved optional desktop CSS; retains original upstream desktop and App Catalog instead of replacing its functionality. Full upstream redesign is not complete.
+- Guest utilities copy reviewed shell commands into the Linux terminal: persistence marker, verification, diagnostics, clean shutdown, safe README and optional login hook, package commands and conservative missing-sources repair. No arbitrary guest shell bridge, no simulated install status. README hook requires one-time setup and a login shell which sources `~/.profile`; the existing upstream/personal README is not overwritten. The package panel does not yet execute commands directly or track progress.
+- APT repair is opt-in, for Debian trixie only, and writes a signed official deb822 source file only if no `.list` or `.sources` exists. It never replaces existing repositories or disables signing checks. Real mirror/proxy reachability needs testing.
+
+## Build on GitHub
+
+Use a new branch based on the latest `v0.2-alpha`; see [CHANGELOG.md](CHANGELOG.md) and [TEST-ON-DEVICE.md](TEST-ON-DEVICE.md). Do not delete `.git` or force-push. No GitHub PAT is needed by the workflow; the built-in token is used for public release metadata only.
 
 ```sh
 bash scripts/test-config.sh
 python3 tests/test-package.py
+bash tests/test-guest-tools.sh
 bash scripts/prepare-runtime.sh
 gradle --no-daemon :app:assembleDebug
 python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
+gradle --no-daemon :app:lintDebug
 ```
 
-Generated `app/src/main/assets/runtime/` is deliberately ignored by Git. GitHub Actions creates this directory before compiling the APK. Without that step, the native app cannot boot. A successful verify step checks the presence, lengths and SHA-256 hashes of the packaged boot files. It does not check all dynamic routes or app downloads.
+The local build requires Python 3.11+, Git, curl, Node 24, pnpm 12.14.0, JDK 17, Gradle 8.9, Android SDK 35 and network access to the pinned upstream and dependency repositories. AndroidX WebKit is now pinned to 1.18.0. Check dependency/SDK compatibility in CI. The generated `app/src/main/assets/runtime/` is deliberately ignored by Git. GitHub Actions creates it, compiles, checks asset sizes and SHA-256 hashes, uploads `Borzux-OS-v0.2.1-alpha` and runs lint. The local tests in this delivery do not compile Android UI classes or run actual guest Linux; no installable APK is included.
 
 ## Upgrade and storage precautions
 
-- Back up/export important Linux data from the old version before testing. Old runtime storage is scoped to `https://unkernel.dev`; this release uses `http://127.0.0.1:18765`. The old OPFS disk is not automatically migrated and will not be visible in the new origin. Do not uninstall or clear storage without a backup.
-- A debug APK from a different GitHub-hosted runner may have a different signing key. An in-place upgrade requires the same signing certificate, even with the same package ID. Stable release signing is not set up in this alpha. Use a disposable test device/profile if necessary.
-- Close or suspend the guest cleanly. The runtime still depends on the Activity and WebView; reliable background service, native file sharing and snapshot export are not implemented.
-- The Android WebView needs JSPI, Workers and OPFS. SMP additionally needs cross-origin isolation; the Runtime diagnostics page displays these capabilities. Actual guest CPU/RAM may differ from the requested value. The loopback server serves only packaged static files, not user data. The fixed port is required for origin stability; if occupied, boot fails rather than falling back to another origin.
-- The base boot assets are meant to be local. Guest apps, network services, some wallpapers/docs, other distro images or GPU support may still need external resources or additional integration. Full first boot in airplane mode has not yet been verified. Remote `.erofs` requests are intentionally blocked in the WebView's request hook; optional distro behavior needs a separate design.
-- The native launcher uses a dark glass-inspired gradient; the optional CSS only enhances dialogs/menus where compatible with upstream markup, not a full upstream restyle.
+- Back up important Linux data before upgrading; version 0.2.1 keeps the 0.2.0 local origin but cannot guarantee persistence without a device test. Storage from the older remote-site v0.1 origin is still not automatically migrated.
+- Different CI debug builds can have different signing certificates. If Android refuses an update, do not uninstall or clear storage to bypass it; test on a separate device/profile or first establish a compatible signing workflow and backup.
+- The current Activity/WebView runtime is not a reliable background service. Shut the guest down cleanly before reload; file/blob export support remains limited.
+- The loopback server is not a complete isolation boundary against other local apps. Do not expose it externally, use a wildcard allowlist, or use this alpha as a secure sandbox for untrusted software. Keep SMP experimental opt-in disabled unless specifically testing it.
 
-## Test checklist for the first successful APK
+## Attribution and redistribution
 
-See [TEST-ON-DEVICE.md](TEST-ON-DEVICE.md). Local tests cover configuration, static runtime packaging fixtures, the HTTP server with JVM test fixtures, and missing-file handling. They do not compile Android UI classes or boot Linux. No APK is included in this source archive.
-
-## Upstream attribution and redistribution
-
-The pinned version is recorded in `upstream-ref.txt`; source: https://github.com/pithings/unkernel/tree/v0.3.0-261208-e33fa0c . Upstream's page/SDK and kernel have distinct licenses, and the Linux distro contains packages under their own licenses. The packager retains available `LICENSE`, `LICENSE-MIT`, and `THIRD-PARTY.md` files from the exact checkout. A link and notices alone may not satisfy corresponding-source requirements for binary redistribution. Before distributing publicly, review GPL and other licenses, provide corresponding source/build scripts for the exact shipped binaries (including distro components as required), and publish the relevant notices. This is a private testing build workflow, not a completed redistribution compliance process.
+Pinned source: https://github.com/pithings/unkernel/tree/v0.3.0-261208-e33fa0c . This source includes available upstream license notices during build. Before public binary distribution, review all licenses and GPL corresponding-source requirements for the exact kernel and distro components and provide required build/source materials. This is a private testing workflow, not a finished redistribution compliance process.

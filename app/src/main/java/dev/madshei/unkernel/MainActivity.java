@@ -11,110 +11,203 @@ import android.net.Uri;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
+    private static final String VERSION="0.2.2 Alpha";
+    private static final String PROBE_PATH="/borzux-probe-v021.html";
     private LinearLayout root, launcher, toolbar;
     private FrameLayout content;
     private WebView web;
-    private TextView status;
-    private SeekBar ram;
-    private Switch net, jit;
-    private boolean booted, full;
+    private TextView status, ramLabel, hostLabel, diskLabel;
+    private SeekBar ram, diskSlider;
+    private Switch net, jit, automaticRam, safeZram, experimentalSmp;
+    private Spinner cpuSelector;
+    private int[] cpuSteps;
+    private boolean booted, full, booting, glass=true, mainLoadFailed;
+    private volatile boolean externalNetwork=true;
     private LocalRuntimeServer runtime;
-    private final int[] memorySteps={64,128,256,512,1024,2048,4096};
-    private boolean glass=true;
-    private int selectedRam = 512;
+    private final RuntimeLog logs=new RuntimeLog();
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private int selectedRam=512, selectedDisk=4, bootGeneration;
+    private BootConfig pendingBoot;
+    private long loadStarted;
+    private final int[] memorySteps=MemoryPolicy.STEPS;
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private TextView text(String s, int sp) {
-        TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(Color.WHITE); t.setPadding(0,dp(8),0,dp(8)); return t;
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(Color.WHITE); t.setPadding(0,dp(6),0,dp(6)); return t;
     }
+    private TextView note(String s) { TextView t=text(s,13); t.setTextColor(0xFFCBC5DE); return t; }
     private Button button(String s, Runnable action) {
-        Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setBackground(glassBackground(0xFF28233D, 0xFF171A2B)); b.setOnClickListener(v -> action.run()); return b;
+        Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setTextSize(14); b.setMinHeight(dp(44)); b.setBackground(glassBackground(0xCC312844, 0xDD171A2B)); b.setOnClickListener(v -> action.run()); return b;
     }
     private GradientDrawable glassBackground(int top, int bottom) { GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{top,bottom}); g.setCornerRadius(dp(18)); g.setStroke(dp(1),0x557C5CFF); return g; }
+    private void addButton(LinearLayout card,String label,Runnable action) { LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.topMargin=dp(8); card.addView(button(label,action),lp); }
+    private LinearLayout card(String title) {
+        LinearLayout c=new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(16),dp(10),dp(16),dp(14)); c.setBackground(glassBackground(0xB52B2841,0xCC141A2A));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.topMargin=dp(12); launcher.addView(c,lp);
+        TextView t=text(title,19); t.setTextColor(0xFFD8C4FF); c.addView(t); return c;
+    }
+    private Switch toggle(LinearLayout card,String title,boolean enabled) { Switch s=new Switch(this); s.setText(title); s.setTextColor(Color.WHITE); s.setChecked(enabled); s.setPadding(0,dp(5),0,dp(5)); card.addView(s); return s; }
+    private SharedPreferences prefs(){return getSharedPreferences("profile",MODE_PRIVATE);}
+    private ActivityManager.MemoryInfo memoryInfo(){ActivityManager.MemoryInfo i=new ActivityManager.MemoryInfo(); ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(i); return i;}
+    private static long mib(long n){return n/(1024L*1024L);}
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF090B14,0xFF171A2B,0xFF090B14}));
-        root.setOnApplyWindowInsetsListener((v, insets) -> { v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom()); return insets; });
-        toolbar = new LinearLayout(this); toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.addView(button("Home", this::showLauncher));
-        toolbar.addView(button("Desktop", this::showDesktop));
-        toolbar.addView(button("Full screen", this::toggleFull));
+        root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF090B14,0xFF24203B,0xFF101A29,0xFF090B14}));
+        root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
+        toolbar=new LinearLayout(this); toolbar.setPadding(dp(8),dp(6),dp(8),dp(6)); toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        String[] labels={"Home","Desktop","Full screen"}; Runnable[] actions={this::showLauncher,this::showDesktop,this::toggleFull};
+        for(int i=0;i<labels.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1); lp.setMargins(dp(3),0,dp(3),0);toolbar.addView(button(labels[i],actions[i]),lp);}
         root.addView(toolbar);
-        content = new FrameLayout(this); root.addView(content, new LinearLayout.LayoutParams(-1,0,1));
-        status = text("Ready • bundled runtime (alpha)",12); status.setPadding(dp(12),0,dp(12),dp(4)); root.addView(status);
+        content=new FrameLayout(this); root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        status=note("Ready • bundled runtime (alpha)"); status.setPadding(dp(12),0,dp(12),dp(6)); root.addView(status);
         setContentView(root); createLauncher(); showLauncher();
     }
     private void createLauncher() {
-        SharedPreferences p = getSharedPreferences("profile", MODE_PRIVATE);
-        ScrollView scroll = new ScrollView(this); launcher = new LinearLayout(this); launcher.setOrientation(LinearLayout.VERTICAL); launcher.setPadding(dp(22),dp(18),dp(22),dp(24)); scroll.addView(launcher); content.addView(scroll);
+        SharedPreferences p=prefs();
+        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); launcher=new LinearLayout(this); launcher.setOrientation(LinearLayout.VERTICAL); launcher.setPadding(dp(16),dp(18),dp(16),dp(24)); scroll.addView(launcher); content.addView(scroll);
         ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.borzux_logo); logo.setContentDescription("Borzux OS logo"); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(96),dp(96)); lp.gravity=Gravity.CENTER_HORIZONTAL; launcher.addView(logo,lp);
         TextView title=text("Borzux OS",30); title.setGravity(Gravity.CENTER); launcher.addView(title); TextView tagline=text("Beyond the Kernel",16); tagline.setTextColor(0xFFB48CFF); tagline.setGravity(Gravity.CENTER); launcher.addView(tagline);
-        launcher.addView(text("Machine settings",23));
-        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo(); ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(info);
-        int max=(int)Math.max(64,Math.min(4096,info.totalMem/(1024*1024)/3)); int last=0; while(last+1<memorySteps.length && memorySteps[last+1]<=max)last++; int requested=p.getInt("ram",512); int idx=0; while(idx<last && memorySteps[idx+1]<=requested)idx++; selectedRam=memorySteps[idx];
-        TextView ramLabel = text("Guest RAM: " + selectedRam + " MiB",20); launcher.addView(ramLabel);
-        ram = new SeekBar(this); ram.setMax(last); ram.setProgress(idx); launcher.addView(ram);
-        ram.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s,int progress,boolean user) { selectedRam=memorySteps[progress]; ramLabel.setText("Guest RAM: "+selectedRam+" MiB"); }
-            public void onStartTrackingTouch(SeekBar s) {} public void onStopTrackingTouch(SeekBar s) {}
+        LinearLayout memory=card("Memory & performance");
+        hostLabel=note(""); memory.addView(hostLabel);
+        automaticRam=toggle(memory,"Auto RAM (safe recommendation)",p.getBoolean("autoRam",!p.contains("ram")));
+        ramLabel=text("Guest RAM: 512 MiB",18); memory.addView(ramLabel);
+        ram=new SeekBar(this); ram.setContentDescription("Guest RAM"); memory.addView(ram);
+        refreshMemory(p.getInt("ram",512));
+        ram.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user){selectedRam=memorySteps[progress];ramLabel.setText("Guest RAM: "+selectedRam+" MiB");}
+            public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
         });
-        launcher.addView(text("RAM changes apply on the next boot. The native slider is capped at roughly one third of physical memory for safety; the actual CPU, swap and disk controls remain in the upstream desktop settings.",13));
-        launcher.addView(text("Performance presets",20));
-        LinearLayout presets=new LinearLayout(this); String[] names={"Eco","Balanced","Performance"}; int[] values={256,512,2048}; for(int i=0;i<names.length;i++){final int target=values[i]; Button b=button(names[i],()->{int n=0;while(n<ram.getMax()&&memorySteps[n+1]<=target)n++;ram.setProgress(n);}); presets.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));} launcher.addView(presets);
-        launcher.addView(text("Virtual disk / storage",20));
-        launcher.addView(text("Set disk capacity in Linux desktop → Settings → Storage → Disk size. This uses the real upstream persistent disk; the Android launcher does not simulate a disk quota.",14));
-        net = new Switch(this); net.setText("Guest networking (upstream proxy may be used)"); net.setChecked(p.getBoolean("net",true)); launcher.addView(net);
-        jit = new Switch(this); jit.setText("JIT acceleration"); jit.setChecked(p.getBoolean("jit",true)); launcher.addView(jit);
-        launcher.addView(button("Boot Linux desktop", this::requestBoot));
-        launcher.addView(button("Return to current session", this::showDesktop));
-        launcher.addView(text("Linux applications",20));
-        launcher.addView(text("Use the desktop Dock / Apps to install and launch upstream Linux applications. Debian is required for many graphical apps. Compatibility varies by device.",14));
-        launcher.addView(button("Open desktop / app catalog", this::showDesktop));
-        launcher.addView(button("Runtime diagnostics", this::diagnostics));
-        Switch effects=new Switch(this); effects.setText("Glass accents in desktop (experimental)"); effects.setChecked(p.getBoolean("glass",true)); glass=effects.isChecked(); effects.setOnCheckedChangeListener((b,on)->{glass=on;p.edit().putBoolean("glass",on).apply();applyGlass();}); launcher.addView(effects);
-        launcher.addView(button("Copy Linux README command",this::copyReadme)); launcher.addView(button("About Borzux OS",this::about));
-        launcher.addView(text("Bundled runtime • no remote desktop fallback. Additional Linux apps are installed on demand. A compatible Android System WebView is required.",13));
+        automaticRam.setOnCheckedChangeListener((b,on)->refreshMemory(selectedRam));
+        LinearLayout presets=new LinearLayout(this); String[] names={"Eco","Balanced","Performance"}; int[] values={256,512,2048};
+        for(int i=0;i<names.length;i++){final int target=values[i];Button b=button(names[i],()->{automaticRam.setChecked(false);refreshMemory(target);});LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(52),1);params.setMargins(dp(2),dp(3),dp(2),0);presets.addView(b,params);} memory.addView(presets);
+        memory.addView(note("Uses at most 50% of Android available RAM, with additional headroom for WebView/JIT and the current 4096 MiB runtime cap. Applied only on next boot; no live memory resizing."));
+        jit=toggle(memory,"JIT acceleration",p.getBoolean("jit",true));
+        safeZram=toggle(memory,"Swap off (recommended)",p.getBoolean("safeZram",true));
+        memory.addView(note("Swap OFF eliminated the observed 512 MiB boot warning. This uses the official swap=0 setting (uncheck to use desktop swap settings); verify /proc/swaps and /proc/cmdline. If needed, also set Swap OFF in desktop Machine settings."));
+        LinearLayout cpu=card("Virtual CPUs");
+        int threads=Math.max(1,Runtime.getRuntime().availableProcessors()); java.util.ArrayList<Integer> allowed=new java.util.ArrayList<>(); for(int n=1;n<=Math.min(16,threads);n++)allowed.add(n);
+        cpuSteps=new int[allowed.size()];String[] cpuLabels=new String[allowed.size()];int idx=0;for(int i=0;i<allowed.size();i++){cpuSteps[i]=allowed.get(i);cpuLabels[i]=cpuSteps[i]+" vCPU";if(cpuSteps[i]<=p.getInt("cpus",1))idx=i;}
+        cpuSelector=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,cpuLabels);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);cpuSelector.setAdapter(adapter);cpuSelector.setSelection(idx);cpu.addView(cpuSelector);
+        experimentalSmp=toggle(cpu,"Experimental local-origin shared memory",false);
+        experimentalSmp.setOnCheckedChangeListener((b,on)->{if(on)new AlertDialog.Builder(this).setTitle("Enable experimental SMP?").setMessage("WebView does not guarantee per-origin renderer isolation. This opt-in relaxes that protection for the bundled 127.0.0.1:18765 origin only, so shared-memory APIs may work. Do not load untrusted web content. It applies to the next boot and is not remembered after reopening the app.").setNegativeButton("Cancel",(d,w)->experimentalSmp.setChecked(false)).setPositiveButton("Enable",(d,w)->{}).setOnCancelListener(d->experimentalSmp.setChecked(false)).show();});
+        cpu.addView(note("Multiple CPUs require a bundled SMP kernel and a real isolated shared-memory Worker. If the preflight fails, Borzux boots with one CPU. Confirm with nproc in Linux."));
+        LinearLayout disk=card("Storage & network");
+        diskLabel=text("Virtual disk: 4 GiB",18);disk.addView(diskLabel);
+        diskSlider=new SeekBar(this);diskSlider.setContentDescription("Virtual disk capacity");disk.addView(diskSlider);refreshStorage(p.getInt("diskGiB",4));
+        diskSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int progress,boolean user){selectedDisk=progress+4;updateDiskLabel();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+        disk.addView(note("Maximum new disk request: 80% of free Android storage, and the runtime quota. Disk capacity is sparse and existing disks never shrink. Save and shut down before resizing."));
+        net=toggle(disk,"Guest networking",p.getBoolean("net",true));
+        disk.addView(note("Turn networking off for an offline guest. For a genuine cold-boot test, also enable Android airplane mode and turn Wi-Fi off."));
+        addButton(disk,"Boot Linux desktop",this::requestBoot); addButton(disk,"Return to current session",this::showDesktop);
+        LinearLayout apps=card("Linux applications"); apps.addView(note("The real upstream desktop catalog is preserved. Packages install on demand. The package tools below copy real Debian commands, not simulated installation states."));
+        addButton(apps,"Open desktop / App Catalog",this::showDesktop); addButton(apps,"Manage Debian packages",this::packageManager);
+        LinearLayout diagnostics=card("Diagnostics & acceptance tests");
+        addButton(diagnostics,"Runtime capabilities",()->probe(true)); addButton(diagnostics,"Runtime / error log",this::showLogs);
+        addButton(diagnostics,"Copy guest diagnostics command",()->copyGuestTool("report","Guest diagnostics"));
+        addButton(diagnostics,"Create persistence marker",()->copyGuestTool("create","Create persistence marker"));
+        addButton(diagnostics,"Verify marker after reboot",()->copyGuestTool("verify","Verify persistence marker"));
+        addButton(diagnostics,"Copy clean shutdown command",()->copyCommand("Clean shutdown","sync && poweroff\n"));
+        LinearLayout appearance=card("Appearance & identity");
+        Switch effects=toggle(appearance,"Glass effects in desktop",p.getBoolean("glass",true));glass=effects.isChecked();effects.setOnCheckedChangeListener((b,on)->{glass=on;prefs().edit().putBoolean("glass",on).apply();applyGlass();});
+        addButton(appearance,"Create Borzux README",()->copyGuestTool("readme","Borzux README"));
+        addButton(appearance,"Set up README on shell login",()->copyGuestTool("readme-auto","Automatic README setup"));
+        appearance.addView(note("One-time setup in Linux; preserves existing README files and shell profile. Automatic creation depends on the guest shell loading ~/.profile."));
+        addButton(appearance,"About Borzux OS",this::about);
+        launcher.addView(note("Bundled runtime • no remote desktop fallback • v"+VERSION));
     }
-    private void showLauncher() { if (content==null) return; if (web!=null) web.setVisibility(View.GONE); ((View)launcher.getParent()).setVisibility(View.VISIBLE); }
-    private void showDesktop() { if (!booted) { requestBoot(); return; } ((View)launcher.getParent()).setVisibility(View.GONE); web.setVisibility(View.VISIBLE); }
-    private void requestBoot() {
-        if (booted) new AlertDialog.Builder(this).setTitle("Restart runtime?").setMessage("Save your work and shut Linux down cleanly first. Reloading can interrupt disk writes.").setNegativeButton("Cancel",null).setPositiveButton("Reload",(d,w)->boot()).show(); else boot();
+    private void refreshMemory(int requested) {
+        ActivityManager.MemoryInfo i=memoryInfo();long total=mib(i.totalMem), available=mib(i.availMem), threshold=mib(i.threshold), budget=MemoryPolicy.budget(total,available,threshold);
+        int max=MemoryPolicy.floorStep(budget), last=0;while(last+1<memorySteps.length&&memorySteps[last+1]<=max)last++;
+        int target=automaticRam.isChecked()?MemoryPolicy.recommended(total,available,threshold):requested;
+        int pos=0;while(pos<last&&memorySteps[pos+1]<=target)pos++;
+        selectedRam=memorySteps[pos];ram.setMax(last);ram.setProgress(pos);ram.setEnabled(!automaticRam.isChecked()&&budget>=64&&!i.lowMemory);ramLabel.setText("Guest RAM: "+selectedRam+" MiB");
+        hostLabel.setText("Android available: "+available+" / "+total+" MiB\nGuest budget: "+budget+" MiB"+(i.lowMemory?" • low memory":""));
     }
-    private void boot() {
-        BootConfig cfg = new BootConfig(selectedRam,net.isChecked(),jit.isChecked());
-        getSharedPreferences("profile",MODE_PRIVATE).edit().putInt("ram",selectedRam).putBoolean("net",net.isChecked()).putBoolean("jit",jit.isChecked()).apply();
-        try { if(runtime==null) runtime=new LocalRuntimeServer(getAssets()); } catch(IOException e) { status.setText("Local runtime failed: "+e.getMessage()); new AlertDialog.Builder(this).setTitle("Cannot start bundled runtime").setMessage(e.toString()).setPositiveButton("OK",null).show(); return; }
-        if (web==null) createWeb(); booted=true; showDesktop(); status.setText("Loading bundled runtime…"); web.loadUrl(cfg.url());
+    private int storageCap(){return MemoryPolicy.storageCapGiB(new StatFs(getFilesDir().getAbsolutePath()).getAvailableBytes());}
+    private void updateDiskLabel(){int cap=storageCap();diskLabel.setText("Requested virtual disk: "+selectedDisk+" GiB\n80% free-space budget: "+cap+" GiB"+(cap<4?" • no growth available":""));}
+    private void refreshStorage(int requested){if(diskSlider==null)return;int cap=storageCap();selectedDisk=Math.max(4,Math.min(requested,cap));diskSlider.setMax(Math.max(0,cap-4));diskSlider.setProgress(selectedDisk-4);diskSlider.setEnabled(cap>4);updateDiskLabel();}
+    private void showLauncher(){if(content==null)return;if(web!=null)web.setVisibility(View.GONE);((View)launcher.getParent()).setVisibility(View.VISIBLE);if(!booting){refreshMemory(selectedRam);refreshStorage(selectedDisk);}}
+    private void showDesktop(){if(!booted&&!booting){requestBoot();return;}((View)launcher.getParent()).setVisibility(View.GONE);if(web!=null)web.setVisibility(View.VISIBLE);}
+    private void requestBoot(){if(booting){showDesktop();return;}if(booted)new AlertDialog.Builder(this).setTitle("Restart runtime?").setMessage("Save your work. Run sync and shut Linux down cleanly first. Reloading a live VM can interrupt disk writes.").setNegativeButton("Cancel",null).setPositiveButton("Reload",(d,w)->boot()).show();else boot();}
+    private void boot(){
+        ActivityManager.MemoryInfo i=memoryInfo();long total=mib(i.totalMem),available=mib(i.availMem),threshold=mib(i.threshold);
+        if(automaticRam.isChecked())refreshMemory(selectedRam);
+        if(!MemoryPolicy.canBoot(selectedRam,total,available,threshold,i.lowMemory)){refreshMemory(selectedRam);status.setText("Low host memory • choose a lower RAM value or close other apps");new AlertDialog.Builder(this).setTitle("RAM budget changed").setMessage("Guest boot has been stopped to avoid host memory pressure. Check the updated memory budget and retry.").setPositiveButton("OK",null).show();return;}
+        refreshStorage(selectedDisk);
+        int ramCap=MemoryPolicy.floorStep(MemoryPolicy.budget(total,available,threshold));
+        int diskCap=Math.max(4,storageCap());
+        BootConfig cfg=new BootConfig(selectedRam,net.isChecked(),jit.isChecked(),cpuSteps[cpuSelector.getSelectedItemPosition()],safeZram.isChecked(),selectedDisk,ramCap,diskCap);
+        prefs().edit().putInt("ram",selectedRam).putBoolean("net",cfg.networking).putBoolean("jit",cfg.jit).putBoolean("autoRam",automaticRam.isChecked()).putBoolean("safeZram",cfg.requestNoZram).putInt("cpus",cfg.cpus).putInt("diskGiB",cfg.diskGiB).apply();
+        logs.clear(); logs.add("BOOT","Requested RAM="+cfg.memoryMiB+" MiB, CPUs="+cfg.cpus+", networking="+cfg.networking+", ZRAM-off request="+cfg.requestNoZram);
+        try{if(runtime==null)runtime=new LocalRuntimeServer(getAssets(),logs);}catch(IOException e){logs.add("BOOT",e.toString());status.setText("Local runtime failed: "+e.getMessage());new AlertDialog.Builder(this).setTitle("Cannot start bundled runtime").setMessage(e.toString()).setPositiveButton("OK",null).show();return;}
+        if(web==null)createWeb();
+        booting=true;booted=false;externalNetwork=cfg.networking;pendingBoot=cfg;int generation=++bootGeneration;
+        boolean trySmp=cfg.cpus>1&&runtime.hasSmpKernel();
+        boolean optedIn=IsolationController.configure(web,trySmp&&experimentalSmp.isChecked(),logs);runtime.setDocumentIsolation(optedIn);
+        showDesktop();
+        if(trySmp){status.setText("Checking shared-memory Worker…");web.loadUrl(BootConfig.ORIGIN.substring(0,BootConfig.ORIGIN.length()-1)+PROBE_PATH+"?attempt="+SystemClock.elapsedRealtime());handler.postDelayed(()->{if(generation==bootGeneration&&pendingBoot!=null)finishProbe(generation,false,false,"Preflight timed out");},5000);}
+        else finishProbe(generation,false,false,cfg.cpus>1?"No bundled SMP kernel":"Single CPU requested");
     }
-    private static boolean trusted(Uri u) { return "http".equalsIgnoreCase(u.getScheme()) && "127.0.0.1".equals(u.getHost()) && u.getPort()==LocalRuntimeServer.PORT && u.getUserInfo()==null; }
-    private void createWeb() {
-        web = new WebView(this); content.addView(web,new FrameLayout.LayoutParams(-1,-1));
-        WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setJavaScriptCanOpenWindowsAutomatically(false); s.setSafeBrowsingEnabled(true);
+    private void pollSmp(int generation,int tries){
+        if(generation!=bootGeneration||pendingBoot==null||web==null)return;
+        web.evaluateJavascript("window.borzuxProbe || null",result->{
+            if(generation!=bootGeneration||pendingBoot==null)return;
+            try{JSONObject j=new JSONObject(result);if(j.optBoolean("done")){finishProbe(generation,j.optBoolean("isolated"),j.optBoolean("sharedWorker"),j.optString("reason"));return;}}catch(Exception ignored){}
+            if(tries<10)handler.postDelayed(()->pollSmp(generation,tries+1),250);else finishProbe(generation,false,false,"No shared-memory probe result");
+        });
+    }
+    private void finishProbe(int generation,boolean isolated,boolean shared,String reason){
+        if(generation!=bootGeneration||pendingBoot==null||web==null||runtime==null)return;
+        BootConfig requested=pendingBoot;pendingBoot=null;
+        int effective=MemoryPolicy.effectiveCpus(requested.cpus,Runtime.getRuntime().availableProcessors(),isolated,shared,runtime.hasSmpKernel());
+        logs.add("SMP",reason+"; requested="+requested.cpus+", effective="+effective);
+        if(effective==1){IsolationController.configure(web,false,logs);runtime.setDocumentIsolation(false);}
+        BootConfig cfg=new BootConfig(requested.memoryMiB,requested.networking,requested.jit,effective,requested.requestNoZram,requested.diskGiB,requested.ramCapMiB,requested.diskCapGiB);
+        status.setText(effective<requested.cpus?"SMP unavailable • booting with one CPU":"Loading bundled runtime…");mainLoadFailed=false;loadStarted=SystemClock.elapsedRealtime();web.loadUrl(cfg.url());
+    }
+    private static boolean trusted(Uri u){return u!=null&&"http".equalsIgnoreCase(u.getScheme())&&"127.0.0.1".equals(u.getHost())&&u.getPort()==LocalRuntimeServer.PORT&&u.getUserInfo()==null;}
+    private WebResourceResponse intercept(WebResourceRequest request){
+        Uri u=request.getUrl();String scheme=u.getScheme();if(!trusted(u)&&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme))&&(!externalNetwork||BootConfig.isBootAsset(u.getPath()))){logs.add("NETWORK","Blocked external request to "+u.getHost()+(!externalNetwork?" (offline guest)":" (boot asset)"));return new WebResourceResponse("text/plain","UTF-8",403,"External request disabled",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}return null;
+    }
+    private void createWeb(){
+        web=new WebView(this);content.addView(web,new FrameLayout.LayoutParams(-1,-1));WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSafeBrowsingEnabled(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
-        web.setWebChromeClient(new WebChromeClient() { @Override public void onPermissionRequest(PermissionRequest r) { r.deny(); } });
-        web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return r.isForMainFrame() && !trusted(r.getUrl()); }
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r) { Uri u=r.getUrl(); String path=u.getPath(); if(!trusted(u) && path!=null && (path.endsWith("/unkernel.wasm") || path.endsWith(".erofs") || path.endsWith("/distros.json"))) return new WebResourceResponse("text/plain","UTF-8",403,"External boot assets disabled",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0])); return null; }
-            @Override public void onPageFinished(WebView v,String url) { if(trusted(Uri.parse(url))) { status.setText("Local desktop loaded • check System for kernel status"); probe(false); applyGlass(); } }
-            @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e) { if(r.isForMainFrame()) status.setText("Runtime load failed: "+e.getDescription()); }
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d) { content.removeView(v); v.destroy(); web=null; booted=false; showLauncher(); status.setText("Runtime process ended. Boot again; verify persistent disk."); return true; }
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){@Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return intercept(request);}});
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public void onPermissionRequest(PermissionRequest r){r.deny();}
+            @Override public boolean onConsoleMessage(ConsoleMessage m){logs.add("WEB "+m.messageLevel(),m.message());return true;}
         });
-        web.setDownloadListener((url,ua,disposition,mime,length)->new AlertDialog.Builder(this).setTitle("Export limitation").setMessage("This alpha does not export browser blob downloads. Use a supported upstream browser to export data; do not clear app storage without a backup.").setPositiveButton("OK",null).show());
+        web.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return r.isForMainFrame()&&!trusted(r.getUrl());}
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return intercept(r);}
+            @Override public void onPageFinished(WebView v,String url){if(!trusted(Uri.parse(url))||v!=web)return;if(PROBE_PATH.equals(Uri.parse(url).getPath())){pollSmp(bootGeneration,0);return;}if(!"/".equals(Uri.parse(url).getPath())||pendingBoot!=null||mainLoadFailed)return;booting=false;booted=true;long ms=SystemClock.elapsedRealtime()-loadStarted;logs.add("BOOT","Desktop document loaded in "+ms+" ms (not guest-ready timing)");status.setText("Local desktop loaded • check System for kernel status");probe(false);applyGlass();}
+            @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){logs.add("WEB ERROR",e.getErrorCode()+" "+e.getDescription());if(r.isForMainFrame()&&!PROBE_PATH.equals(r.getUrl().getPath())){mainLoadFailed=true;booting=false;booted=false;status.setText("Runtime load failed: "+e.getDescription());}}
+            @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){logs.add("HTTP ERROR",e.getStatusCode()+" "+r.getUrl().getHost());if(r.isForMainFrame()&&!PROBE_PATH.equals(r.getUrl().getPath())){mainLoadFailed=true;booting=false;booted=false;status.setText("Runtime HTTP error: "+e.getStatusCode());}}
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){logs.add("RENDERER",d.didCrash()?"Crashed":"Ended by Android");pendingBoot=null;bootGeneration++;content.removeView(v);v.destroy();web=null;booted=false;booting=false;showLauncher();status.setText("Runtime process ended. Boot again; verify persistent disk.");return true;}
+        });
+        web.setDownloadListener((url,ua,disposition,mime,length)->new AlertDialog.Builder(this).setTitle("Export limitation").setMessage("This alpha does not export browser blob downloads. Do not clear app storage without a backup.").setPositiveButton("OK",null).show());
     }
-    private void probe(boolean dialog) {
-        if (web==null) { if(dialog) new AlertDialog.Builder(this).setMessage("Boot the desktop first. Update Android System WebView if JSPI is missing.").setPositiveButton("OK",null).show(); return; }
-        web.evaluateJavascript("JSON.stringify({jspi:typeof WebAssembly.Suspending==='function'&&typeof WebAssembly.promising==='function',worker:typeof Worker==='function',opfs:!!navigator.storage?.getDirectory,isolated:crossOriginIsolated,webgpu:!!navigator.gpu})", result -> { if(dialog) new AlertDialog.Builder(this).setTitle("Runtime capabilities").setMessage(result).setPositiveButton("OK",null).show(); else if(result.contains("jspi\\\":false")) status.setText("JSPI missing • update Android System WebView"); });
+    private void probe(boolean dialog){
+        if(web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl()))){if(dialog)new AlertDialog.Builder(this).setMessage("Boot the desktop first. Update Android System WebView if JSPI is missing.").setPositiveButton("OK",null).show();return;}
+        web.evaluateJavascript("({jspi:typeof WebAssembly.Suspending==='function'&&typeof WebAssembly.promising==='function',worker:typeof Worker==='function',opfs:!!navigator.storage?.getDirectory,isolated:crossOriginIsolated,sab:typeof SharedArrayBuffer==='function',webgpu:!!navigator.gpu})",result->{logs.add("CAPABILITIES",result);if(dialog)new AlertDialog.Builder(this).setTitle("Runtime capabilities").setMessage(result).setPositiveButton("OK",null).show();else try{if(!new JSONObject(result).optBoolean("jspi"))status.setText("JSPI missing • update Android System WebView");}catch(Exception ignored){}});
     }
-    private String assetText(String name) throws IOException { try(InputStream in=getAssets().open(name); ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096]; int n;while((n=in.read(b))!=-1)out.write(b,0,n);return new String(out.toByteArray(),StandardCharsets.UTF_8);} }
-    private void applyGlass(){ if(web==null || web.getUrl()==null || !trusted(Uri.parse(web.getUrl())))return; try{String css=glass?assetText("branding/glass.css"):""; web.evaluateJavascript("(()=>{let s=document.getElementById('borzux-glass');if(!s){s=document.createElement('style');s.id='borzux-glass';document.head.appendChild(s)}s.textContent="+org.json.JSONObject.quote(css)+"})()",null);}catch(IOException ignored){} }
-    private void copyReadme(){try{String readme=assetText("branding/README.md"); String command="(umask 022; test ! -e \"$HOME/README.borzux.md\" && cat > \"$HOME/README.borzux.md\" <<'BORZUX_README_EOF'\n"+readme+"BORZUX_README_EOF\n)\n"; ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Borzux README command",command)); new AlertDialog.Builder(this).setTitle("README command copied").setMessage("Paste into the Linux terminal to create README.borzux.md in your home directory. Existing files are not overwritten.").setPositiveButton("OK",null).show();}catch(IOException e){status.setText(e.toString());}}
-    private void about(){new AlertDialog.Builder(this).setTitle("Borzux OS · 0.2.0 Alpha").setIcon(R.drawable.borzux_logo).setMessage("Beyond the Kernel\n\nIn loving memory of my brother.\nForever remembered. Never forgotten.\n\nCreated by Madshei\nPowered by Unkernel\n\nhttps://github.com/madshei/borzux-os\nhttps://github.com/pithings/unkernel").setPositiveButton("Close",null).show();}
-    private void diagnostics() { probe(true); }
-    private void toggleFull() {
-        full=!full; status.setVisibility(full?View.GONE:View.VISIBLE);
-        getWindow().getDecorView().setSystemUiVisibility(full ? (View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) : 0);
+    private void showLogs(){String report="Borzux OS "+VERSION+"\n"+(runtime==null?"Local HTTP server not started":runtime.stats())+"\n\n"+logs.snapshot();ScrollView scroll=new ScrollView(this);TextView t=text(report,12);t.setTextIsSelectable(true);t.setTextColor(0xFFE2E8F0);t.setPadding(dp(16),dp(12),dp(16),dp(12));scroll.addView(t);new AlertDialog.Builder(this).setTitle("Runtime log (review before sharing)").setView(scroll).setNeutralButton("Clear",(d,w)->logs.clear()).setNegativeButton("Close",null).setPositiveButton("Copy",(d,w)->copyRaw("Borzux diagnostics",report)).show();}
+    private String assetText(String name)throws IOException{try(InputStream in=getAssets().open(name);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return new String(out.toByteArray(),StandardCharsets.UTF_8);}}
+    private void applyGlass(){if(web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl())))return;try{String css=glass?assetText("branding/glass.css"):"";web.evaluateJavascript("(()=>{let s=document.getElementById('borzux-glass');if(!s){s=document.createElement('style');s.id='borzux-glass';document.head.appendChild(s)}s.textContent="+JSONObject.quote(css)+"})()",null);}catch(IOException e){logs.add("UI",e.toString());}}
+    private void copyRaw(String title,String value){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(title,value));}
+    private void copyCommand(String title,String command){copyRaw(title,command);new AlertDialog.Builder(this).setTitle(title).setMessage("Command copied. Open the Linux terminal, review it and paste to execute. The Android app does not execute guest commands directly.").setPositiveButton("OK",null).show();}
+    private void copyGuestTool(String action,String title){try{String script=assetText("branding/guest-tools.sh");copyCommand(title,"sh -s -- "+action+" <<'BORZUX_GUEST_TOOL_EOF'\n"+script+"\nBORZUX_GUEST_TOOL_EOF\n");}catch(IOException e){logs.add("GUEST TOOL",e.toString());status.setText(e.toString());}}
+    private void packageManager(){String[] choices={"Install a package","Remove a package","Check installed packages","APT update","Repair missing Debian sources"};new AlertDialog.Builder(this).setTitle("Debian package tools").setItems(choices,(d,pos)->{if(pos==0||pos==1){String[] packages={"nano","htop","curl","git","python3","tmux"};new AlertDialog.Builder(this).setTitle(pos==0?"Install package":"Remove package").setItems(packages,(a,n)->copyCommand(packages[n],pos==0?"apt-get update && apt-get install "+packages[n]+"\n":"apt-get remove "+packages[n]+"\n")).show();}else if(pos==2)copyCommand("Package status","dpkg-query -W -f='${binary:Package} ${Version} ${Status}\\n' nano htop curl git python3 tmux\n");else if(pos==3)copyCommand("APT update","apt-get update\n");else copyGuestTool("apt-repair","Repair missing sources only");}).setNegativeButton("Close",null).show();}
+    private void about(){
+        ScrollView scroll=new ScrollView(this); LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(24),dp(24),dp(24),dp(24));panel.setBackground(glassBackground(0xF035294D,0xF0101829));scroll.addView(panel);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.borzux_logo);logo.setContentDescription("Borzux OS logo");LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(96),dp(96));lp.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(logo,lp);
+        for(String line:new String[]{"Borzux OS","Beyond the Kernel",VERSION,"Borzux System 0.1.0 Alpha • Debian ARM64","In loving memory of my brother.","Forever remembered. Never forgotten.","Created by Madshei","Powered by Unkernel"}){TextView t=text(line,line.equals("Borzux OS")?26:15);t.setGravity(Gravity.CENTER);t.setTextColor(0xFFEDE4FF);panel.addView(t);}
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).create();addButton(panel,"Close",dialog::dismiss);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
     }
-    @Override public void onBackPressed() { if(web!=null && web.getVisibility()==View.VISIBLE) showLauncher(); else super.onBackPressed(); }
-    @Override protected void onDestroy() { if(web!=null) { content.removeView(web); web.destroy(); web=null; } if(runtime!=null){try{runtime.close();}catch(IOException ignored){}runtime=null;} super.onDestroy(); }
+    private void toggleFull(){full=!full;status.setVisibility(full?View.GONE:View.VISIBLE);getWindow().getDecorView().setSystemUiVisibility(full?(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY):0);}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level!=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)logs.add("MEMORY","Android trim signal: "+level+"; save work if pressure persists");}
+    @Override public void onBackPressed(){if(web!=null&&web.getVisibility()==View.VISIBLE)showLauncher();else super.onBackPressed();}
+    @Override protected void onDestroy(){pendingBoot=null;bootGeneration++;handler.removeCallbacksAndMessages(null);if(web!=null){IsolationController.configure(web,false,logs);content.removeView(web);web.destroy();web=null;}ServiceWorkerController.getInstance().setServiceWorkerClient(null);if(runtime!=null){try{runtime.close();}catch(IOException ignored){}runtime=null;}super.onDestroy();}
 }

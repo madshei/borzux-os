@@ -11,7 +11,12 @@ git clone --depth 1 --branch "$ref" https://github.com/pithings/unkernel.git "$s
 mkdir -p "$work/release"
 # The release's metadata and assets are obtained via GitHub; verify the published
 # digests when available. No GitHub PAT is required for public downloads.
-python3 "$root/scripts/fetch-release.py" "$ref" "$work/release"
+if [[ "$ref" != "v0.3.0-261208-e33fa0c" ]]; then echo 'System bundle requires the pinned ABI-compatible upstream'; exit 1; fi
+bundle=${BORZUX_SYSTEM_ZIP:-$work/system.zip}
+if [[ ! -f "$bundle" ]]; then
+  GH_TOKEN="${BORZUX_SYSTEM_TOKEN:-${GH_TOKEN:-}}" gh api repos/madshei/borzux-system/actions/artifacts/16516828709/zip > "$bundle" || { echo "Cannot download pinned system artifact. Check expiry and configure BORZUX_SYSTEM_TOKEN with Actions read on borzux-system." >&2; exit 1; }
+fi
+python3 "$root/scripts/import-system.py" "$bundle" "$work/release"
 release="$work/release"
 mkdir -p "$src/vendor/build/bundle" "$src/vendor/build/distro" "$src/vendor/build/gl-wasm" "$src/vendor/build/vk" "$src/web/kernel"
 cp "$release/unkernel.wasm" "$src/vendor/build/bundle/unkernel.wasm"
@@ -21,11 +26,15 @@ for f in virgl.mjs virgl.wasm; do if [[ -f "$release/$f" ]]; then cp "$release/$
 if [[ -f "$release/kwvk-naga.wasm" ]]; then cp "$release/kwvk-naga.wasm" "$src/vendor/build/vk/"; cp "$release/kwvk-naga.wasm" "$src/web/kernel/"; fi
 # Use the version's own web source and dependency lockfile, not a scraped live page.
 cd "$src"
-
 export KW_KERNEL_RELEASE="$ref"
-
+# Explicit local inputs win over the release selector (which otherwise ignores
+# vendor/build on CI). The pinned checkout still defines the matching ABI.
+export KW_KERNEL="$src/vendor/build/bundle/unkernel.wasm"
+export KW_DISTROS="$src/vendor/build/distro"
 echo "Pinned kernel release: $KW_KERNEL_RELEASE"
-
+# Record the exact upstream swap/CPU options for debugging without editing the kernel.
+git grep -n -m 5 -e "kw.zram" -e "kw-zram" -- web guest | head -80 || true
+python3 "$root/scripts/patch-upstream.py" "$src"
 pnpm install --frozen-lockfile
 pnpm build:web
 # Find static browser output. Nitro may keep it under .output/public; Vite uses dist.
