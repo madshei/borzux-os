@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: '24'
       - name: Setup pnpm
-        run: npm install --global pnpm@12.14.0
+        run: npm install --global pnpm@12.14.0 typescript@5.9.3
       - name: Package pinned upstream runtime
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,18 +49,20 @@ jobs:
           bash scripts/test-config.sh
           python3 tests/test-package.py
           bash tests/test-guest-tools.sh
+          bash tests/test-linux-download.sh
+          bash tests/test-web-manager.sh
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
       - name: Verify APK contains local boot assets
         run: python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk --require-system
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.3-alpha.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.4-alpha.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Borzux-OS-v0.2.3-alpha
+          name: Borzux-OS-v0.2.4-alpha
           path: |
-            Borzux-OS-v0.2.3-alpha.apk
+            Borzux-OS-v0.2.4-alpha.apk
             app/src/main/assets/runtime/borzux-runtime.json
           if-no-files-found: error
           retention-days: 30

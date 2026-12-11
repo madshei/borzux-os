@@ -14,11 +14,30 @@ import android.widget.*;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final String VERSION="0.2.3 Alpha";
+    private static final String VERSION="0.2.4 Alpha";
     private static final String PROBE_PATH="/borzux-probe-v021.html";
     private LinearLayout root, launcher, toolbar;
     private FrameLayout content;
     private WebView web;
+    private HostDownloads downloads;
+    private ValueCallback<Uri[]> filePicker;
+    private PermissionRequest mediaRequest;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customCallback;
+    private static final int PICK_FILES=2401, MEDIA_PERMISSIONS=2402;
+    private static final int SAVE_FILE=2403, PICK_NATIVE=2404;
+    private InputStream importStream;
+    private androidx.webkit.JavaScriptReplyProxy importReply;
+    private boolean importPending;
+    private long importRead;
+    private final java.util.concurrent.ExecutorService transferIo=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean transferChunkInFlight;
+    private java.io.OutputStream exportStream;
+    private androidx.webkit.JavaScriptReplyProxy exportReply;
+    private long exportSize, exportWritten;
+    private boolean exportPending;
+    private Uri exportUri;
+    private Button fullButton;
     private TextView status, ramLabel, hostLabel, diskLabel;
     private SeekBar ram, diskSlider;
     private Switch net, jit, automaticRam, safeZram, experimentalSmp;
@@ -56,11 +75,12 @@ public final class MainActivity extends Activity {
     private static long mib(long n){return n/(1024L*1024L);}
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        downloads=new HostDownloads(this);
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF090B14,0xFF24203B,0xFF101A29,0xFF090B14}));
         root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         toolbar=new LinearLayout(this); toolbar.setPadding(dp(8),dp(6),dp(8),dp(6)); toolbar.setGravity(Gravity.CENTER_VERTICAL);
         String[] labels={"Home","Desktop","Full screen"}; Runnable[] actions={this::showLauncher,this::revealDesktop,this::toggleFull};
-        for(int i=0;i<labels.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1); lp.setMargins(dp(3),0,dp(3),0);toolbar.addView(button(labels[i],actions[i]),lp);}
+        for(int i=0;i<labels.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1); lp.setMargins(dp(3),0,dp(3),0);Button b=button(labels[i],actions[i]);if(i==2)fullButton=b;toolbar.addView(b,lp);}
         root.addView(toolbar);
         content=new FrameLayout(this); root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         status=note("Ready • bundled runtime (alpha)"); status.setPadding(dp(12),0,dp(12),dp(6)); root.addView(status);
@@ -104,8 +124,8 @@ public final class MainActivity extends Activity {
         net=toggle(disk,"Guest networking",p.getBoolean("net",true));
         disk.addView(note("Turn networking off for an offline guest. For a genuine cold-boot test, also enable Android airplane mode and turn Wi-Fi off."));
         addButton(disk,"Boot Linux desktop",this::requestBoot); addButton(disk,"Return to current session",this::showDesktop);
-        LinearLayout apps=card("Linux applications"); apps.addView(note("The real upstream desktop catalog is preserved. Packages install on demand. The package tools below copy real Debian commands, not simulated installation states."));
-        addButton(apps,"Open desktop / App Catalog",this::showDesktop); addButton(apps,"Manage Debian packages",this::packageManager);
+        LinearLayout apps=card("Linux applications"); apps.addView(note("The upstream desktop catalog installs apps on demand. Manage Debian packages and Linux downloads in Application Manager, or download directly into Android Downloads using Download Manager."));
+        addButton(apps,"Open desktop / App Catalog",this::showDesktop); addButton(apps,"Application Manager",this::packageManager); addButton(apps,"Download Manager",()->downloads.show()); addButton(apps,"Paste Android clipboard",this::pasteAndroidClipboard);
         LinearLayout diagnostics=card("Diagnostics & acceptance tests");
         addButton(diagnostics,"Runtime capabilities",()->probe(true)); addButton(diagnostics,"Runtime / error log",this::showLogs);
         addButton(diagnostics,"Copy guest diagnostics command",()->copyGuestTool("report","Guest diagnostics"));
@@ -131,7 +151,7 @@ public final class MainActivity extends Activity {
     private int storageCap(){return MemoryPolicy.storageCapGiB(new StatFs(getFilesDir().getAbsolutePath()).getAvailableBytes());}
     private void updateDiskLabel(){int cap=storageCap();diskLabel.setText("Requested virtual disk: "+selectedDisk+" GiB\nAndroid free: "+String.format(java.util.Locale.ROOT,"%.2f",new StatFs(getFilesDir().getAbsolutePath()).getAvailableBytes()/1073741824.0)+" GiB\n80% free-space budget: "+cap+" GiB"+(cap<4?" • no growth available":""));}
     private void refreshStorage(int requested){if(diskSlider==null)return;int cap=storageCap();selectedDisk=Math.max(4,Math.min(requested,cap));diskSlider.setMax(Math.max(0,cap-4));diskSlider.setProgress(selectedDisk-4);diskSlider.setEnabled(cap>4);updateDiskLabel();}
-    private void showLauncher(){if(content==null)return;if(web!=null)web.setVisibility(View.GONE);((View)launcher.getParent()).setVisibility(View.VISIBLE);if(!booting){refreshMemory(selectedRam);refreshStorage(selectedDisk);}}
+    private void showLauncher(){if(content==null)return;if(full)setFull(false);if(web!=null)web.setVisibility(View.GONE);((View)launcher.getParent()).setVisibility(View.VISIBLE);if(!booting){refreshMemory(selectedRam);refreshStorage(selectedDisk);}}
     private void showDesktop(){if(!booted&&!booting){requestBoot();return;}((View)launcher.getParent()).setVisibility(View.GONE);if(web!=null)web.setVisibility(View.VISIBLE);}
     private void revealDesktop(){
         boolean wasRunning=booted;showDesktop();
@@ -153,7 +173,7 @@ public final class MainActivity extends Activity {
         logs.clear(); logs.add("BOOT","Requested RAM="+cfg.memoryMiB+" MiB, CPUs="+cfg.cpus+", networking="+cfg.networking+", ZRAM-off request="+cfg.requestNoZram);
         try{if(runtime==null)runtime=new LocalRuntimeServer(getAssets(),logs);}catch(IOException e){logs.add("BOOT",e.toString());status.setText("Local runtime failed: "+e.getMessage());new AlertDialog.Builder(this).setTitle("Cannot start bundled runtime").setMessage(e.toString()).setPositiveButton("OK",null).show();return;}
         if(web==null)createWeb();
-        booting=true;booted=false;externalNetwork=cfg.networking;pendingBoot=cfg;int generation=++bootGeneration;
+        abortExport();abortImport();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}if(mediaRequest!=null){mediaRequest.deny();mediaRequest=null;}booting=true;booted=false;externalNetwork=cfg.networking;pendingBoot=cfg;int generation=++bootGeneration;
         requestedCpus=cfg.cpus;preflightCpus=1;
         boolean trySmp=cfg.cpus>1&&runtime.hasSmpKernel();
         boolean optedIn=IsolationController.configure(web,trySmp&&smpConsent,logs);runtime.setDocumentIsolation(optedIn);
@@ -185,22 +205,32 @@ public final class MainActivity extends Activity {
         Uri u=request.getUrl();String scheme=u.getScheme();if(!trusted(u)&&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme))&&(!externalNetwork||BootConfig.isBootAsset(u.getPath()))){logs.add("NETWORK","Blocked external request to "+u.getHost()+(!externalNetwork?" (offline guest)":" (boot asset)"));return new WebResourceResponse("text/plain","UTF-8",403,"External request disabled",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}return null;
     }
     private void createWeb(){
-        web=new WebView(this);content.addView(web,new FrameLayout.LayoutParams(-1,-1));WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSafeBrowsingEnabled(true);
+        web=new WebView(this);content.addView(web,new FrameLayout.LayoutParams(-1,-1));WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSafeBrowsingEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){@Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return intercept(request);}});
+        installNativeMessages();
         web.setWebChromeClient(new WebChromeClient(){
-            @Override public void onPermissionRequest(PermissionRequest r){r.deny();}
+            @Override public void onPermissionRequest(PermissionRequest r){requestMedia(r);}
+            @Override public void onPermissionRequestCanceled(PermissionRequest r){if(mediaRequest==r)mediaRequest=null;}
+            @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> callback,FileChooserParams params){
+                if(v!=web||!runtimePage()){callback.onReceiveValue(null);return true;}
+                if(filePicker!=null)filePicker.onReceiveValue(null);filePicker=callback;
+                try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);startActivityForResult(i,PICK_FILES);}catch(Exception e){filePicker=null;callback.onReceiveValue(null);logs.add("FILES",e.toString());}return true;
+            }
+            @Override public void onShowCustomView(View view,CustomViewCallback callback){if(customView!=null){callback.onCustomViewHidden();return;}customView=view;customCallback=callback;content.addView(view,new FrameLayout.LayoutParams(-1,-1));if(web!=null)web.setVisibility(View.GONE);setFull(true);}
+            @Override public void onHideCustomView(){hideCustomView();}
             @Override public boolean onConsoleMessage(ConsoleMessage m){logs.add("WEB "+m.messageLevel(),m.message());return true;}
         });
         web.setWebViewClient(new WebViewClient(){
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){if(v==web){abortExport();abortImport();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}if(mediaRequest!=null){mediaRequest.deny();mediaRequest=null;}}}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return r.isForMainFrame()&&!trusted(r.getUrl());}
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return intercept(r);}
-            @Override public void onPageFinished(WebView v,String url){if(!trusted(Uri.parse(url))||v!=web)return;if(PROBE_PATH.equals(Uri.parse(url).getPath())){pollSmp(bootGeneration,0);return;}if(!"/".equals(Uri.parse(url).getPath())||pendingBoot!=null||mainLoadFailed)return;booting=false;booted=true;long ms=SystemClock.elapsedRealtime()-loadStarted;logs.add("BOOT","Desktop document loaded in "+ms+" ms (not guest-ready timing)");status.setText("CPU requested: "+requestedCpus+" • preflight: "+preflightCpus+" • verify nproc");probe(false);applyGlass();}
+            @Override public void onPageFinished(WebView v,String url){if(!trusted(Uri.parse(url))||v!=web)return;if(PROBE_PATH.equals(Uri.parse(url).getPath())){pollSmp(bootGeneration,0);return;}if(!"/".equals(Uri.parse(url).getPath())||pendingBoot!=null||mainLoadFailed)return;booting=false;booted=true;long ms=SystemClock.elapsedRealtime()-loadStarted;logs.add("BOOT","Desktop document loaded in "+ms+" ms (not guest-ready timing)");status.setText("CPU requested: "+requestedCpus+" • preflight: "+preflightCpus+" • waiting for guest");probe(false);applyGlass();refreshGuestCpu(bootGeneration,0);syncFullState();}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){logs.add("WEB ERROR",e.getErrorCode()+" "+e.getDescription());if(r.isForMainFrame()&&!PROBE_PATH.equals(r.getUrl().getPath())){mainLoadFailed=true;booting=false;booted=false;status.setText("Runtime load failed: "+e.getDescription());}}
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){logs.add("HTTP ERROR",e.getStatusCode()+" "+r.getUrl().getHost());if(r.isForMainFrame()&&!PROBE_PATH.equals(r.getUrl().getPath())){mainLoadFailed=true;booting=false;booted=false;status.setText("Runtime HTTP error: "+e.getStatusCode());}}
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){logs.add("RENDERER",d.didCrash()?"Crashed":"Ended by Android");pendingBoot=null;bootGeneration++;content.removeView(v);v.destroy();web=null;booted=false;booting=false;showLauncher();status.setText("Runtime process ended. Boot again; verify persistent disk.");return true;}
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){logs.add("RENDERER",d.didCrash()?"Crashed":"Ended by Android");pendingBoot=null;bootGeneration++;abortExport();abortImport();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}mediaRequest=null;if(customView!=null){content.removeView(customView);customView=null;customCallback=null;}content.removeView(v);v.destroy();web=null;booted=false;booting=false;showLauncher();status.setText("Runtime process ended. Boot again; verify persistent disk.");return true;}
         });
-        web.setDownloadListener((url,ua,disposition,mime,length)->new AlertDialog.Builder(this).setTitle("Export limitation").setMessage("This alpha does not export browser blob downloads. Do not clear app storage without a backup.").setPositiveButton("OK",null).show());
+        web.setDownloadListener((url,ua,disposition,mime,length)->{if(url!=null&&url.startsWith("https://"))downloads.prompt(url);else Toast.makeText(this,"Use Borzux file export for guest files; unsupported download URL",Toast.LENGTH_LONG).show();});
     }
     private void probe(boolean dialog){
         if(web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl()))){if(dialog)new AlertDialog.Builder(this).setMessage("Boot the desktop first. Update Android System WebView if JSPI is missing.").setPositiveButton("OK",null).show();return;}
@@ -212,15 +242,90 @@ public final class MainActivity extends Activity {
     private void copyRaw(String title,String value){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(title,value));}
     private void copyCommand(String title,String command){copyRaw(title,command);new AlertDialog.Builder(this).setTitle(title).setMessage("Command copied. Open the Linux terminal, review it and paste to execute. The Android app does not execute guest commands directly.").setPositiveButton("OK",null).show();}
     private void copyGuestTool(String action,String title){try{String script=assetText("branding/guest-tools.sh");copyCommand(title,"sh -s -- "+action+" <<'BORZUX_GUEST_TOOL_EOF'\n"+script+"\nBORZUX_GUEST_TOOL_EOF\n");}catch(IOException e){logs.add("GUEST TOOL",e.toString());status.setText(e.toString());}}
-    private void packageManager(){String[] choices={"Install a package","Remove a package","Check installed packages","APT update","Repair missing Debian sources"};new AlertDialog.Builder(this).setTitle("Debian package tools").setItems(choices,(d,pos)->{if(pos==0||pos==1){String[] packages={"nano","htop","curl","git","python3","tmux"};new AlertDialog.Builder(this).setTitle(pos==0?"Install package":"Remove package").setItems(packages,(a,n)->copyCommand(packages[n],pos==0?"sudo apt-get update && sudo apt-get install "+packages[n]+"\n":"sudo apt-get remove "+packages[n]+"\n")).show();}else if(pos==2)copyCommand("Package status","dpkg-query -W -f='${binary:Package} ${Version} ${Status}\\n' nano htop curl git python3 tmux\n");else if(pos==3)copyCommand("APT update","sudo apt-get update\n");else copyGuestTool("apt-repair","Repair missing sources only");}).setNegativeButton("Close",null).show();}
+    private boolean runtimePage(){if(web==null||web.getUrl()==null)return false;Uri u=Uri.parse(web.getUrl());return trusted(u)&&"/".equals(u.getPath());}
+    private void packageManager(){if(!booted||!runtimePage()){Toast.makeText(this,"Boot Linux before managing packages",Toast.LENGTH_LONG).show();return;}showDesktop();web.evaluateJavascript("window.dispatchEvent(new Event('borzux-app-manager'))",null);}
+    private void pasteAndroidClipboard(){if(!booted||!runtimePage()){Toast.makeText(this,"Boot Linux and select a terminal first",Toast.LENGTH_SHORT).show();return;} android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=c.getPrimaryClip();if(clip==null||clip.getItemCount()==0)return;CharSequence value=clip.getItemAt(0).getText();if(value==null||value.length()>65536){Toast.makeText(this,"Only plain text up to 64 KiB is supported",Toast.LENGTH_SHORT).show();return;}String text=value.toString();new AlertDialog.Builder(this).setTitle("Paste into current Linux terminal?").setMessage("Review before pasting; line breaks may execute commands.\n\n"+(text.length()>2000?text.substring(0,2000)+"… (truncated preview)":text)).setNegativeButton("Cancel",null).setPositiveButton("Paste",(d,w)->{if(runtimePage()){showDesktop();web.evaluateJavascript("window.KW?.term?.paste("+JSONObject.quote(text)+")",null);}}).show();}
+    private void requestMedia(PermissionRequest r){
+        if(!runtimePage()||!trusted(r.getOrigin())||mediaRequest!=null){r.deny();return;}
+        java.util.ArrayList<String> permissions=new java.util.ArrayList<>();
+        for(String resource:r.getResources()){
+            String p=PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)?android.Manifest.permission.RECORD_AUDIO:PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)?android.Manifest.permission.CAMERA:null;
+            if(p==null){r.deny();return;}if(checkSelfPermission(p)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!permissions.contains(p))permissions.add(p);
+        }
+        mediaRequest=r;
+        new AlertDialog.Builder(this).setTitle("Allow Linux media capture?").setMessage("Borzux requests access to "+(java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)?"camera":"")+(r.getResources().length>1?" and ":"")+(java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)?"microphone":"")+". Only allow if you intended to use this Linux device.")
+            .setNegativeButton("Deny",(d,w)->{if(mediaRequest==r){mediaRequest=null;r.deny();}}).setOnCancelListener(d->{if(mediaRequest==r){mediaRequest=null;r.deny();}})
+            .setPositiveButton("Allow",(d,w)->{if(mediaRequest!=r)return;if(!runtimePage()||!trusted(r.getOrigin())){mediaRequest=null;r.deny();return;}if(permissions.isEmpty()){mediaRequest=null;r.grant(r.getResources());}else requestPermissions(permissions.toArray(new String[0]),MEDIA_PERMISSIONS);}).show();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code!=MEDIA_PERMISSIONS)return;PermissionRequest r=mediaRequest;mediaRequest=null;if(r==null)return;boolean ok=results.length>0&&runtimePage()&&trusted(r.getOrigin());for(int result:results)ok&=result==android.content.pm.PackageManager.PERMISSION_GRANTED;if(ok)r.grant(r.getResources());else r.deny();logs.add("MEDIA",ok?"Capture allowed":"Capture denied");}
+    private void refreshGuestCpu(int generation,int tries){if(generation!=bootGeneration||!runtimePage())return;web.evaluateJavascript("window.borzuxGuestCpu || 0",result->{if(generation!=bootGeneration)return;try{int n=Integer.parseInt(result);if(n>0&&n<=16){status.setText("Guest CPUs available: "+n+" (nproc)");cpuResult.setText("Guest CPUs available: "+n+" • last Android preflight: "+preflightCpus);return;}}catch(Exception ignored){}if(tries<40)handler.postDelayed(()->refreshGuestCpu(generation,tries+1),500);});}
+    private void installNativeMessages(){
+        if(!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){logs.add("BRIDGE","Origin-scoped WebMessageListener unavailable");return;}
+        androidx.webkit.WebViewCompat.addWebMessageListener(web,"BorzuxNative",java.util.Collections.singleton("http://127.0.0.1:18765"),(view,message,origin,isMainFrame,reply)->{
+            if(view!=web||!isMainFrame||!trusted(origin)||!runtimePage())return;
+            try{JSONObject j=new JSONObject(message.getData());String op=j.optString("op");
+                if("fullscreen".equals(op)){toggleFull();return;}
+                if("downloads".equals(op)){downloads.show();return;}
+                if("paste".equals(op)){pasteAndroidClipboard();return;}
+                if("import-start".equals(op)){
+                    if(importPending||importStream!=null||exportPending||exportStream!=null){reply.postMessage("error:Another file transfer is active");return;}
+                    importPending=true;importReply=reply;importRead=0;
+                    Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(intent,PICK_NATIVE);return;
+                }
+                if("import-read".equals(op)&&importStream!=null){
+                    if(transferChunkInFlight){reply.postMessage("error:Concurrent transfer chunk");return;}
+                    final InputStream stream=importStream;transferChunkInFlight=true;
+                    transferIo.execute(()->{try{byte[] data=new byte[TransferPolicy.EXPORT_CHUNK];int n=stream.read(data);String encoded=n>0?android.util.Base64.encodeToString(data,0,n,android.util.Base64.NO_WRAP):"";
+                        handler.post(()->{if(importStream!=stream)return;transferChunkInFlight=false;if(n<0){abortImport();reply.postMessage("eof");}else if(n==0||importRead+n>TransferPolicy.EXPORT_LIMIT){abortImport();reply.postMessage("error:Import exceeds 32 MiB or read failed");}else{importRead+=n;reply.postMessage(encoded);}});
+                    }catch(IOException e){handler.post(()->{if(importStream!=stream)return;abortImport();reply.postMessage("error:Could not read selected file");});}});return;
+                }
+                if("import-abort".equals(op)){abortImport();return;}
+                if("export-start".equals(op)){if(exportPending||exportStream!=null||importPending||importStream!=null){reply.postMessage("error:Another export is active");return;}long n=j.optLong("size",-1);if(!TransferPolicy.validExport(n)){reply.postMessage("error:Export limit is 32 MiB in this alpha");return;}String name=j.optString("name","guest-file").replaceAll("[^A-Za-z0-9._ -]","_");if(name.length()>120)name=name.substring(0,120);if(name.isEmpty()||name.equals(".")||name.equals(".."))name="guest-file";exportSize=n;exportWritten=0;exportReply=reply;exportPending=true;Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType("application/octet-stream");intent.addCategory(Intent.CATEGORY_OPENABLE);intent.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(intent,SAVE_FILE);return;}
+                if("export-chunk".equals(op)&&exportStream!=null){
+                    if(transferChunkInFlight){reply.postMessage("error:Concurrent transfer chunk");return;}
+                    String raw=j.optString("data");if(raw.length()>65536)throw new IOException("Chunk too large");byte[] data=android.util.Base64.decode(raw,android.util.Base64.NO_WRAP);if(!TransferPolicy.validChunk(exportWritten,exportSize,data.length))throw new IOException("Invalid export size");
+                    final OutputStream stream=exportStream;transferChunkInFlight=true;
+                    transferIo.execute(()->{try{stream.write(data);handler.post(()->{if(exportStream!=stream)return;transferChunkInFlight=false;exportWritten+=data.length;reply.postMessage("ok");});}catch(IOException e){handler.post(()->{if(exportStream!=stream)return;abortExport();reply.postMessage("error:Could not write destination");});}});return;
+                }
+                if("export-end".equals(op)&&exportStream!=null){if(transferChunkInFlight)throw new IOException("Write in progress");if(exportWritten!=exportSize)throw new IOException("Incomplete export");exportStream.close();exportStream=null;exportReply=null;exportPending=false;exportUri=null;reply.postMessage("ok");return;}
+                if("export-abort".equals(op)){abortExport();return;}
+                reply.postMessage("error:Invalid bridge operation");
+            }catch(Exception e){abortExport();abortImport();reply.postMessage("error:"+e.getClass().getSimpleName());logs.add("BRIDGE",e.toString());}
+        });
+    }
+    private void abortExport(){if(exportStream!=null)try{exportStream.close();}catch(IOException ignored){}exportStream=null;exportUri=null;exportPending=false;exportReply=null;transferChunkInFlight=false;}
+    private void abortImport(){if(importStream!=null)try{importStream.close();}catch(IOException ignored){}importStream=null;importReply=null;importPending=false;importRead=0;transferChunkInFlight=false;}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
+        if(request==PICK_FILES){ValueCallback<Uri[]> callback=filePicker;filePicker=null;if(callback==null)return;Uri[] chosen=WebChromeClient.FileChooserParams.parseResult(result,data);if(chosen!=null){java.util.ArrayList<Uri> safe=new java.util.ArrayList<>();for(Uri u:chosen)if(u!=null&&"content".equals(u.getScheme())&&checkUriPermission(u,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED)safe.add(u);chosen=safe.isEmpty()?null:safe.toArray(new Uri[0]);}callback.onReceiveValue(chosen);return;}
+        if(request==PICK_NATIVE&&importPending){
+            importPending=false;androidx.webkit.JavaScriptReplyProxy reply=importReply;if(reply==null)return;
+            try{
+                if(result!=RESULT_OK||data==null||data.getData()==null){abortImport();reply.postMessage("error:File selection cancelled");return;}
+                Uri u=data.getData();if(!"content".equals(u.getScheme())||checkUriPermission(u,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)throw new IOException("Invalid document grant");
+                String name="imported-file";long size=-1;
+                try(android.database.Cursor c=getContentResolver().query(u,new String[]{android.provider.OpenableColumns.DISPLAY_NAME,android.provider.OpenableColumns.SIZE},null,null,null)){
+                    if(c!=null&&c.moveToFirst()){int i=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME),j=c.getColumnIndex(android.provider.OpenableColumns.SIZE);if(i>=0&&!c.isNull(i))name=TransferPolicy.safeName(c.getString(i));if(j>=0&&!c.isNull(j))size=c.getLong(j);}
+                }
+                if(size>TransferPolicy.EXPORT_LIMIT){abortImport();reply.postMessage("error:Import limit is 32 MiB per file");return;}
+                importStream=getContentResolver().openInputStream(u);if(importStream==null)throw new IOException("Cannot open document");
+                reply.postMessage(new JSONObject().put("name",name).put("size",size).toString());
+            }catch(Exception e){abortImport();reply.postMessage("error:Cannot open selected file");logs.add("FILES",e.getClass().getSimpleName());}
+            return;
+        }
+        if(request==SAVE_FILE&&exportPending){exportPending=false;androidx.webkit.JavaScriptReplyProxy reply=exportReply;if(reply==null)return;try{if(result!=RESULT_OK||data==null||data.getData()==null){abortExport();reply.postMessage("error:Save cancelled");return;}exportUri=data.getData();if(!"content".equals(exportUri.getScheme()))throw new IOException("Invalid destination");exportStream=getContentResolver().openOutputStream(exportUri,"w");if(exportStream==null)throw new IOException("Cannot open destination");reply.postMessage("ok");}catch(Exception e){abortExport();reply.postMessage("error:Cannot open destination");}}
+    }
     private void about(){
         ScrollView scroll=new ScrollView(this); LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(24),dp(24),dp(24),dp(24));panel.setBackground(glassBackground(0xF035294D,0xF0101829));scroll.addView(panel);
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.borzux_logo);logo.setContentDescription("Borzux OS logo");LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(96),dp(96));lp.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(logo,lp);
         for(String line:new String[]{"Borzux OS","Beyond the Kernel",VERSION,"Borzux System 0.1.0 Alpha • Debian ARM64","In loving memory of my brother.","Forever remembered. Never forgotten.","Created by Madshei","Powered by Unkernel"}){TextView t=text(line,line.equals("Borzux OS")?26:15);t.setGravity(Gravity.CENTER);t.setTextColor(0xFFEDE4FF);panel.addView(t);}
         AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).create();addButton(panel,"Close",dialog::dismiss);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
     }
-    private void toggleFull(){full=!full;status.setVisibility(full?View.GONE:View.VISIBLE);getWindow().getDecorView().setSystemUiVisibility(full?(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY):0);}
+    private void syncFullState(){if(runtimePage())web.evaluateJavascript("window.borzuxNativeFullscreen="+full+";document.dispatchEvent(new Event('borzux-fullscreenchange'))",null);}
+    private void setFull(boolean value){full=value;toolbar.setVisibility(full?View.GONE:View.VISIBLE);status.setVisibility(full?View.GONE:View.VISIBLE);if(fullButton!=null)fullButton.setText(full?"Exit full screen":"Full screen");getWindow().getDecorView().setSystemUiVisibility(full?(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY):0);syncFullState();}
+    private void hideCustomView(){if(customView==null)return;content.removeView(customView);customView=null;if(web!=null)web.setVisibility(View.VISIBLE);WebChromeClient.CustomViewCallback cb=customCallback;customCallback=null;if(cb!=null)cb.onCustomViewHidden();setFull(false);}
+    private void toggleFull(){if(customView!=null){hideCustomView();return;}setFull(!full);}
+    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&full)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level!=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)logs.add("MEMORY","Android trim signal: "+level+"; save work if pressure persists");}
-    @Override public void onBackPressed(){if(web!=null&&web.getVisibility()==View.VISIBLE)showLauncher();else super.onBackPressed();}
-    @Override protected void onDestroy(){pendingBoot=null;bootGeneration++;handler.removeCallbacksAndMessages(null);if(web!=null){IsolationController.configure(web,false,logs);content.removeView(web);web.destroy();web=null;}ServiceWorkerController.getInstance().setServiceWorkerClient(null);if(runtime!=null){try{runtime.close();}catch(IOException ignored){}runtime=null;}super.onDestroy();}
+    @Override public void onBackPressed(){if(customView!=null)hideCustomView();else if(full)setFull(false);else if(web!=null&&web.getVisibility()==View.VISIBLE)showLauncher();else super.onBackPressed();}
+    @Override protected void onDestroy(){pendingBoot=null;bootGeneration++;handler.removeCallbacksAndMessages(null);abortExport();abortImport();transferIo.shutdownNow();if(filePicker!=null){filePicker.onReceiveValue(null);filePicker=null;}if(mediaRequest!=null){mediaRequest.deny();mediaRequest=null;}if(web!=null){IsolationController.configure(web,false,logs);content.removeView(web);web.destroy();web=null;}ServiceWorkerController.getInstance().setServiceWorkerClient(null);if(runtime!=null){try{runtime.close();}catch(IOException ignored){}runtime=null;}super.onDestroy();}
 }

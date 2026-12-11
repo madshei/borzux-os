@@ -71,3 +71,29 @@ p=root/'web/src/boot.ts'
 s=p.read_text()
 import re
 if len(re.findall(r"\bREPO\b",s)) == 1: p.write_text(s.replace("INLINE_ONCE_KEY, REPO, UP_ONCE_KEY", "INLINE_ONCE_KEY, UP_ONCE_KEY"))
+
+# v0.2.4: native Android actions only on the local main-frame origin.
+import shutil
+for name in ('borzux-manager.ts','borzux-download.sh'):
+ shutil.copyfile(pathlib.Path(__file__).resolve().parents[1]/'web-patches'/name,root/'web/src'/name)
+patch('web/src/boot.ts',[
+ ('import { desktop, wm } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";\nimport { openPackageManager } from "./borzux-manager.ts";'),
+ ('export function start(): void {','export function start(): void {\n\twindow.addEventListener("borzux-app-manager", openPackageManager);'),
+ ('guestUp = true;','guestUp = true;\n\t\tif(KW.ready) void KW.ready().then(async vm => { const r = await vm.exec("nproc", []); const n = Number(r.stdout.trim()); if(r.exitCode === 0 && n > 0) (window as unknown as {borzuxGuestCpu?:number}).borzuxGuestCpu = n; }).catch(() => {});')])
+patch('web/src/display.ts',[
+ ('type FsDoc = Document &', 'import { nativeAction, nativeFullscreen } from "./borzux-manager.ts";\n\ntype FsDoc = Document &'),
+ ('export async function toggleFullscreen(): Promise<string | null> {','export async function toggleFullscreen(): Promise<string | null> {\n\tif (nativeAction("fullscreen")) return null;'),
+ ('document.addEventListener("fullscreenchange", l);','document.addEventListener("fullscreenchange", l);\n\tdocument.addEventListener("borzux-fullscreenchange", l);'),
+ ('document.removeEventListener("fullscreenchange", l);','document.removeEventListener("fullscreenchange", l);\n\t\tdocument.removeEventListener("borzux-fullscreenchange", l);'),
+ ('() => !!fsElement());','() => nativeFullscreen() || !!fsElement());')])
+patch('web/src/components/applets/Transfers.tsx',[
+ ('import { uploadFiles } from "../../drop.ts";', 'import { uploadFiles } from "../../drop.ts";\nimport { nativeAction, openPackageManager, hasNativeBridge, importNativeFile } from "../../borzux-manager.ts";'),
+ ('run: () => KW.ui!.pressKey("paste")','run: () => { if (!nativeAction("paste")) KW.ui!.pressKey("paste"); }'),
+ ('function sendFiles(): void {', 'function sendFiles(): void {\n\tif (hasNativeBridge()) { void importNativeFile().then(file => uploadFiles([file])).then(paths => { if(paths.length) KW.ui!.toast("File copied to ~/Downloads"); }).catch(e => KW.ui!.toast(String(e))); return; }'),
+ ('onClick={sendFiles}>Send files…</button>', 'onClick={sendFiles}>Send files…</button>\n\t\t\t\t\t<button type="button" className="btn btn-sm" onClick={() => nativeAction("downloads")}>Downloads</button>\n\t\t\t\t\t<button type="button" className="btn btn-sm" disabled={!running} onClick={openPackageManager}>Apps / Export</button>')])
+# Route Wayland file exports through the selected Android document; do not report
+# success before the native write completes. Disk backup remains a v0.3 feature.
+patch('web/src/wayland/copyout.ts',[
+ ('const a = document.createElement("a");','if (await (await import("../borzux-manager.ts")).saveNative(blob, name)) { rec.finish({ done: blob.size }); return; }\n\t\tconst a = document.createElement("a");'),
+ ('\t\trec.finish({ done: blob.size });\n\t\tif (await','\t\tif (await'),
+ ('setTimeout(() => URL.revokeObjectURL(a.href), 60_000);','setTimeout(() => URL.revokeObjectURL(a.href), 60_000);\n\t\trec.finish({ done: blob.size });')])

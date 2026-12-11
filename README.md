@@ -1,6 +1,10 @@
-# Borzux OS v0.2.3 Alpha
+# Borzux OS v0.2.4 Alpha
 
-See `docs/V023-RELEASE.md` for the incremental changes and device acceptance tests. The system artifact, application ID and storage origin are unchanged.
+See [v0.2.4 release notes and device tests](docs/V024-RELEASE.md). The user tested eight online CPUs on v0.2.3; its SMP opt-in, kernel, system artifact, application ID and storage origin are unchanged. Version code is 6.
+
+This alpha adds a real Android Download Manager, a Debian Application Manager with actual dpkg/APT output, HTTPS downloads inside Linux, SAF file selection and guest export (32 MiB per file), Android clipboard paste, media permission handling and synchronized fullscreen. No new packages are bundled. Android-managed downloads use host networking independently of guest networking. Test media, file transfer and fullscreen on the device; full Android build has not been run locally.
+
+> Older version notes below are historical. The current build imports the pinned Borzux System Actions artifact (16516828709); if needed configure `BORZUX_SYSTEM_TOKEN` with read access to that repository's Actions, not in source. Use `v0.2.3-alpha` as the base for `v0.2.4-alpha`.
 
 > **v0.2.2 Alpha:** See [integration notes](docs/V022-INTEGRATION.md) for the current system bundle, limits, CI authentication and acceptance tests. Historical v0.2.1 notes below are retained for context.
 
@@ -48,7 +52,7 @@ python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
 gradle --no-daemon :app:lintDebug
 ```
 
-The local build requires Python 3.11+, Git, curl, Node 24, pnpm 12.14.0, JDK 17, Gradle 8.9, Android SDK 35 and network access to the pinned upstream and dependency repositories. AndroidX WebKit is now pinned to 1.18.0. Check dependency/SDK compatibility in CI. The generated `app/src/main/assets/runtime/` is deliberately ignored by Git. GitHub Actions creates it, compiles, checks asset sizes and SHA-256 hashes, uploads `Borzux-OS-v0.2.1-alpha` and runs lint. The local tests in this delivery do not compile Android UI classes or run actual guest Linux; no installable APK is included.
+The local build requires Python 3.11+, Git, curl, Node 24, pnpm 12.14.0, JDK 17, Gradle 8.9, Android SDK 35 and network access to the pinned upstream and dependency repositories. AndroidX WebKit is now pinned to 1.18.0. Check dependency/SDK compatibility in CI. The generated `app/src/main/assets/runtime/` is deliberately ignored by Git. GitHub Actions creates it, compiles, checks asset sizes and SHA-256 hashes, uploads `Borzux-OS-v0.2.4-alpha` and runs lint. The local tests in this delivery do not compile Android UI classes or run actual guest Linux; no installable APK is included.
 
 ## Upgrade and storage precautions
 

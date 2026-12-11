@@ -1,3 +1,7 @@
+# Current device acceptance: v0.2.4 Alpha
+
+See [v0.2.4 release checklist](docs/V024-RELEASE.md#device-acceptance-checklist). The earlier checklist below is historical.
+
 # Borzux OS 0.2.1 — device acceptance, in order
 
 A checked test means the actual 0.2.1 APK passed on a device. Prior 0.2.0 success is not a substitute. Back up files first; retain the old working APK and do not clear application data. A fresh-profile first-boot test must be done on a separate test profile/device if necessary. Record device, Android/WebView version, artifact/commit and complete logs (review them for secrets).

@@ -1,0 +1,1 @@
+export declare function startTransfer(o:{kind:'upload'|'download'|'save';name:string;path?:string;cancel?:()=>void}):{progress(done:number,total?:number|null):void;finish(o?:{done?:number}):void;fail(e:unknown):void;cancelled():void};

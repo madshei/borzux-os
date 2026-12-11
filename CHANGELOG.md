@@ -1,3 +1,12 @@
+## v0.2.4 Alpha — Application, Download & Transfer Manager
+
+- Retain v0.2.3 SMP, origin, system bundle, Zsh, About, boot branding and Docs.
+- Native Android HTTPS DownloadManager with persisted job IDs, actual byte counts, status, manual refresh and cancellation.
+- Debian Application Manager reads dpkg database, executes confirmed APT actions in guest, displays actual process output and APT status; no install simulation or automatic preinstall.
+- Linux HTTPS URL downloads via curl, temporary file and atomic no-overwrite publication to ~/Downloads; cancellation and transfer history.
+- Android SAF input file chooser, opt-in camera/mic permissions, explicit clipboard paste, limited guest-to-Android SAF save (32 MiB), fullscreen synchronization and nproc-based CPU status.
+- Device verification pending; full backup/mount/background VM features remain future work.
+
 ## v0.2.3 Alpha
 
 - Borzux boot pixel mark and repository link; branded replay of Debian welcome.
