@@ -7,7 +7,9 @@ setup_account() (
  current=$(id -un)
  [[ $(id -u) == 1000 ]] || { echo 'Open this wizard from UID 1000.'; return 1; }
  [[ $current == user ]] || { echo "Primary account already configured: $current"; return 0; }
- sudo -v || { echo 'Administrator authorization failed'; return 1; }
+ # The pristine bootstrap account has NOPASSWD; sudo -v can still request a
+ # nonexistent password. Probe an actual noninteractive command instead.
+ sudo -n true || { echo 'Initial administrator access unavailable. Use account recovery.'; return 1; }
  if sudo test -e "$state/pending" || sudo test -e "$state/in-progress"; then
   echo 'A migration is pending. Save work and run sudo poweroff; boot again, do not resume.'; return 0
  fi

@@ -17,7 +17,8 @@ STUB
 cat > "$w/sudo" <<'STUB'
 #!/bin/sh
 case "$1" in
- -v) exit 0;;
+ -v) echo "Unexpected sudo validation" >&2; exit 97;;
+ -n) shift; [ "$1" = true ] || exit 98; [ "${FAIL_AUTH:-0}" != 1 ];;
  test) [ "$2" != -x ] || exit 0; exec "$@";;
  passwd) [ "${FAIL_PASSWD:-0}" != 1 ];;
  *) exec "$@";;
@@ -26,6 +27,8 @@ STUB
 chmod +x "$w/id" "$w/getent" "$w/sudo"
 export PATH="$w:$PATH"
 run(){ bash -c 'source "$1"; setup_account' sh "$w/function.sh"; }
+if printf 'y\n' | FAIL_AUTH=1 run; then echo 'Expected bootstrap authorization failure'; exit 1; fi
+[[ ! -e "$w/state/pending" ]]
 printf 'n\n' | run
 [[ -f "$w/state/deferred" && ! -e "$w/state/pending" ]]
 printf 'y\nroot\n' | run && exit 1 || true

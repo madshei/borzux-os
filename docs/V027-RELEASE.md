@@ -1,6 +1,6 @@
-# Borzux OS v0.2.7 RC2 — Stabilization, account security and size
+# Borzux OS v0.2.7 RC3 — Stabilization, account security and size
 
-VersionCode 10, application ID `dev.madshei.unkernel`, origin `http://127.0.0.1:18765/`, unchanged pinned Unkernel kernel `v0.3.0-261208-e33fa0c`. Requires Borzux System **v0.1.2-alpha**. Source candidate, not a built or device-verified APK.
+VersionCode 10, application ID `dev.madshei.unkernel`, origin `http://127.0.0.1:18765/`, unchanged pinned Unkernel kernel `v0.3.0-261208-e33fa0c`. Requires Borzux System **v0.1.3-alpha**. Source candidate, not a built or device-verified APK.
 
 ## Why RC1 failed
 - Real diagnostic: `usermod: user user is currently used by process 174`.
@@ -20,9 +20,9 @@ VersionCode 10, application ID `dev.madshei.unkernel`, origin `http://127.0.0.1:
 The first-run bootstrap permits original `user` without a password until setup; if migration fails it retains the recovery account's previous sudo policy. This is guest login protection on cold boot, not disk encryption, a secure Android-host boundary, or a full Liquid Glass login page. An already authenticated suspended session is not relocked. Do not treat the feature as production security until the actual guest/Android tests pass.
 
 ## Build order
-1. Push system source to a new `v0.1.2-alpha` branch of `madshei/borzux-system`, build in Actions. The system CI runs real ARM64 chroot migration, PAM console login and sudo authentication on a disposable copy before packing. It rejects a larger image or readback mismatch.
+1. Push system source to a new `v0.1.3-alpha` branch of `madshei/borzux-system`, build in Actions. The system CI runs real ARM64 chroot migration, PAM console login and sudo authentication on a disposable copy before packing. It rejects a larger image or readback mismatch.
 2. Obtain the new Artifact ID and exact ZIP SHA-256 from the successful System run. In Android repo Settings → Secrets and variables → Actions → Variables, update `BORZUX_SYSTEM_ARTIFACT_ID` and `BORZUX_SYSTEM_SHA256`. Keep existing `BORZUX_SYSTEM_TOKEN` secret. The previous v0.1.1 artifact is intentionally rejected.
-3. Push Android source on `v0.2.7-rc2`; build and lint. No tokens in source. For local builds `BORZUX_SYSTEM_ZIP` may point to a downloaded ZIP, with the same digest variable.
+3. Push Android source on `v0.2.7-rc3`; build and lint. No tokens in source. For local builds `BORZUX_SYSTEM_ZIP` may point to a downloaded ZIP, with the same digest variable.
 
 ## Local verification performed
 - Android Java policy, local HTTP, crash summary, synthetic APK packager, README/guest tools, downloader, TypeScript interface fixtures: passed.
@@ -33,3 +33,6 @@ The first-run bootstrap permits original `user` without a password until setup; 
 
 ## Unchanged/deferred
 SMP, offline local assets, OPFS, application ID/origin, README preservation, single memorial sentence, drawer fixes, profiles, downloads, file transfer and existing diagnostic tools are retained from RC1. Native AudioRecord-to-ALSA streaming, full graphical login, persistent-storage grant, upgrade across older overlays, TV mode and distro manager require further work. No GitHub push has been performed.
+
+## RC3 delta
+The verified RC2 device results are retained. RC3 corrects bootstrap sudo validation, pins System v0.1.3 and styles the native login console. Full graphical authentication and biometrics are not implemented. Local fixture tests passed; the new ARM64 retry test and APK build are pending.

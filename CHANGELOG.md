@@ -1,9 +1,16 @@
+## v0.2.7 RC3 — Setup and login retry fixes
+
+- Probe actual noninteractive sudo rather than `sudo -v` on the bootstrap account.
+- Require System v0.1.3 with fixed-name PAM retries.
+- Glass-style frame around the real login console; no new credential input.
+- Document future biometric bridge; no biometric authentication enabled.
+
 ## v0.2.7 RC2 — Account security and system size
 
 - Migrate UID 1000 before `kw/rc` starts the Wayland relay; guard against live-account mutation and retain rollback and audit logs.
 - Apply `kw.user=1000` after the WASM bundle command line, and route Debian sessions by numeric UID in worker and inline modes.
 - Stage requests atomically, distinguish deferred, pending and failed states, and use guest PAM login before enabling host-created guest sessions once a password is set.
-- Require the v0.1.2-alpha system manifest and a smaller compressed Debian EROFS; preserve existing local boot assets and origin.
+- Require the v0.1.3-alpha system manifest and a smaller compressed Debian EROFS; preserve existing local boot assets and origin.
 - VersionCode 10; real device tests pending.
 
 ## v0.2.7 RC — Stabilization

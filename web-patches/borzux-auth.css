@@ -1,0 +1,13 @@
+/* The terminal remains the only credential input. PAM controls echo. */
+.borzux-auth-console {
+ border: 1px solid #a68ae6 !important;
+ border-radius: 20px;
+ background: linear-gradient(145deg, #332650e8, #151b30ed 60%, #142c40e8) !important;
+ box-shadow: inset 0 1px 0 #ffffff35, 0 0 28px #9874e53b;
+ backdrop-filter: blur(18px);
+ color-scheme: dark;
+}
+@media (prefers-reduced-motion: no-preference) {
+ .borzux-auth-console { animation: borzux-auth-enter 180ms ease-out; }
+ @keyframes borzux-auth-enter { from { opacity: .7; } to { opacity: 1; } }
+}

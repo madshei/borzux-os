@@ -74,7 +74,7 @@ if len(re.findall(r"\bREPO\b",s)) == 1: p.write_text(s.replace("INLINE_ONCE_KEY,
 
 # v0.2.4: native Android actions only on the local main-frame origin.
 import shutil
-for name in ('borzux-manager.ts','borzux-download.sh','borzux-personal.ts','borzux-personal.css','borzux-account.sh'):
+for name in ('borzux-manager.ts','borzux-download.sh','borzux-personal.ts','borzux-personal.css','borzux-account.sh','borzux-auth.css'):
  shutil.copyfile(pathlib.Path(__file__).resolve().parents[1]/'web-patches'/name,root/'web/src'/name)
 patch('web/src/boot.ts',[
  ('import { desktop, wm } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";\nimport { openPackageManager } from "./borzux-manager.ts";'),
@@ -187,3 +187,8 @@ patch('web/src/boot.ts', [
  ('const checkReady = () => { if (guestUp && vm && !stopped) readyResolve(vm); };', 'const checkReady = () => { if (guestUp && vm && !stopped && (cfg.guest !== "debian" || borzuxSessionReady || resumed)) readyResolve(vm); };'),
  ('function watchUser(t: string) {\n\t\tif (safeSeen && baseSeen) return;\n\t\tuserTail = (userTail + t).slice(-2048);', 'function watchUser(t: string) {\n\t\tuserTail = (userTail + t).slice(-2048);\n\t\tif (!borzuxSessionReady && userTail.includes("BORZUX_SESSION_READY")) { borzuxSessionReady = true; checkReady(); }\n\t\tif (safeSeen && baseSeen) return;'),
  ('baseSeen = true;\n\t\t\tconst reason', 'baseSeen = true;\n\t\t\tborzuxSessionReady = true; checkReady();\n\t\t\tconst reason')])
+
+# RC3: style the actual PAM console, not an imitation password input.
+patch('web/src/boot.ts', [
+ ('import { desktop, wm } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";\nimport "./borzux-auth.css";'),
+ ('if (!borzuxSessionReady && userTail.includes("BORZUX_SESSION_READY")) { borzuxSessionReady = true; checkReady(); }', 'if (!borzuxSessionReady && cfg.guest === "debian" && userTail.includes("enter your Linux password in the console")) termEl.classList.add("borzux-auth-console");\n\t\tif (!borzuxSessionReady && userTail.includes("BORZUX_SESSION_READY")) { termEl.classList.remove("borzux-auth-console"); borzuxSessionReady = true; checkReady(); }')])
