@@ -20,7 +20,7 @@ async function boot(cpus,online,gb,previous,apt=false){
   const limit=Date.now()+seconds*1000;
   while(Date.now()<limit){
    const part=bx.drain();if(part)screen=part;
-   if(tag?screen.includes(tag):bx.ended)return;
+   if(tag instanceof RegExp ? tag.test(screen) : tag ? screen.includes(tag) : bx.ended)return;
    if(bx.ended)break;
    await wait(35);
   }
@@ -52,7 +52,7 @@ async function boot(cpus,online,gb,previous,apt=false){
   send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
   send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
   send("a update && a install -y --no-install-recommends hello && hello && echo APT_'PASS' || echo APT_'FAIL'");
-  await until('\nAPT_',360);
+  await until(/\nAPT_(PASS|FAIL)\n/,360);
   console.log(screen.slice(-1600));
   assert.ok(screen.includes('\nAPT_PASS\n'));
   console.log('PASS signed APT update, install and execution via direct backend');
