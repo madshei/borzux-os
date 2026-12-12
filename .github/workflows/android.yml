@@ -1,7 +1,7 @@
-name: Borzux Native Dev2
+name: Borzux Native Dev3 + Dev4
 on:
   push:
-    branches: [native-dev2]
+    branches: [native-dev3-4]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,17 +31,44 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
         run: gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$RUNNER_TEMP/system.zip"
-      - name: Verify EXT4 persistence across two Debian boots
-        run: SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
+      - name: Verify SMP, offline boot, EXT4 and signed Debian APT
+        run: TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
       - name: Build ARM64 Android app
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+        env:
+          BX_STORE_B64: ${{ secrets.BX_STORE_B64 }}
+          BX_STORE_PASSWORD: ${{ secrets.BX_STORE_PASSWORD }}
+          BX_KEY_ALIAS: ${{ secrets.BX_KEY_ALIAS }}
+          BX_KEY_PASSWORD: ${{ secrets.BX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$BX_STORE_B64" ]]; then
+            umask 077
+            export BX_SIGN_FILE="$RUNNER_TEMP/owner.keystore"
+            trap 'rm -f "$BX_SIGN_FILE"' EXIT
+            printf '%s' "$BX_STORE_B64" | base64 -d > "$BX_SIGN_FILE"
+            unset BX_STORE_B64
+            echo "Signing with configured owner key"
+          else
+            echo "Debug key only. Keep existing data if signatures differ."
+          fi
+          gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev2.apk
-          python3 runtime/verify.py Borzux-Native-dev2.apk
-          sha256sum Borzux-Native-dev2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev3-4.apk
+          python3 runtime/verify.py Borzux-Native-dev3-4.apk
+          sha256sum Borzux-Native-dev3-4.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev2
-          path: native-dev1/Borzux-Native-dev2.apk
+          name: Borzux-Native-dev3-4
+          path: native-dev1/Borzux-Native-dev3-4.apk
+          if-no-files-found: error
+      - name: Build separate preview to preserve installed dev2
+        run: |
+          gradle --no-daemon -PparallelInstall :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Preview34.apk
+          python3 runtime/verify.py Borzux-Preview34.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Borzux-Preview34
+          path: native-dev1/Borzux-Preview34.apk
           if-no-files-found: error

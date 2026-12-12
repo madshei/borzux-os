@@ -1,4 +1,4 @@
-"""Extract only the hash-pinned UP kernel and Debian base."""
+"""Extract only the hash-pinned UP and SMP kernels and Debian base."""
 from pathlib import Path
 import hashlib,gzip,sys,zipfile
 def verify(data_or_file, expected):
@@ -11,6 +11,9 @@ def extract(archive, target):
     with zipfile.ZipFile(archive) as z:
         kernel=gzip.decompress(z.read('unkernel-up.wasm.gz'))
         verify(kernel,'e0e3869c8a863001a3d6e109f4e42127c25a67064d7213d0402fd5321b7ac881')
+        smp=gzip.decompress(z.read('unkernel-smp.wasm.gz'))
+        verify(smp,'eb96c54d2a0bc77cf40681dd35ba35fab7f95b76a37b3678c8702f0ef27b05ea')
+        (target/'smp.wasm').write_bytes(smp)
         debian=z.read('debian.erofs')
         verify(debian,'8674a4c6d486d3b15d3f3d9f5bd049aaa736a620dcea47b9d72530ba5757b054')
         (target/'kernel.wasm').write_bytes(kernel)

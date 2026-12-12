@@ -1,23 +1,28 @@
+import {platform} from './platform.mjs';
 import {Kernel} from './js/core/kernel.ts';
 import {openSync,fstatSync,readSync,readFileSync,closeSync} from 'node:fs';
 import {TextDecoder} from 'node:util';
 import {openData} from './disk.mjs';
 import {lineDisplay} from './console.mjs';
 
-globalThis.bootBorzux=function(dir,memoryMiB=512){
- if(![256,384,512,768,1024].includes(memoryMiB))throw Error('Invalid RAM preset');
+globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4){
+ if(![1,2,4,6,8].includes(cpus)||typeof online!=='boolean')throw Error('Invalid machine configuration');
+ if(![256,384,512,768,1024,1536,2048].includes(memoryMiB))throw Error('Invalid RAM preset');
  const W=WebAssembly;
  if(typeof W.Suspending!=='function'||typeof W.promising!=='function')throw Error('Missing JSPI');
  let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false;
  const decoder=new TextDecoder(),screen=lineDisplay();
  const log=s=>screen.feed('\n[host] '+s+'\n');
  log('Node '+process.version+' / JSPI OK / '+memoryMiB+' MiB');
- const module=new W.Module(readFileSync(dir+'/kernel.wasm'));
- const data=openData(dir,module,log);
+ const module=new W.Module(readFileSync(dir+(cpus>1?'/smp.wasm':'/kernel.wasm')));
+ const io=platform(dir,online,log);
+ log('Requested CPUs '+cpus+' / '+(online?'direct TCP, UDP, DNS':'offline'));
+ const data=openData(dir,module,log,gb);
  let fd,vm;
  function finish(result){
   if(ended)return;
   ended=true;
+  io.close();
   try{data.close();clean=remounted&&result.kind==='halt'&&!data.failed}
   catch(e){log('Final disk flush failed: '+e.message)}
   finally{if(fd!==undefined)closeSync(fd)}
@@ -30,7 +35,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512){
     const n=readSync(fd,v,i,v.length-i,off);
     if(!n)throw Error('Short EROFS read');i+=n;off+=n;
    }},write(){throw Error('Read-only base')}};
-  vm=new Kernel({module,cpus:1,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
+  vm=new Kernel({module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
    disks:[base,data],log,onStage:stage=>log(stage),write(bytes){
     const s=decoder.decode(bytes,{stream:true});
     screen.feed(s);tail=(tail+s).slice(-2048);
@@ -41,6 +46,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512){
     }
    }});
   globalThis.bx={
+   info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
    drain:screen.drain,send(s){if(!ended)vm.sendInput(s)},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},
    get failed(){return data.failed},

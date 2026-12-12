@@ -24,8 +24,12 @@ public final class MainActivity extends Activity {
     private volatile boolean stopping;
     private Thread worker;
     private TextView output, status, usage;
-    private Spinner ram;
-    private final Integer[] sizes={256,384,512,768,1024};
+    private Button resources, tools;
+    private int cpuCount=1, diskGiB=4;
+    private boolean online;
+    private final Integer[] disks={4,8,16};
+    private final Integer[] cpuChoices={1,2,4,6,8};
+    private final Integer[] sizes={256,384,512,768,1024,1536,2048};
     private volatile boolean syncRequested;
     private int memory;
     private ScrollView scroll;
@@ -40,7 +44,7 @@ public final class MainActivity extends Activity {
         b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));return b;
     }
     private void controls(boolean running){
-        ram.setEnabled(!running);start.setEnabled(!running);stop.setEnabled(running);send.setEnabled(running);command.setEnabled(running);
+        resources.setEnabled(!running);tools.setEnabled(running);start.setEnabled(!running);stop.setEnabled(running);send.setEnabled(running);command.setEnabled(running);
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -49,16 +53,18 @@ public final class MainActivity extends Activity {
         layout.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(dp(14),dp(12)+i.getSystemWindowInsetTop(),dp(14),dp(10)+i.getSystemWindowInsetBottom());return i;
         });
-        layout.addView(line("Borzux Native",26,0xffeeeaff));
-        LinearLayout settings=new LinearLayout(this);
-        settings.setGravity(Gravity.CENTER_VERTICAL);
-        settings.addView(line("DEV 2   /   1 CPU   /   RAM (MiB)",12,0xffb48cff));
-        ram=new Spinner(this);
-        ram.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,sizes));
+        LinearLayout heading=new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(line("Borzux Native",21,0xffeeeaff),new LinearLayout.LayoutParams(0,-2,1.6f));
+        tools=button(heading,"Tools",this::toolsMenu);layout.addView(heading);
+        resources=new Button(this);resources.setAllCaps(false);
+        resources.setOnClickListener(v->settings());layout.addView(resources);
         int selected=getPreferences(MODE_PRIVATE).getInt("ramIndex",2);
-        ram.setSelection(selected>=0 && selected<sizes.length?selected:2);
-        settings.addView(ram);layout.addView(settings);
-        usage=line("Private disk 4 GiB",12,0xffc7badf);layout.addView(usage);
+        memory=sizes[selected>=0 && selected<sizes.length?selected:2];
+        int preferred=getPreferences(MODE_PRIVATE).getInt("cpus",1);
+        for(int n:cpuChoices)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
+        resourceSummary();
+        usage=line("DEV 3 + 4   •   Private EXT4",12,0xffc7badf);layout.addView(usage);
         status=line("Offline • Persistent Linux storage",14,0xff4ccbff);
         status.setPadding(0,dp(9),0,dp(9));layout.addView(status);
         scroll=new ScrollView(this);scroll.setBackgroundColor(0xff121627);
@@ -77,6 +83,49 @@ public final class MainActivity extends Activity {
         button(buttons,"Ctrl+C",()->{if(!stopping && worker!=null)input.offer("\003");});
         stop=button(buttons,"Power",this::power);
         controls(false);setContentView(layout);
+    }
+    private File image(){return new File(getNoBackupFilesDir(),"data.ext4");}
+    private void resourceSummary(){
+        if(image().exists())diskGiB=(int)(image().length()>>30);
+        resources.setText(cpuCount+" CPU  ·  "+memory+" MiB  ·  "+diskGiB+" GiB  ·  "+(online?"Online":"Offline")+"  ▾");
+    }
+    private Spinner pick(LinearLayout panel,String label,Integer[] choices,int value){
+        panel.addView(line(label,14,0xffb48cff));
+        Spinner spinner=new Spinner(this);
+        spinner.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,choices));
+        spinner.setSelection(Math.max(0,java.util.Arrays.asList(choices).indexOf(value)));
+        panel.addView(spinner);return spinner;
+    }
+    private void settings(){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20),dp(10),dp(20),dp(10));
+        ScrollView container=new ScrollView(this);container.addView(panel);
+        int max=Runtime.getRuntime().availableProcessors(),count=1;
+        while(count<cpuChoices.length && cpuChoices[count]<=max)count++;
+        Spinner processors=pick(panel,"Virtual CPUs",java.util.Arrays.copyOf(cpuChoices,count),cpuCount);
+        Spinner ram=pick(panel,"Memory (MiB)",sizes,memory);
+        boolean existing=image().exists();
+        Spinner capacity=pick(panel,existing?"Existing EXT4 disk (GiB)":"New sparse EXT4 disk (GiB)",disks,diskGiB);
+        capacity.setEnabled(!existing);
+        Switch network=new Switch(this);network.setText("Direct network access");network.setChecked(online);
+        panel.addView(network);
+        panel.addView(line("Linux apps can use Android network routes, including reachable LAN devices. Enable only for trusted workloads. Off on each app launch.",13,0xffc7badf));
+        new AlertDialog.Builder(this).setTitle("Machine settings").setView(container)
+            .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,w)->{
+                memory=(Integer)ram.getSelectedItem();cpuCount=(Integer)processors.getSelectedItem();
+                if(!existing)diskGiB=(Integer)capacity.getSelectedItem();
+                online=network.isChecked();resourceSummary();status.setText("Settings ready for next boot");
+            }).show();
+    }
+    private void toolsMenu(){
+        String[] titles={"CPU and memory","Disk usage","Network and DNS","HTTPS check","Update APT lists","Install hello","Check APT sources"};
+        String[] commands={"nproc; cat /sys/devices/system/cpu/online; free -h","df -h /data /","cat /proc/net/route; getent ahostsv4 deb.debian.org","curl -fsSI --max-time 20 https://deb.debian.org/debian/","sudo -n apt-get update","sudo -n apt-get install hello","cat /etc/apt/sources.list"};
+        new AlertDialog.Builder(this).setTitle("Prepare command • review before Send")
+            .setItems(titles,(d,i)->{
+                if(!online && i>=2 && i<=5){Toast.makeText(this,"Enable network before boot",Toast.LENGTH_LONG).show();return;}
+                if(command.length()!=0){Toast.makeText(this,"Clear the input first",Toast.LENGTH_SHORT).show();return;}
+                command.setText(commands[i]);command.setSelection(command.length());command.requestFocus();
+            }).show();
     }
     private void power(){
         new AlertDialog.Builder(this).setTitle("Shut down Debian?")
@@ -114,14 +163,15 @@ public final class MainActivity extends Activity {
     }
     private void boot(){
         if(worker!=null)return;
-        memory=sizes[ram.getSelectedItemPosition()];
+        resourceSummary();
+        if(cpuCount>1 && memory<512){status.setText("Choose at least 512 MiB for SMP");return;}
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(info);
-        if(info.lowMemory || info.availMem-info.threshold < (memory+192L)*1048576){
+        if(info.lowMemory || info.availMem-info.threshold < (memory+192L+48L*(cpuCount-1))*1048576){
             status.setText("Low Android memory • Choose a smaller preset");return;
         }
-        getPreferences(MODE_PRIVATE).edit().putInt("ramIndex",ram.getSelectedItemPosition()).apply();
-        syncRequested=false;stopping=false;input.clear();command.setText("");controls(true);output.setText("");status.setText("Preparing offline image…");
+        getPreferences(MODE_PRIVATE).edit().putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("cpus",cpuCount).apply();
+        syncRequested=false;stopping=false;input.clear();command.setText("");controls(true);output.setText("");status.setText("Preparing local image…");
         worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
     }
     private void runGuest(){
@@ -130,13 +180,16 @@ public final class MainActivity extends Activity {
         try(RandomAccessFile lock=new RandomAccessFile(new File(dir,"guest.lock"),"rw");
             FileLock held=lock.getChannel().tryLock()){
             if(held==null)throw new IOException("Disk already in use");
-            unpack(dir,"kernel.wasm");unpack(dir,"debian.erofs");
+            unpack(dir,cpuCount>1?"smp.wasm":"kernel.wasm");
+            if(cpuCount>1)unpack(dir,"cpu.cjs");
+            if(!image().exists() && diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
+            unpack(dir,"debian.erofs");
             runOnUiThread(()->status.setText("Starting Node / V8…"));
             try(NodeRuntime node=V8Host.getNodeInstance().createV8Runtime()){
                 try{
                     node.getExecutor(script()).executeVoid();
-                    node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+")").executeVoid();
-                    long next=0,measure=0;boolean shown=false;
+                    node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+")").executeVoid();
+                    long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}
                         String s=input.poll();
@@ -151,11 +204,16 @@ public final class MainActivity extends Activity {
                                 runOnUiThread(()->status.setText("Debian session • "+memory+" MiB"));
                             }
                             if(now>=measure){
-                                measure=now+3000;
+                                measure=now+2000;
+                                long cpu=android.os.Process.getElapsedCpuTime();
+                                long pct=100*(cpu-lastCpu)/Math.max(1,now-lastWall);
+                                lastWall=now;lastCpu=cpu;
+                                String details=node.getExecutor("bx.info()").executeString();
+                                long blocks=android.system.Os.stat(image().getAbsolutePath()).st_blocks;
                                 long pss=Debug.getPss()/1024;
                                 boolean failed=node.getExecutor("bx.failed").executeBoolean();
                                 runOnUiThread(()->{
-                                    usage.setText("App PSS "+pss+" MiB   •   Private disk 4 GiB");
+                                    usage.setText(details+"\nApp CPU "+pct+"% · PSS "+pss+" MiB · Disk "+(blocks/2048)+" MiB");
                                     if(failed)status.setText("Disk error • Check free space");
                                 });
                             }
@@ -190,7 +248,7 @@ public final class MainActivity extends Activity {
             if(!stopping){end="Boot failed";String msg=e.toString();runOnUiThread(()->output.append("\n"+msg+"\n"));}
         }finally{
             String result=end;
-            runOnUiThread(()->{worker=null;controls(false);status.setText(result);});
+            runOnUiThread(()->{worker=null;resourceSummary();controls(false);status.setText(result);});
         }
     }
     @Override protected void onDestroy(){stopping=true;super.onDestroy();}

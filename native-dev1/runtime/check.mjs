@@ -13,38 +13,70 @@ term.feed('abc\rXY\x1b[K');assert.equal(term.drain(),'borzux% uname\nXY');
 await import(pathToFileURL(resolve(process.argv[2])));
 const dir=mkdtempSync(join(tmpdir(),'bx-ci-'));
 const image=join(dir,'data.ext4');
-async function boot(round){
- bootBorzux(dir,round===1?512:384);
- let screen='',sent=false,synced=false,shutdown=false;
- for(let i=0;i<2400;i++){
-  const chunk=bx.drain();if(chunk)screen=chunk;
-  if(!sent && screen.includes('borzux% ')){
-   sent=true;
-   bx.send('uname -sr; uname -m; id -u; cat /etc/debian_version\r');
-   bx.send("grep '^/dev/wdb /data ext4 rw' /proc/mounts\r");
-   if(round===1)bx.send('echo borzux-test > ~/persist-test\r');
-   bx.send("grep -qx borzux-test ~/persist-test && printf 'DISK_%s\\n' OK\r");
+async function boot(cpus,online,gb,previous,apt=false){
+ bootBorzux(dir,cpus===1?384:512,cpus,online,gb);
+ let screen='';
+ async function until(tag,seconds=50){
+  const limit=Date.now()+seconds*1000;
+  while(Date.now()<limit){
+   const part=bx.drain();if(part)screen=part;
+   if(tag?screen.includes(tag):bx.ended)return;
+   if(bx.ended)break;
+   await wait(35);
   }
-  if(!synced&&screen.includes('\nDISK_OK\n')){synced=true;bx.sync()}
-  if(!shutdown&&screen.includes('Disk sync acknowledged')){
-   shutdown=true;bx.send('sync && sudo -n poweroff\r');
-  }
-  if(bx.ended)break;
-  await wait(25);
+  console.error(screen.slice(-3300));throw Error('Missing guest result '+tag);
  }
- console.log(screen.slice(-1300));
- assert.ok(shutdown&&bx.ended&&bx.clean&&!bx.failed);
- assert.match(screen,/Linux 7\.3\.8\+\naarch64\n1000\n13\.7/);
- assert.match(screen,/\/dev\/wdb \/data ext4 rw/);
+ const send=s=>bx.send(s+'\r');
+ await until('borzux% ');
+ send('uname -sr; uname -m; id -u; cat /etc/debian_version');
+ await until('\n13.7\n');
+ assert.match(screen,/Linux 7\.3\.8\+\n(?:aarch64\n1000\n13\.7)/);
  assert.doesNotMatch(screen,/borzux% uuname/);
- assert.equal(statSync(image).size,4*1024**3);
- console.log('PASS cold boot '+round);
+ send("grep '^/dev/wdb /data ext4 rw' /proc/mounts");
+ await until('\n/dev/wdb /data ext4 rw');
+ send('for i in {1..25}; do [ $(nproc) = '+cpus+' ] && break; sleep 1; done');
+ send("printf 'CPUS_%s\\n' $(nproc); cat /sys/devices/system/cpu/online");
+ await until('\nCPUS_'+cpus+'\n'+(cpus===1?'0':'0-'+(cpus-1))+'\n');
+ if(online){
+  send("grep -q eth0 /proc/net/route && getent hosts borzux && echo NET_'OK'");
+  await until('\nNET_OK\n');
+ }else{
+  send("test ! -e /sys/class/net/eth0 && echo OFF_'OK'");
+  await until('\nOFF_OK\n');
+ }
+ if(!previous)send('echo borzux-test > ~/persist-test');
+ send("grep -qx borzux-test ~/persist-test && echo DISK_'OK'");
+ await until('\nDISK_OK\n');
+ console.log('PASS guest online CPUs='+cpus+' network='+online+' disk='+gb+' GiB');
+ if(apt){
+  send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
+  send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
+  send("a update && a install -y --no-install-recommends hello && hello && echo APT_'PASS' || echo APT_'FAIL'");
+  await until('\nAPT_',360);
+  console.log(screen.slice(-1600));
+  assert.ok(screen.includes('\nAPT_PASS\n'));
+  console.log('PASS signed APT update, install and execution via direct backend');
+ }
+ bx.sync();await until('Disk sync acknowledged');
+ send('sync && sudo -n poweroff');await until(null);
+ assert.ok(bx.clean&&!bx.failed,screen.slice(-850));
+ assert.equal(statSync(image).size,gb*2**30);
 }
 try{
- for(const f of ['kernel.wasm','debian.erofs'])copyFileSync(join(process.argv[3],f),join(dir,f));
- await boot(1);await boot(2);
+ const assets=process.argv[3];
+ for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','debian.erofs'])copyFileSync(join(assets,f),join(dir,f));
+ await boot(1,false,4,false);
+ await boot(2,true,4,true,process.env.TEST_APT==='1');
+ if(process.env.TEST_SEEDS==='1'){
+  for(const gb of [8,16]){
+   rmSync(image);
+   copyFileSync(join(assets,'data'+gb+'.bin'),join(dir,'data'+gb+'.bin'));
+   await boot(gb===8?4:2,false,gb,false);
+  }
+ }
+ if(process.env.TEST_HIGH_CPU==='1')for(const n of [4,6,8])await boot(n,true,4,true);
  writeFileSync(image,'invalid fixture');
- assert.throws(()=>bootBorzux(dir),/Short disk|Invalid data/);
+ assert.throws(()=>bootBorzux(dir),/Invalid data/);
  assert.equal(readFileSync(image,'utf8'),'invalid fixture');
- console.log('PASS persistent user file, sync, shutdown, invalid disk and console editing');
+ console.log('PASS EXT4 persistence, sync, shutdown, damaged disk refusal and console');
 }finally{rmSync(dir,{recursive:true,force:true})}

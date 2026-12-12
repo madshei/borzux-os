@@ -1,33 +1,32 @@
-# Borzux Native • 0.3.0 dev2
+# Borzux Native • 0.3.0 dev3 + dev4
 
-The Android module remains in native-dev1/ so it can build from the existing project. This branch builds dev2 of dev.borzux.lab (versionCode 2) separately from RC6. Installing over dev1 requires matching signing keys. GitHub-hosted debug builds may use different keys. Uninstalling or clearing data removes this app's private disk. Keep important files elsewhere.
+Build from the native-dev3-4 branch. The module path stays native-dev1. The workflow retains System 0.1.6 (artifact 16619926008) and the original Unkernel commit. Native Node/V8 runs locally without WebView.
 
-## Storage and power
+## Install
 
-The first boot expands the embedded Unkernel KWSPARS1 seed to a sparse 4 GiB EXT4 image in noBackupFilesDir. The host opens /dev/wda read-only and the guest mounts /dev/wdb at /data. Only written blocks occupy physical space. Deleting files inside Linux may not return space to Android. A Java file lock prevents concurrent boots. Wrong-sized disks or an invalid EXT4 magic number stop boot without replacing the disk. These checks do not repair damaged filesystems. The app does not import RC6 data.
+Borzux-Preview34 uses dev.borzux.lab.preview34 with a separate empty disk. Use it alongside dev2 when signing keys differ. Borzux-Native-dev3-4 uses dev.borzux.lab, version code 4. Never uninstall a populated guest to resolve a signing conflict. The four optional Actions secrets BX_STORE_B64 (base64 keystore), BX_STORE_PASSWORD, BX_KEY_ALIAS and BX_KEY_PASSWORD enable owner signing for the standard debug APK. Keep your key and credentials private. A new key cannot update a previous build signed with a different key. With no configured keystore CI uses its temporary debug key.
 
-At an idle shell choose Power → Power off. This types sync && sudo -n poweroff in the guest. Wait for Clean shutdown before closing. If sudo needs authentication the noninteractive request fails. Do not enter credentials in this line console. Sync alone requests a guest flush. Background sync and Activity teardown are best effort and cannot guarantee data survival after a forced stop. Android can kill the process without warning. The console is a line display with basic cursor controls, not a full terminal emulator.
+## Device checks
 
-## Device test
-
-Boot with 512 MiB. Run the first group, shut down cleanly, select 384 MiB and boot again. Run the second group. Check that the marker survived, the requested memory changed and the prompt does not repeat the first character.
+Tap the configuration bar before boot. Start with two CPUs, 768 MiB and direct network enabled for trusted workloads. The network defaults off at app launch. Check CPU online a few seconds after the prompt, then use Tools to prepare commands. Inspect them and press Send. Use only a trusted guest. Direct sockets can reach LAN devices. There is no inbound forwarding. Node uses host IPv4 DNS and TCP/UDP. Guest APT uses the image's signed Debian sources. This early guest has privileged initial setup and a line console. Avoid private credentials.
 
 ```sh
-df -h /data /
-echo dev2 > ~/native-check
-free -m
-# After clean shutdown and a new boot
-cat ~/native-check
-free -m
+nproc
+cat /sys/devices/system/cpu/online
+df -h /data
+getent ahostsv4 deb.debian.org
+sudo -n apt-get update
+sudo -n apt-get install -y hello
+hello
 ```
 
-App PSS estimates Android process memory separately from Linux free. 256 through 1024 MiB are selectable subject to an Android memory check. One CPU, offline guest, no desktop or microphone yet. The initial account has bootstrap privileges. Use only for testing.
+At the idle prompt choose Power → Power off. Wait for Clean shutdown. Boot with networking disabled. Check that hello still runs and that /sys/class/net/eth0 is absent. On a worker error return to one CPU. The operating system may kill the host under memory pressure. UI CPU percent covers the Android process and can exceed 100% across cores. PSS and disk allocation are approximate MiB. CPU threads are host worker counts; use nproc and sysfs to verify guest availability.
 
-## Build and verification
+New disks can be 4, 8 or 16 GiB. Existing disks keep their size. The sparse file grows with use and does not reserve free space. Clearing data or uninstalling deletes it. A lock prevents concurrent boot. Sync before leaving. Background sync cannot guarantee survival of an abrupt kill. The hostname alias is provided via the direct resolver only. Offline sudo may warn about hostname resolution. No graphics, microphone, multi-user desktop or network port forwarding in this native build.
 
-The native-dev2 workflow fetches System ZIP 16619926008 and verifies its SHA-256. It pins Unkernel e33fa0cd7c874eda0f3d586eb58832b14ccea7b1 and runs two real guest boots on Linux before building the APK. For local builds run SYSTEM_ZIP=/absolute/path/system.zip bash runtime/build.sh then gradle --no-daemon :app:assembleDebug :app:lintDebug. Use Node 24, Python 3.11+, JDK 17, Gradle 8.9 and Android SDK 35. The host tests only use a temporary directory. They do not prove Android behavior.
+## Reproduction
 
-The Linux fixture can print a sudo hostname lookup warning because the pinned guest has no mapping for borzux. The shutdown assertion checks the EXT4 read-only transition and halt. The build remains experimental. Review licenses and corresponding source obligations before distribution.
+Build with Node 24, Python 3.11+, e2fsprogs, JDK 17, Gradle 8.9 and Android SDK 35. From the module, set SYSTEM_ZIP to the original Actions ZIP and run bash runtime/build.sh then gradle --no-daemon :app:assembleDebug :app:lintDebug. Set TEST_APT=1 and TEST_SEEDS=1 to include the CI integration checks. These run in disposable images. The APT check uses a temporary list with the official Debian trixie main HTTPS repository and leaves signature checks enabled. Device performance and network behavior require Android tests.
 
 - https://github.com/pithings/unkernel/tree/e33fa0cd7c874eda0f3d586eb58832b14ccea7b1
 - https://github.com/madshei/borzux-system/actions/runs/48981794190
