@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verify packaged boot assets and the local HTTP index. Not a real boot test."""
-import hashlib,json,sys,zipfile
+import hashlib,json,os,sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
  prefix='assets/runtime/'
  m=json.loads(apk.read(prefix+'borzux-runtime.json'))
@@ -13,7 +13,8 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
   with apk.open(path) as f: assert hashlib.file_digest(f,'sha256').hexdigest()==expected['sha256'],path
  if '--require-system' in sys.argv:
   system=m['system']
-  assert system['system_version']=='0.1.1-alpha'
+  assert system['system_version']=='0.1.2-alpha'
+  assert system['files']['debian.erofs']['size'] < 267280384, 'Debian image did not shrink' 
   assert m['boot_assets']['debian.erofs']==system['files']['debian.erofs']
   assert 'unkernel-smp.wasm.gz.bin' in m['boot_assets']
  seen=set()
@@ -31,3 +32,5 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
  assert any(n.startswith('res/') and n.endswith('.png') for n in apk.namelist())
  print('APK includes indexed, hash-verified pinned kernel, both root images, web entry, CPU probe and icon resources.')
  print('SMP asset bundled:', 'unkernel-smp.wasm.gz.bin' in m['boot_assets'])
+
+print('APK bytes:', os.path.getsize(sys.argv[1]))

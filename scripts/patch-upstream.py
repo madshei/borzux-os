@@ -141,15 +141,23 @@ patch('js/web/user-media.ts', [
 			}
 		}''')])
 
-# v0.2.6: UID 1000 remains stable after primary-account rename. Explicitly
-# address it in every distro session; never fall back silently to root.
+# RC2: UID 1000 is mandatory only for the Borzux Debian boot, in both
+# worker and inline paths. Keep upstream routing for other distros.
+patch('js/core/tty.ts', [
+ ('new WeakMap<object, { log: (msg: string) => void; settled: boolean }>()', 'new WeakMap<object, { log: (msg: string) => void; settled: boolean; primaryUid: boolean }>()'),
+ ('export function watchDefaultUser(vsock: Vsock, log: (msg: string) => void): void {\n\tdefaultUsers.set(vsock, { log, settled: false });', 'export function watchDefaultUser(vsock: Vsock, log: (msg: string) => void, primaryUid = false): void {\n\tdefaultUsers.set(vsock, { log, settled: false, primaryUid });'),
+ ('if (!w || w.settled) return openSession(vsock, payload(false), opts);', 'if (!w || w.settled || w.primaryUid) return openSession(vsock, payload(false), opts);')])
 p=root/'js/core/tty.ts'; s=p.read_text()
 old='...(asDefault ? { user: DEFAULT_USER, asDefault } : {})'
 if s.count(old)!=2: raise SystemExit('Unexpected default session routing')
-s=s.replace(old,'...(opts.user === undefined && defaultUsers.has(vsock) ? { user: 1000 } : asDefault ? { user: DEFAULT_USER, asDefault } : {})')
+s=s.replace(old,'...(opts.user === undefined && defaultUsers.get(vsock)?.primaryUid ? { user: 1000 } : asDefault ? { user: DEFAULT_USER, asDefault } : {})')
 p.write_text(s)
-patch('web/src/config.ts', [
- ('cmdline: root ? `${append || DEFAULT_CMDLINE} kw.root=${root}` : append || DEFAULT_CMDLINE,', 'cmdline: `${root ? `${append || DEFAULT_CMDLINE} kw.root=${root}` : append || DEFAULT_CMDLINE}${distroParam === "debian" && !/(?:^|\\s)kw\\.user=/.test(append || DEFAULT_CMDLINE) ? " kw.user=1000" : ""}`,')])
+patch('js/core/instance.ts', [
+ ('watchDefaultUser(vm.vsock, opts.log ?? ((m: string) => console.error(m)))', 'watchDefaultUser(vm.vsock, opts.log ?? ((m: string) => console.error(m)), /(?:^|\\s)kw\\.user=1000(?:\\s|$)/.test(vm.cmdline))'),
+ ('watchDefaultUser(vsock, log);', 'watchDefaultUser(vsock, log, /(?:^|\\s)kw\\.user=1000(?:\\s|$)/.test(cmdline));')])
+# RC2: the WASM bundle overwrites cfg.cmdline, so set the primary UID afterwards.
+patch('web/src/boot.ts', [
+ ('if (!cfg.append && bundle.cmdline) cfg.cmdline = cfg.root ? `${bundle.cmdline} kw.root=${cfg.root}` : bundle.cmdline;', 'if (!cfg.append && bundle.cmdline) cfg.cmdline = cfg.root ? `${bundle.cmdline} kw.root=${cfg.root}` : bundle.cmdline;\n\t\tif (cfg.guest === "debian") cfg.cmdline = cfg.cmdline.split(/\\s+/).filter(w => w && !w.startsWith("kw.user=")).join(" ") + " kw.user=1000";')])
 patch('web/src/boot.ts', [
  ('import { showcaseFromUrl, waitPort } from "./launcher.ts";', 'import { showcaseFromUrl, waitPort, setLauncher } from "./launcher.ts";'),
  ('for (const w of wm.list()) wm.minimize(w.id);', 'setLauncher(false); for (const w of wm.list()) wm.minimize(w.id);')])
@@ -171,3 +179,11 @@ patch('web/src/themes/mobile/AppList.tsx', [
         return()=>{el.removeEventListener('touchstart',start);el.removeEventListener('touchmove',move);el.removeEventListener('touchend',end);el.removeEventListener('touchcancel',end);};
     }, []);
     const onEnter = () =>""")])
+
+# RC2: guest PAM gates kwtty. Keep host launches waiting until the console
+# login succeeds instead of repeatedly timing out before a user types a password.
+patch('web/src/boot.ts', [
+ ('let guestUp = false, stopped = false;', 'let guestUp = false, stopped = false, borzuxSessionReady = false;'),
+ ('const checkReady = () => { if (guestUp && vm && !stopped) readyResolve(vm); };', 'const checkReady = () => { if (guestUp && vm && !stopped && (cfg.guest !== "debian" || borzuxSessionReady || resumed)) readyResolve(vm); };'),
+ ('function watchUser(t: string) {\n\t\tif (safeSeen && baseSeen) return;\n\t\tuserTail = (userTail + t).slice(-2048);', 'function watchUser(t: string) {\n\t\tuserTail = (userTail + t).slice(-2048);\n\t\tif (!borzuxSessionReady && userTail.includes("BORZUX_SESSION_READY")) { borzuxSessionReady = true; checkReady(); }\n\t\tif (safeSeen && baseSeen) return;'),
+ ('baseSeen = true;\n\t\t\tconst reason', 'baseSeen = true;\n\t\t\tborzuxSessionReady = true; checkReady();\n\t\t\tconst reason')])

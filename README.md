@@ -1,12 +1,10 @@
-# Borzux OS v0.2.7 RC
+# Borzux OS v0.2.7 RC2
 
-Build Borzux System v0.1.1 first. See [release notes and exact build configuration](docs/V027-RELEASE.md).
+Build Borzux System v0.1.2 Alpha first. See [release notes and exact build configuration](docs/V027-RELEASE.md).
 
-## Status
+## Status — v0.2.7 RC2
 
-The previous 0.2.0 alpha (with the local-kernel and build fixes) was reported to boot Debian 13 on Android 12. A 512 MiB guest with swap disabled was reported healthy, a Home file survived a reboot, and nano was installed and executed after the developer created the missing APT sources list. Those are device observations for 0.2.0, **not** tests of this 0.2.1 build.
-
-This revision reconstructs the known 0.2.0 source and fixes from the delivered archives. The live private repository was not retrieved. Review changes against the latest branch before pushing.
+RC1 was built and booted on Android 12. Device diagnostics established `usermod: user user is currently used by process 174`, a missing `kw.user=1000` kernel parameter, and passwordless sudo after rollback. RC2 changes the boot ordering, default-account routing, password-gated guest login, atomic setup and compressed Debian image. See the release notes for actual local tests and pending ARM64 / Android acceptance. No claim is made that RC2 has already booted on a phone.
 
 ## What changed in 0.2.1
 

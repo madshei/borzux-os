@@ -1,12 +1,12 @@
-# v0.2.7 RC device checks
+# v0.2.7 RC2 device acceptance
 
-- Record current account, disk usage and backup important files before upgrading. Do not clear application data to test upgrade.
-- Build system, verify digest, build Android and lint.
-- Fresh installation on test device: boot offline, choose unused username and password, clean shutdown then cold boot. Run `whoami`, `id`, `echo $HOME`, `echo $SHELL`, `sudo -v`; open another terminal and launch an installed desktop app. Confirm no fallback to root. Existing name conflict must leave both accounts intact.
-- Upgrade: verify persistence marker, home files, installed packages, OPFS, README changes and customized README preservation.
-- Drawer: scroll to bottom, return to top, drag down from middle of list, repeat after releasing finger and in same gesture; verify back and explicit close.
-- SMP: 1/2/4/8 CPU as supported; compare nproc and online list. Check swap off and offline boot.
-- Test installation consent, APT, Download Manager, file transfer, clipboard, fullscreen, wallpapers and profiles.
-- Native microphone and WebView microphone tests separately; camera and speakers; do not mark microphone fixed unless guest capture succeeds.
-- Developer Mode visibility, crash report privacy, 404 path log, network HTTPS, shutdown, cold boot.
-
+1. Back up files from RC1. Fresh install on the test device is recommended for the first RC2 test; it cannot prove an upgrade preserves data. Do not uninstall a production installation just to test migration.
+2. Record APK size and System Debian EROFS size. Confirm CI was green including system real-account and compression checks.
+3. Disable Wi-Fi/mobile data, boot with 4 CPU, 960 MiB RAM, swap off and 4 GiB disk; check `nproc`, `free -m`, `cat /proc/cmdline` and diagnostics. Confirm local Debian and SMP boot.
+4. Accept initial setup, enter unused username and password, confirm `Migration armed`, run `sudo poweroff`, then cold boot. Do not resume a saved snapshot.
+5. Enter a deliberately incorrect password once in the console; confirm no shell/app access. Then enter correct password. Run `whoami`, `id`, `getent passwd 1000`, `echo $HOME`, `echo $SHELL`, `cat /proc/cmdline`, and `sudo -k; sudo -n true; sudo -v`. Do not send password or shadow hashes. New terminal and graphical app must be the same UID 1000. Setup should no longer pop up.
+6. Create a persistent Home file, install an app via App Catalog (after restoring internet), verify sudo auth and application startup; clean reboot and check files and account again.
+7. Optional separate fresh fixture: decline setup; reboot; verify no repeated prompt. Use Developer Mode → Account setup / recovery to resume. On failure collect `sudo ls -la /var/lib/borzux-account`, `sudo cat /var/lib/borzux-account/migration.log`, and full diagnostics.
+8. Check drawer drag from top of scrolling list, same gesture and separate gesture, Back, fullscreen, custom wallpapers, profiles, desktop and app installer.
+9. Test native mic and WebView mic separately, actual camera preview/speaker, downloads, file transfer, clipboard, HTTPS, crash report privacy and 404 paths.
+10. Test background suspend/resume separately (authenticated sessions stay unlocked in RC2). Test upgrade only with identical signing key, an independent backup and a retained copy of the old data disk; previous overlay files can mask new system files. Record any differences.

@@ -4,7 +4,8 @@ cd "$(dirname "$0")/.."
 s=web-patches/borzux-account.sh
 bash -n "$s"
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
-sed '/^setup_account$/,$d' "$s" > "$w/function.sh"
+# Run the real wizard against a temporary state path and mocked user/password.
+sed '/^setup_account$/,$d' "$s" | sed "s|/var/lib/borzux-account|$w/state|g" > "$w/function.sh"
 cat > "$w/id" <<'STUB'
 #!/bin/sh
 case "$1" in -un) echo user;; -u) echo 1000;; esac
@@ -15,29 +16,29 @@ cat > "$w/getent" <<'STUB'
 STUB
 cat > "$w/sudo" <<'STUB'
 #!/bin/sh
-printf '%s\n' "$*" >> "$TEST_LOG"
 case "$1" in
- test) exit 1;;
+ -v) exit 0;;
+ test) [ "$2" != -x ] || exit 0; exec "$@";;
  passwd) [ "${FAIL_PASSWD:-0}" != 1 ];;
- tee) cat >/dev/null;;
+ *) exec "$@";;
 esac
 STUB
 chmod +x "$w/id" "$w/getent" "$w/sudo"
-export PATH="$w:$PATH" TEST_LOG="$w/log"
+export PATH="$w:$PATH"
 run(){ bash -c 'source "$1"; setup_account' sh "$w/function.sh"; }
 printf 'n\n' | run
+[[ -f "$w/state/deferred" && ! -e "$w/state/pending" ]]
 printf 'y\nroot\n' | run && exit 1 || true
 printf 'y\nborzuxexistingfixture\n' | run && exit 1 || true
 printf 'y\nborzuxnewfixture\nn\n' | run
-[[ ! -e "$TEST_LOG" ]]
-awk '/^#!\/bin\/bash$/{n++} n==2{if($0=="MIGRATE")exit;print}' "$s" > "$w/migrate.sh"
-bash -n "$w/migrate.sh"
-grep -Fq 'usermod -aG sudo "$name"' "$w/migrate.sh"
-grep -Fq 'usermod -l "$name"' "$w/migrate.sh"
-printf 'y\nborzuxnewfixture\ny\n' | run
-grep -Fxq 'passwd user' "$TEST_LOG"
-grep -Fxq 'tee /var/lib/borzux-account/pending' "$TEST_LOG"
-rm "$TEST_LOG"
+[[ ! -e "$w/state/pending" ]]
 if printf 'y\nborzuxnewfixture\ny\n' | FAIL_PASSWD=1 run; then echo 'Expected password failure'; exit 1; fi
-! grep -q '^tee ' "$TEST_LOG"
-echo 'Account validation, staging, password failure and migration syntax passed; no real accounts changed.' 
+[[ ! -e "$w/state/pending" ]]
+printf 'y\nborzuxnewfixture\ny\n' | run
+[[ $(cat "$w/state/pending") == borzuxnewfixture ]]
+[[ $(stat -c %a "$w/state/pending") == 600 ]]
+[[ ! -e "$w/state/deferred" ]]
+# A second wizard cannot overwrite an existing request.
+printf 'y\nothername\ny\n' | run
+[[ $(cat "$w/state/pending") == borzuxnewfixture ]]
+echo 'Account wizard: validation, deferral, password failure, atomic staging and pending protection passed.'

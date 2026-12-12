@@ -1,3 +1,11 @@
+## v0.2.7 RC2 — Account security and system size
+
+- Migrate UID 1000 before `kw/rc` starts the Wayland relay; guard against live-account mutation and retain rollback and audit logs.
+- Apply `kw.user=1000` after the WASM bundle command line, and route Debian sessions by numeric UID in worker and inline modes.
+- Stage requests atomically, distinguish deferred, pending and failed states, and use guest PAM login before enabling host-created guest sessions once a password is set.
+- Require the v0.1.2-alpha system manifest and a smaller compressed Debian EROFS; preserve existing local boot assets and origin.
+- VersionCode 10; real device tests pending.
+
 ## v0.2.7 RC — Stabilization
 
 - System v0.1.1 integration, account setup retry, drawer gesture, automatic README, Developer Mode and 404 diagnostics.

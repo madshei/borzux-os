@@ -1,30 +1,35 @@
-# Borzux OS v0.2.7 RC — stabilization candidate
+# Borzux OS v0.2.7 RC2 — Stabilization, account security and size
 
-VersionCode 9; same Android application ID, localhost origin, and pinned upstream kernel. Requires Borzux System v0.1.1-alpha, built first. Not a verified release: full APK, real account migration, touch interaction and offline upgrade still require device tests.
+VersionCode 10, application ID `dev.madshei.unkernel`, origin `http://127.0.0.1:18765/`, unchanged pinned Unkernel kernel `v0.3.0-261208-e33fa0c`. Requires Borzux System **v0.1.2-alpha**. Source candidate, not a built or device-verified APK.
+
+## Why RC1 failed
+- Real diagnostic: `usermod: user user is currently used by process 174`.
+- The pinned upstream `/usr/lib/kw/rc` starts the Wayland relay as the console user. RC1 inserted migration after this call. RC2 runs migration before it, after the initramfs mounts the persistent overlay and `/proc`.
+- `web/src/boot.ts` overwrote the command line with the embedded WASM bundle after RC1 appended `kw.user`. RC2 sets the UID after that overwrite and addresses UID 1000 in both worker and inline host session paths. The actual Wayland script resolves numeric UID to its login name before `su`.
+- RC1's `NOPASSWD` rule remained because migration rolled back. RC2 removes that dedicated rule after successful rename and validates sudo policy. Failed migration restores the original account and rule.
+- RC1 used uncompressed EROFS; its actual artifact contained a 267280384-byte Debian image. RC2 uses LZ4HC level 12 with the same kernel, checks the image is smaller, and reads back the complete image after mount. No package is deliberately removed. Final size/boot performance are not known until CI/device testing.
+
+## Account workflow
+1. On a clean install, boot Debian and complete the initial setup wizard. Enter an unused Linux username; confirm and choose a password. Input to `passwd` is not echoed. Wait for `Migration armed`.
+2. Save work and run `sudo poweroff`. Boot again from Home; do not resume an older snapshot.
+3. Console login uses `/bin/login` and Debian PAM. Enter the Linux password in the console. The guest kwtty service is held until PAM opens a session; a root-owned tmpfs marker releases it. New terminal/app launches wait for the guest readiness marker.
+4. Check `whoami`, `id`, `echo $HOME`, `getent passwd 1000`, `cat /proc/cmdline`. Normal guest sessions must use the chosen name with UID/GID 1000, not root.
+5. Run `sudo -k`, then `sudo -n true` (must fail on migrated account), then `sudo -v` (must prompt). Verify an incorrect password fails and the right one succeeds. Test App Catalog installation via the existing admin PTY fallback.
+6. If declined, the wizard records deferred state and can be reopened from Developer Mode → Account setup / recovery. Pending/failed state is not automatically re-offered. For failure: `sudo ls -la /var/lib/borzux-account` and `sudo cat /var/lib/borzux-account/migration.log` (no password output). Do not send password or shadow hashes.
+
+The first-run bootstrap permits original `user` without a password until setup; if migration fails it retains the recovery account's previous sudo policy. This is guest login protection on cold boot, not disk encryption, a secure Android-host boundary, or a full Liquid Glass login page. An already authenticated suspended session is not relocked. Do not treat the feature as production security until the actual guest/Android tests pass.
 
 ## Build order
-1. Push system source to a new `v0.1.1-alpha` branch of `madshei/borzux-system`, build in Actions.
-2. In Android repo Settings → Secrets and variables → Actions → Variables, set `BORZUX_SYSTEM_ARTIFACT_ID` to the new numeric artifact ID and `BORZUX_SYSTEM_SHA256` to the SHA-256 digest of that exact ZIP (optional `sha256:` prefix). Keep existing `BORZUX_SYSTEM_TOKEN` secret. The old v0.1.0 artifact is intentionally rejected.
-3. Push Android source on `v0.2.7-rc`, build and lint. No tokens in source. For local builds `BORZUX_SYSTEM_ZIP` may point to a downloaded ZIP, with the same digest variable.
+1. Push system source to a new `v0.1.2-alpha` branch of `madshei/borzux-system`, build in Actions. The system CI runs real ARM64 chroot migration, PAM console login and sudo authentication on a disposable copy before packing. It rejects a larger image or readback mismatch.
+2. Obtain the new Artifact ID and exact ZIP SHA-256 from the successful System run. In Android repo Settings → Secrets and variables → Actions → Variables, update `BORZUX_SYSTEM_ARTIFACT_ID` and `BORZUX_SYSTEM_SHA256`. Keep existing `BORZUX_SYSTEM_TOKEN` secret. The previous v0.1.1 artifact is intentionally rejected.
+3. Push Android source on `v0.2.7-rc2`; build and lint. No tokens in source. For local builds `BORZUX_SYSTEM_ZIP` may point to a downloaded ZIP, with the same digest variable.
 
-## Changes
-- Removed manual README creation buttons. System v0.1.1 creates README automatically, updates only byte-identical old shipped README and preserves modified files. Single memorial sentence in new templates and About.
-- Account wizard is offered once per page when actual Debian guest username is `user`, not based on a stale browser setup flag. Developer Mode exposes recovery. The system image includes an early-init migration helper; runtime retains UID 1000 routing and stages migration before a cold boot. Existing name conflicts are refused. No automatic merge or deletion of secondary accounts. Real failure cause from v0.2.6 is not proven. Back up before testing, ideally on separate test installation.
-- App drawer: additional non-passive touch handler on scrolling list, closes on a downward vertical drag from top; normal scrolling, back and explicit close remain. Device test required.
-- Developer Mode hides technical panels by default; clean shutdown remains in ordinary Home.
-- HTTP 404 logs include a bounded, sanitized local asset path (no query).
-- Native microphone probe retained. A streaming Native AudioRecord-to-ALSA bridge is NOT implemented; WebView capture remains unresolved. No new distro selectable in this RC; existing metadata and Alpine image retained for v0.3. No new memory-pressure mechanism beyond v0.2.6 sync policy. No changes to kernel.
+## Local verification performed
+- Android Java policy, local HTTP, crash summary, synthetic APK packager, README/guest tools, downloader, TypeScript interface fixtures: passed.
+- Atomic account staging, deferral, invalid names, name conflict, failure, pending protection, boot/routing anchors and simulated migration rollback: passed.
+- Real x86_64 isolated chroot using actual shadow `usermod`, `groupmod`, `visudo` and sudo policy: passed. UID/GID, Home data, audio/video/input/users/sudo groups preserved; dedicated NOPASSWD rule removed.
+- Real local libpam/pam_unix with a minimal synthetic login stack and production PAM hook: wrong password rejected, correct password created root-owned readiness marker. Full Debian login stack and real ARM64 image tests are configured in CI but not run locally.
+- Full Android Gradle/Vite build, actual EROFS compression/mount, Android WebView, device boot/login and graphics remain pending. The local environment lacks ARM64 runner, EROFS tools, SDK and upstream git network access.
 
-## Device acceptance checklist
-- Record current account, disk usage and backup important files before upgrading. Do not clear application data to test upgrade.
-- Build system, verify digest, build Android and lint.
-- Fresh installation on test device: boot offline, choose unused username and password, clean shutdown then cold boot. Run `whoami`, `id`, `echo $HOME`, `echo $SHELL`, `sudo -v`; open another terminal and launch an installed desktop app. Confirm no fallback to root. Existing name conflict must leave both accounts intact.
-- Upgrade: verify persistence marker, home files, installed packages, OPFS, README changes and customized README preservation.
-- Drawer: scroll to bottom, return to top, drag down from middle of list, repeat after releasing finger and in same gesture; verify back and explicit close.
-- SMP: 1/2/4/8 CPU as supported; compare nproc and online list. Check swap off and offline boot.
-- Test installation consent, APT, Download Manager, file transfer, clipboard, fullscreen, wallpapers and profiles.
-- Native microphone and WebView microphone tests separately; camera and speakers; do not mark microphone fixed unless guest capture succeeds.
-- Developer Mode visibility, crash report privacy, 404 path log, network HTTPS, shutdown, cold boot.
-
-## Local verification
-Java policy/HTTP/crash-summary fixtures, synthetic APK packager, guest tools, downloader, TypeScript interface fixtures, account setup/migration fixtures, system session fixtures. These are not a full Android build or real guest boot. New touch handler not exercised by browser automation.
+## Unchanged/deferred
+SMP, offline local assets, OPFS, application ID/origin, README preservation, single memorial sentence, drawer fixes, profiles, downloads, file transfer and existing diagnostic tools are retained from RC1. Native AudioRecord-to-ALSA streaming, full graphical login, persistent-storage grant, upgrade across older overlays, TV mode and distro manager require further work. No GitHub push has been performed.
