@@ -48,6 +48,27 @@ async function boot(cpus,online,gb,previous,apt=false){
  send("grep -qx borzux-test ~/persist-test && echo DISK_'OK'");
  await until('\nDISK_OK\n');
  console.log('PASS guest online CPUs='+cpus+' network='+online+' disk='+gb+' GiB');
+ if(gb===4){
+  if(!previous){
+   send("sudo -n /usr/sbin/adduser --disabled-password --gecos '' bxguest && echo ADDED_'OK'");
+   await until('\nADDED_OK\n');
+  }
+  send("borzux-users --list | grep '^bxguest ' && test -d /home/bxguest && sudo -n -iu bxguest id -un");
+  await until('\nbxguest\n');
+  send("sudo -n cat /dev/wdc | /usr/bin/perl");
+  await until('Borzux desktop page 0');
+  let frame=bx.frame();
+  assert.equal(Buffer.from(frame,'base64').length,480*800*4);
+  assert.equal(bx.frame(),'');
+  for(const [x,y,page] of [[144,720,1],[84,264,4],[240,720,2],[336,720,3]]){
+   bx.tap(x,y);
+   await until('Borzux desktop page '+page);
+   const next=bx.frame();assert.ok(next.length>100&&next!==frame);frame=next;
+  }
+  bx.tap(432,720);await until('Desktop closed');
+  assert.equal(bx.frame(),'-');
+  console.log('PASS desktop pixels, tablet, drawer, details, files, users, exit and secondary shell');
+ }
  if(apt){
   send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
   send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
@@ -64,7 +85,7 @@ async function boot(cpus,online,gb,previous,apt=false){
 }
 try{
  const assets=process.argv[3];
- for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','debian.erofs'])copyFileSync(join(assets,f),join(dir,f));
+ for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','debian.erofs','desktop.bin'])copyFileSync(join(assets,f),join(dir,f));
  await boot(1,false,4,false);
  await boot(2,true,4,true,process.env.TEST_APT==='1');
  if(process.env.TEST_SEEDS==='1'){

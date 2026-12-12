@@ -35,8 +35,13 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4){
     const n=readSync(fd,v,i,v.length-i,off);
     if(!n)throw Error('Short EROFS read');i+=n;off+=n;
    }},write(){throw Error('Read-only base')}};
-  vm=new Kernel({module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
-   disks:[base,data],log,onStage:stage=>log(stage),write(bytes){
+  const bytes=readFileSync(dir+'/desktop.bin');
+  const desktop={size:bytes.length,flags:1,readOnly:true,
+   read(offset,views){for(const v of views){v.set(bytes.subarray(offset,offset+v.length));offset+=v.length}},
+   write(){throw Error('Read-only desktop')}};
+  let previous=null,rgba;
+  vm=new Kernel({display:{width:480,height:800},module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
+   disks:[base,data,desktop],log,onStage:stage=>log(stage),write(bytes){
     const s=decoder.decode(bytes,{stream:true});
     screen.feed(s);tail=(tail+s).slice(-2048);
     if(tail.includes('BORZUX_SESSION_READY'))ready=true;
@@ -46,6 +51,22 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4){
     }
    }});
   globalThis.bx={
+   frame(){
+    const m=vm.display.mode;
+    if(!m||m.width!==480||m.height!==800){previous=null;return '-'}
+    const px=vm.display.pixels();
+    if(!px)return '-';
+    if(previous&&previous.equals(px))return '';
+    previous=Buffer.from(px);
+    rgba=vm.display.readRGBA(rgba)?.data;
+    return rgba?Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength).toString('base64'):'-';
+   },
+   tap(x,y){
+    if(!ended&&vm.display.mode&&x>=0&&x<480&&y>=0&&y<800){
+     vm.evdev.moveTo((x+.5)/480,(y+.5)/800);
+     vm.evdev.tabletButton(272,true);vm.evdev.tabletButton(272,false);
+    }
+   },
    info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
    drain:screen.drain,send(s){if(!ended)vm.sendInput(s)},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},

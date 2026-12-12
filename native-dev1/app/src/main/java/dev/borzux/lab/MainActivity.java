@@ -24,7 +24,12 @@ public final class MainActivity extends Activity {
     private volatile boolean stopping;
     private Thread worker;
     private TextView output, status, usage;
-    private Button resources, tools;
+    private Button resources, tools, deskButton;
+    private ImageView desktop;
+    private final ArrayBlockingQueue<Integer> taps=new ArrayBlockingQueue<>(8);
+    private volatile boolean activeFrame, foreground;
+    private final AtomicBoolean drawing=new AtomicBoolean();
+    private android.graphics.Bitmap frameBitmap;
     private int cpuCount=1, diskGiB=4;
     private boolean online;
     private final Integer[] disks={4,8,16};
@@ -44,7 +49,7 @@ public final class MainActivity extends Activity {
         b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));return b;
     }
     private void controls(boolean running){
-        resources.setEnabled(!running);tools.setEnabled(running);start.setEnabled(!running);stop.setEnabled(running);send.setEnabled(running);command.setEnabled(running);
+        deskButton.setEnabled(running);resources.setEnabled(!running);tools.setEnabled(running);start.setEnabled(!running);stop.setEnabled(running);send.setEnabled(running);command.setEnabled(running);
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -55,7 +60,8 @@ public final class MainActivity extends Activity {
         });
         LinearLayout heading=new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(line("Borzux Native",21,0xffeeeaff),new LinearLayout.LayoutParams(0,-2,1.6f));
+        heading.addView(line("Borzux",20,0xffeeeaff),new LinearLayout.LayoutParams(0,-2,1f));
+        deskButton=button(heading,"Desktop",this::desktopMenu);
         tools=button(heading,"Tools",this::toolsMenu);layout.addView(heading);
         resources=new Button(this);resources.setAllCaps(false);
         resources.setOnClickListener(v->settings());layout.addView(resources);
@@ -64,7 +70,7 @@ public final class MainActivity extends Activity {
         int preferred=getPreferences(MODE_PRIVATE).getInt("cpus",1);
         for(int n:cpuChoices)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         resourceSummary();
-        usage=line("DEV 3 + 4   •   Private EXT4",12,0xffc7badf);layout.addView(usage);
+        usage=line("DEV 6 + 5   •   Private EXT4",12,0xffc7badf);layout.addView(usage);
         status=line("Offline • Persistent Linux storage",14,0xff4ccbff);
         status.setPadding(0,dp(9),0,dp(9));layout.addView(status);
 
@@ -88,7 +94,77 @@ public final class MainActivity extends Activity {
         send=button(buttons,"Send",this::submit);
         button(buttons,"Ctrl+C",()->{if(!stopping && worker!=null)input.offer("\003");});
         stop=button(buttons,"Power",this::power);
-        controls(false);setContentView(layout);
+        FrameLayout root=new FrameLayout(this);
+        root.addView(layout);
+        desktop=new ImageView(this);
+        desktop.setContentDescription("Linux desktop. Back returns to console.");
+        desktop.setBackgroundColor(0xff081023);
+        desktop.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        desktop.setVisibility(View.GONE);
+        desktop.setOnApplyWindowInsetsListener((v,i)->{
+            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
+                i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
+        });
+        desktop.setOnTouchListener((v,e)->{
+            if(e.getActionMasked()==MotionEvent.ACTION_UP){
+                float[] xy={e.getX()-v.getPaddingLeft(),e.getY()-v.getPaddingTop()};
+                android.graphics.Matrix inverse=new android.graphics.Matrix();
+                if(desktop.getImageMatrix().invert(inverse)){
+                    inverse.mapPoints(xy);
+                    if(xy[0]>=0&&xy[0]<480&&xy[1]>=0&&xy[1]<800)
+                        taps.offer((int)xy[1]*480+(int)xy[0]);
+                }
+                v.performClick();
+            }
+            return true;
+        });
+        root.addView(desktop,new FrameLayout.LayoutParams(-1,-1));
+        controls(false);setContentView(root);
+    }
+    private void showDesktop(){
+        getSystemService(android.view.inputmethod.InputMethodManager.class)
+            .hideSoftInputFromWindow(command.getWindowToken(),0);
+        command.clearFocus();
+        desktop.setVisibility(View.VISIBLE);
+    }
+    private void desktopMenu(){
+        if(activeFrame){showDesktop();return;}
+        new AlertDialog.Builder(this).setTitle("Start Linux desktop?")
+            .setMessage("Use the primary account at an idle Debian prompt. Terminal in the dock ends this preview. Back shows the console while the desktop runs.")
+            .setPositiveButton("Start",(d,w)->{
+                if(worker!=null && command.length()==0 && input.isEmpty() && !activeFrame)
+                    input.offer("sudo -n cat /dev/wdc | /usr/bin/perl\r");
+                else Toast.makeText(this,"Clear input and wait for an idle prompt",Toast.LENGTH_SHORT).show();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void frame(String data){
+        if(data.equals("-")){
+            desktop.setVisibility(View.GONE);activeFrame=false;taps.clear();return;
+        }
+        byte[] rgba=android.util.Base64.decode(data,android.util.Base64.NO_WRAP);
+        if(rgba.length!=480*800*4)return;
+        if(frameBitmap==null){
+            frameBitmap=android.graphics.Bitmap.createBitmap(480,800,android.graphics.Bitmap.Config.ARGB_8888);
+            frameBitmap.setDensity(android.graphics.Bitmap.DENSITY_NONE);
+        }
+        frameBitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba));
+        desktop.setImageBitmap(frameBitmap);
+        if(!activeFrame){activeFrame=true;showDesktop();}
+    }
+    private void account(boolean create){
+        EditText name=new EditText(this);
+        name.setSingleLine();name.setHint("Linux username");
+        new AlertDialog.Builder(this).setTitle(create?"New local user":"Open secondary shell")
+            .setMessage(create?"Creates a home and a locked account without sudo. Review in the console and press Send.":"Uses primary sudo access. Type exit to return. This is not a password login.")
+            .setView(name).setNegativeButton("Cancel",null).setPositiveButton("Prepare",(d,w)->{
+                String user=name.getText().toString();
+                if(!user.matches("[a-z][a-z0-9_-]{0,30}")||user.equals("root")||command.length()!=0){
+                    Toast.makeText(this,"Clear the console input and use a valid lowercase username",Toast.LENGTH_LONG).show();return;
+                }
+                String cmd=create?"sudo -n /usr/sbin/adduser --disabled-password --gecos '' "+user:
+                    "borzux-users --list | awk '$1 == \""+user+"\" && $2 > 1000 {ok=1} END {exit !ok}' && sudo -n -iu "+user;
+                command.setText(cmd);command.setSelection(cmd.length());command.requestFocus();
+            }).show();
     }
     private File image(){return new File(getNoBackupFilesDir(),"data.ext4");}
     private void resourceSummary(){
@@ -124,16 +200,18 @@ public final class MainActivity extends Activity {
             }).show();
     }
     private void toolsMenu(){
-        String[] titles={"CPU and memory","Disk usage","Network and DNS","HTTPS check","Update APT lists","Install hello","Check APT sources"};
-        String[] commands={"nproc; cat /sys/devices/system/cpu/online; free -h","df -h /data /","cat /proc/net/route; getent ahostsv4 deb.debian.org","curl -fsSI --max-time 20 https://deb.debian.org/debian/","sudo -n apt-get update","sudo -n apt-get install hello","cat /etc/apt/sources.list"};
+        String[] titles={"CPU and memory","Disk usage","Network and DNS","HTTPS check","Update APT lists","Install hello","Check APT sources","List Linux users","Create locked account","Open secondary shell"};
+        String[] commands={"nproc; cat /sys/devices/system/cpu/online; free -h","df -h /data /","cat /proc/net/route; getent ahostsv4 deb.debian.org","curl -fsSI --max-time 20 https://deb.debian.org/debian/","sudo -n apt-get update","sudo -n apt-get install hello","cat /etc/apt/sources.list","borzux-users --list"};
         new AlertDialog.Builder(this).setTitle("Prepare command • review before Send")
             .setItems(titles,(d,i)->{
                 if(!online && i>=2 && i<=5){Toast.makeText(this,"Enable network before boot",Toast.LENGTH_LONG).show();return;}
                 if(command.length()!=0){Toast.makeText(this,"Clear the input first",Toast.LENGTH_SHORT).show();return;}
+                if(i>=8){account(i==8);return;}
                 command.setText(commands[i]);command.setSelection(command.length());command.requestFocus();
             }).show();
     }
     private void power(){
+        if(activeFrame){showDesktop();Toast.makeText(this,"Tap Terminal in the dock first",Toast.LENGTH_LONG).show();return;}
         new AlertDialog.Builder(this).setTitle("Shut down Debian?")
             .setMessage("Return to an idle shell first. Power off sends sync && sudo -n poweroff. Wait for clean shutdown before leaving. Sync alone keeps Linux running.")
             .setNegativeButton("Cancel",null)
@@ -144,10 +222,12 @@ public final class MainActivity extends Activity {
             }).show();
     }
     @Override public void onBackPressed(){
+        if(desktop.getVisibility()==View.VISIBLE){desktop.setVisibility(View.GONE);return;}
         if(worker!=null){power();return;}
         super.onBackPressed();
     }
-    @Override protected void onPause(){syncRequested=true;super.onPause();}
+    @Override protected void onPause(){foreground=false;syncRequested=true;super.onPause();}
+    @Override protected void onResume(){super.onResume();foreground=true;}
     private void submit(){
         String s=command.getText().toString();
         if(!stopping && worker!=null && s.length()<=1024 && input.offer(s+"\r"))command.setText("");
@@ -189,7 +269,7 @@ public final class MainActivity extends Activity {
             unpack(dir,cpuCount>1?"smp.wasm":"kernel.wasm");
             if(cpuCount>1)unpack(dir,"cpu.cjs");
             if(!image().exists() && diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
-            unpack(dir,"debian.erofs");
+            unpack(dir,"debian.erofs");unpack(dir,"desktop.bin");
             runOnUiThread(()->status.setText("Starting Node / V8…"));
             try(NodeRuntime node=V8Host.getNodeInstance().createV8Runtime()){
                 try{
@@ -198,12 +278,21 @@ public final class MainActivity extends Activity {
                     long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}
+                        Integer point=taps.poll();
+                        if(point!=null&&activeFrame)node.getExecutor("bx.tap("+(point%480)+","+(point/480)+")").executeVoid();
                         String s=input.poll();
                         if(s!=null)node.getExecutor("bx.send("+JSONObject.quote(s)+")").executeVoid();
                         node.await(V8AwaitMode.RunNoWait);
                         long now=android.os.SystemClock.elapsedRealtime();
                         if(now>=next && !painting.get()){
                             next=now+65;
+                            if(foreground&&!drawing.get()){
+                                String pixels=node.getExecutor("bx.frame()").executeString();
+                                if(!pixels.isEmpty()&&(!pixels.equals("-")||activeFrame)){
+                                    drawing.set(true);
+                                    runOnUiThread(()->{try{frame(pixels);}finally{drawing.set(false);}});
+                                }
+                            }
                             String chunk=node.getExecutor("bx.drain()").executeString();
                             if(!shown && node.getExecutor("bx.ready").executeBoolean()){
                                 shown=true;
@@ -254,7 +343,7 @@ public final class MainActivity extends Activity {
             if(!stopping){end="Boot failed";String msg=e.toString();runOnUiThread(()->output.append("\n"+msg+"\n"));}
         }finally{
             String result=end;
-            runOnUiThread(()->{worker=null;resourceSummary();controls(false);status.setText(result);});
+            runOnUiThread(()->{worker=null;frame("-");resourceSummary();controls(false);status.setText(result);});
         }
     }
     @Override protected void onDestroy(){stopping=true;super.onDestroy();}
