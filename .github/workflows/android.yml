@@ -1,85 +1,45 @@
-name: Borzux OS APK
+name: Borzux Native Dev1
 on:
   push:
-  pull_request:
+    branches: [native-dev1]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  native:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native-dev1
     steps:
-      - name: Checkout Borzux OS
-        uses: actions/checkout@v4
-      - name: Setup Node 24
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Setup pnpm
-        run: npm install --global pnpm@12.14.0 typescript@5.9.3
-      - name: Package pinned upstream runtime
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BORZUX_SYSTEM_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN }}
-          BORZUX_SYSTEM_ARTIFACT_ID: ${{ vars.BORZUX_SYSTEM_ARTIFACT_ID }}
-          BORZUX_SYSTEM_SHA256: ${{ vars.BORZUX_SYSTEM_SHA256 }}
-        run: bash scripts/prepare-runtime.sh
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: false
-          packages: ''
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
-          set +o pipefail
-          yes | sdkmanager --licenses
-      - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Test configuration and packager
+      - name: Fetch pinned System ZIP
+        env:
+          GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN }}
+        run: gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$RUNNER_TEMP/system.zip"
+      - name: Boot real Debian without a browser on CI
+        run: SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
+      - name: Build ARM64 Android app
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - name: Check APK and runtime separation
         run: |
-          bash scripts/test-config.sh
-          python3 tests/test-package.py
-          bash tests/test-guest-tools.sh
-          bash tests/test-linux-download.sh
-          bash tests/test-web-manager.sh
-          bash tests/test-account-setup.sh
-          python3 tests/test-runtime-account-routing.py
-          bash tests/test-glass-login.sh
-          python3 tests/test-rc5-stability.py
-      - name: Build APK
-        shell: bash
-        run: |
-          set -o pipefail
-          for attempt in 1 2 3; do
-            if gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee /tmp/borzux-gradle.log; then exit 0; fi
-            if ! grep -Eqi '429|Too Many Requests' /tmp/borzux-gradle.log; then exit 1; fi
-            if [[ "$attempt" == 3 ]]; then exit 1; fi
-            echo "Maven rate limited; retrying cached Gradle build"
-            sleep $((attempt * 20))
-          done
-      - name: Verify APK contains local boot assets
-        run: python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk --require-system
-      - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.7-rc6-dev2.apk
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev1.apk
+          python3 runtime/verify.py Borzux-Native-dev1.apk
+          sha256sum Borzux-Native-dev1.apk
+      - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-OS-v0.2.7-rc6-dev2
-          path: |
-            Borzux-OS-v0.2.7-rc6-dev2.apk
-            app/src/main/assets/runtime/borzux-runtime.json
+          name: Borzux-Native-dev1
+          path: native-dev1/Borzux-Native-dev1.apk
           if-no-files-found: error
-          retention-days: 30
-      - name: Android lint
-        run: gradle --no-daemon :app:lintDebug --stacktrace

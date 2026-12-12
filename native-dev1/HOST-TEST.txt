@@ -1,0 +1,154 @@
+Linux host smoke test, control sequences stripped. No Android execution.
+
+[host] Node v24.24.0 / V8 13.6.233.17-node.66 / JSPI OK
+
+[host] Unkernel UP / 84 imports / 512 MiB
+
+[host] memory
+
+[host] instantiate
+
+[host] start
+[    0.000000] Linux version 7.3.8+ (unkernel@unkernel) (Ubuntu clang version 22.1.8 (++20260714014902+ca7933e47d3a-1~exp1~20260714135019.80), LLD 22.1.8 (https://github.com/llvm/llvm-project.git 7e959b5dadcfdde3162f33655eb8ee05d0817873)) #3c60c9d1b216 Tue Dec  8 00:03:03 UTC 2026
+[    0.000000] random: crng init done
+[    0.000000] Zone ranges:
+[    0.000000]   Normal   [mem 0x0000000000010000-0x000000001fffffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000000010000-0x000000001fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000000010000-0x000000001fffffff]
+[    0.000000] On node 0, zone Normal: 16 pages in unavailable ranges
+[    0.000000] Kernel command line: console=hvc0 rdinit=/init kw.user=1000
+[    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 131056
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] NR_IRQS: 32
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[    0.000010] sched_clock: 64 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.000015] clocksource: wasm_clock: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000593] printk: legacy console [hvc0] enabled
+[    0.001590] pid_max: default: 32768 minimum: 301
+[    0.002008] landlock: Up and running.
+[    0.002417] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.002484] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.003881] VFS: Finished mounting rootfs on nullfs
+[    0.011205] kwemu: features fp asimd aes pmull sha1 sha2 crc32 atomics cpuid jscvt sha3 asimddp sha512 (kwemu implements 0x3ff, enabled 0x3ff)
+[    0.012069] Memory: 502996K/524224K available (0K kernel code, 673K rwdata, 868K rodata, 24K init, 9540K bss, 20656K reserved, 0K cma-reserved)
+[    0.015317] devtmpfs: initialized
+[    0.016311] posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.016373] futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
+[    0.016778] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.018692] usbcore: registered new interface driver usbfs
+[    0.018760] usbcore: registered new interface driver hub
+[    0.018781] usbcore: registered new device driver usb
+[    0.018845] videodev: Linux video capture interface: v2.00
+[    0.018980] Advanced Linux Sound Architecture Driver Initialized.
+[    0.020764] Bluetooth: Core ver 2.22
+[    0.020800] NET: Registered PF_BLUETOOTH protocol family
+[    0.020814] Bluetooth: HCI device and connection manager initialized
+[    0.020844] Bluetooth: HCI socket layer initialized
+[    0.020858] Bluetooth: L2CAP socket layer initialized
+[    0.020877] Bluetooth: SCO socket layer initialized
+[    0.021001] clocksource: Switched to clocksource wasm_clock
+[    0.022819] NET: Registered PF_INET protocol family
+[    0.022972] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.024537] tcp_listen_portaddr_hash hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.024581] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.024633] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.024665] TCP bind hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.024703] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.024960] UDP hash table entries: 256 (order: 2, 16384 bytes, linear)
+[    0.025202] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.026622] Unpacking initramfs...
+[    0.029367] workingset: timestamp_bits=62 (anon: 57) max_order=17 bucket_order=0 (anon: 0)
+[    0.029930] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.030364] fuse: init (API version 7.46)
+[    0.030502] 9p: Installing v9fs 9p2000 file system support
+[    0.031056] io scheduler mq-deadline registered
+[    0.031099] io scheduler kyber registered
+[    0.031249] kwfb: no host display
+[    0.035056] Freeing initrd memory: 1572K
+[    0.041290] kwblk: wda: 135 MiB, ro
+[    0.041452] loop: module loaded
+[    0.041674] zram: Added device: zram0
+[    0.041765] kwshm: no host shm
+[    0.041982] kwnet: no host network
+[    0.042203] tun: Universal TUN/TAP device driver, 1.6
+[    0.042704] usbcore: registered new interface driver ch341
+[    0.042746] usbserial: USB Serial support registered for ch341-uart
+[    0.042782] usbcore: registered new interface driver cp210x
+[    0.042802] usbserial: USB Serial support registered for cp210x
+[    0.042875] usbcore: registered new interface driver ftdi_sio
+[    0.042901] usbserial: USB Serial support registered for FTDI USB Serial Device
+[    0.042935] usbcore: registered new interface driver pl2303
+[    0.042980] usbserial: USB Serial support registered for pl2303
+[    0.043135] kwinput: no host input
+[    0.043595] kwcam: no host camera
+[    0.044068] kwsnd: no host audio
+[    0.044665] NET: Registered PF_PACKET protocol family
+[    0.044936] 9pnet: Installing 9P2000 support
+[    0.045082] NET: Registered PF_VSOCK protocol family
+[    0.045198] kwvsock: no host vsock
+[    0.046100] registered taskstats version 1
+[    0.047777] ALSA device list:
+[    0.047802]   No soundcards found.
+[    0.048352] Freeing unused kernel image (initmem) memory: 24K
+[    0.048383] This architecture does not have kernel memory protection.
+[    0.048443] Run /init as init process
+[    0.158946] erofs (device wda): mounted with root inode @ nid 36.
+
+BORZUX_SESSION_READY
+Welcome to Debian GNU/Linux 13 (trixie) on unkernel (aarch64)
+This is the Z Shell configuration function for new users,
+zsh-newuser-install.
+You are seeing this message because you have no zsh startup files
+(the files .zshenv, .zprofile, .zshrc, .zlogin in the directory
+~).  This function can help you with a few settings that should
+make your use of the shell easier.
+
+You can:
+
+(q)  Quit and do nothing.  The function will be run again next time.
+
+(0)  Exit, creating the file ~/.zshrc containing just a comment.
+     That will prevent this function being run again.
+
+(1)  Continue to the main menu.
+
+(2)  Populate your ~/.zshrc with the configuration recommended
+     by the system administrator and exit (you will need to edit
+     the file by hand, if so desired).
+
+--- Type one of the keys in parentheses --- 0
+
+Borzux OS — Beyond the Kernel
+Built on Debian · Powered by Unkernel
+
+In loving memory of my brother.
+
+%                                                                               
+ 
+
+borzux% uuname -sr; uname -m; id -u; cat /etc/debian_version; printf 'BX_%s\n' RE 
+A
+ADY
+
+Linux 7.3.8+
+aarch64
+1000
+13.7
+BX_READY
+%                                                                               
+ 
+
+borzux% pprintf 'INPUT_%s\n' VERIFIED
+
+INPUT_VERIFIED
+%                                                                               
+ 
+
+borzux% 
+PASS: guest kernel, ARM64, UID, Debian and console input

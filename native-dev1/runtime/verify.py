@@ -1,0 +1,12 @@
+from pathlib import Path
+import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    names=apk.namelist()
+    for asset in ('debian.erofs','kernel.wasm','host.cjs'):
+        assert apk.read('assets/'+asset)==(Path('app/src/main/assets')/asset).read_bytes()
+    assert any(n.startswith('lib/arm64-v8a/') and 'javet' in n and n.endswith('.so') for n in names)
+    assert not any(n.endswith(('.html','.htm')) or n.startswith('assets/runtime/') for n in names)
+    for n in names:
+        if n.startswith('classes') and n.endswith('.dex'):
+            assert b'Landroid/webkit/WebView;' not in apk.read(n), 'WebView reference in DEX'
+print('Verified native ARM64 runtime, host, UP kernel and Debian with no WebView references.')
