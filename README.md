@@ -1,8 +1,35 @@
-# Borzux OS v0.2.7 RC5
+# Borzux OS v0.2.7 RC6-dev2
 
-Build Borzux System v0.1.5 Alpha first. See [release notes and exact build configuration](docs/V027-RELEASE.md).
+## RC6-dev2 • Experimental Android microphone input
 
-## Status — v0.2.7 RC5
+Before a fresh boot, open Advanced settings → Developer Mode → Native Linux microphone (experimental). Grant Android microphone permission and boot Debian. The toggle starts off each time the Activity is created. The default capture path remains WebView. Disable the toggle and boot again to return to the default path.
+
+Run this in Debian. The second command discards the raw audio and displays a level meter. Speak after tapping Allow once. For a missing default device, use the hardware card and device shown by the first command with -D plughw:CARD,DEVICE.
+
+```sh
+arecord -l
+arecord -vv -t raw -f S16_LE -r 48000 -c 1 -d 15 >/dev/null
+```
+
+Compare quiet and speaking periods. Check the Android microphone indicator stops after capture, on Home, when backgrounded and on permission revocation. Test Deny and a subsequent new recording, plus a cold boot with the toggle off. Guest applications can retain or transmit audio they receive. Only authorize a trusted guest. If recording is interrupted, close and reopen the ALSA input.
+
+AudioRecord requires mono 48 kHz PCM16. Each 20 ms packet is sent to the origin-restricted main frame over a dedicated WebMessage listener with at most three outstanding packets. An unresponsive receiver stops capture. Linear resampling adapts to the guest rate. The bridge does not log or save samples. Native mode never retries denial through browser capture. There is no claim of audio quality, sustained real-time throughput or hardware compatibility yet.
+
+The build runs tests/test-mic.mjs on the patched pinned upstream source with simulated PCM, the real ring reader and the message queue. CI and device tests are still required.
+
+## Debian accounts and device diagnostics
+
+Build System v0.1.6-alpha first on the ARM64 workflow. Set BORZUX_SYSTEM_ARTIFACT_ID and BORZUX_SYSTEM_SHA256 in the OS repository to the new Actions artifact ID and ZIP digest, keeping the existing token secret. Then build OS v0.2.7-rc6-dev2 (versionCode 15). Keep the signing key, runtime origin and data disk. Back up before testing upgrades. Older overlays may mask image files.
+
+After signing in with the primary account, run `borzux-users` in a Debian terminal without sudo. The Android Linux users button copies this command. Option 1 runs Debian adduser, option 2 runs sudo passwd for an existing secondary account, option 3 opens su - with the target password and option 4 changes your own password. Use lowercase account names. No automatic sudo grant or passwordless login. An account created by useradd may lack a home. Changing a password does not create one. Review locked accounts before setting a password.
+
+Test on a disposable disk. Create a second user, verify whoami, id, pwd and echo "$HOME" inside its shell, then exit and verify the original identity. Cold boot and check borzux-users --list. Glass login, kwtty and Wayland remain bound to UID 1000. A secondary shell does not switch the desktop or provide isolation from the primary session.
+
+In Developer tools, copy the guest diagnostics command and run it inside Debian. Compare nproc and CPU online against requested CPUs, check /proc/swaps and inspect arecord -l. Device enumeration does not record audio or confirm microphone delivery. The native input path is experimental.
+
+Local checks used fixtures. Android build, ARM64 image, real PAM, upgrade and device behavior require CI/device verification.
+
+## Previous release — v0.2.7 RC5
 
 RC4 was reported working on Android 12, including a separate glass login modal and rotation. RC5 removes the Debian logo/text from the modal, retains the original app logo and PAM console integration, sets a UTF-8 default in System v0.1.5 and adapts snapshot commit timeouts. CI and device tests are pending for RC5. Native AudioRecord streaming is deferred. See [RC5 details](docs/RC5-STABILITY.md) and [authentication roadmap](docs/AUTH-ROADMAP.md).
 

@@ -71,13 +71,13 @@ jobs:
       - name: Verify APK contains local boot assets
         run: python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk --require-system
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.7-rc5.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.7-rc6-dev2.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Borzux-OS-v0.2.7-rc5
+          name: Borzux-OS-v0.2.7-rc6-dev2
           path: |
-            Borzux-OS-v0.2.7-rc5.apk
+            Borzux-OS-v0.2.7-rc6-dev2.apk
             app/src/main/assets/runtime/borzux-runtime.json
           if-no-files-found: error
           retention-days: 30

@@ -12,7 +12,7 @@ write_readme() {
 
 Beyond the Kernel
 
-Version 0.2.7 RC5 — Created by Madshei. Powered by Unkernel.
+Version 0.2.7 RC6-dev2 — Created by Madshei. Powered by Unkernel.
 
 - Desktop settings manage CPU, RAM, swap and the persistent disk.
 - The kernel and base Debian image are bundled. Extra apps install on demand.
@@ -45,6 +45,13 @@ case "${1:-report}" in
     if command -v nano >/dev/null 2>&1; then nano --version | head -n 1; fi ;;
   report)
     echo '=== Kernel and CPU ==='; uname -a; nproc; cat /proc/cmdline
+    for key in online present possible; do
+      path="/sys/devices/system/cpu/$key"
+      if [ -r "$path" ]; then printf 'CPU %s: ' "$key"; cat "$path"; fi
+    done
+    echo '=== ALSA capture devices (no recording) ==='
+    if [ -r /proc/asound/pcm ]; then cat /proc/asound/pcm; else echo 'ALSA PCM list unavailable'; fi
+    if command -v arecord >/dev/null; then arecord -l 2>&1 || echo 'Capture enumeration failed'; fi
     echo '=== Memory and swap ==='; free -m; cat /proc/swaps
     if [ -r /sys/block/zram0/disksize ]; then cat /sys/block/zram0/disksize; fi
     echo '=== Storage ==='; df -h; mount
@@ -67,7 +74,7 @@ if [ ! -e "$file" ] && [ ! -L "$file" ]; then
 
 Beyond the Kernel
 
-Version 0.2.7 RC5 — Created by Madshei. Powered by Unkernel.
+Version 0.2.7 RC6-dev2 — Created by Madshei. Powered by Unkernel.
 
 - Desktop settings manage CPU, RAM, swap and the persistent disk.
 - The kernel and base Debian image are bundled. Extra apps install on demand.

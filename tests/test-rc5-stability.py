@@ -27,9 +27,9 @@ assert.equal(ok(),30000);tStored=25000;assert.equal(ok(),55000);tStored=100000;a
 assert.equal(fail(),45000);borzuxCommitMs=85000;assert.equal(fail(),90000);
 '''
 subprocess.run(['node','-e',js],check=True)
-assert '0.1.5-alpha' in (root/'scripts/import-system.py').read_text()
-assert '0.1.5-alpha' in (root/'scripts/verify-apk.py').read_text()
-assert "versionName '0.2.7-rc5'" in (root/'app/build.gradle').read_text()
-assert 'versionCode 13' in (root/'app/build.gradle').read_text()
+assert '0.1.6-alpha' in (root/'scripts/import-system.py').read_text()
+assert '0.1.6-alpha' in (root/'scripts/verify-apk.py').read_text()
+assert "versionName '0.2.7-rc6-dev2'" in (root/'app/build.gradle').read_text()
+assert 'versionCode 15' in (root/'app/build.gradle').read_text()
 assert 'class="borzux-login-distro"' not in (root/'web-patches/borzux-auth.ts').read_text()
 print('RC5 bounded commit budget and release contract fixtures passed.')

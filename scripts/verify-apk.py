@@ -13,7 +13,7 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
   with apk.open(path) as f: assert hashlib.file_digest(f,'sha256').hexdigest()==expected['sha256'],path
  if '--require-system' in sys.argv:
   system=m['system']
-  assert system['system_version']=='0.1.5-alpha'
+  assert system['system_version']=='0.1.6-alpha'
   assert system['files']['debian.erofs']['size'] < 267280384, 'Debian image did not shrink' 
   assert m['boot_assets']['debian.erofs']==system['files']['debian.erofs']
   assert 'unkernel-smp.wasm.gz.bin' in m['boot_assets']

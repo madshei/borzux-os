@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import {pathToFileURL} from "node:url";
+import {resolve} from "node:path";
+const base=pathToFileURL(resolve(process.argv[2],"js")+"/");
+const {createAudioIn}=await import(new URL("web/audio-in.ts",base));
+const {converter}=await import(new URL("web/borzux-mic.ts",base));
+const {createSoundInRing,SoundInRingReader}=await import(new URL("core/sound-in-ring.ts",base));
+const sent=[];
+globalThis.location={search:"?borzuxMic=1"};
+globalThis.document=Object.assign(new EventTarget(),{hidden:false});
+const port=globalThis.BorzuxMic={postMessage:s=>sent.push(s)};
+const pcm=Buffer.alloc(1920);
+for(let i=0;i<960;i++)pcm.writeInt16LE(i<480?-16384:8192,i*2);
+const data=pcm.toString("base64");
+for(const r of [8000,16000,22050,44100,48000,96000]){
+ const convert=converter();
+ let count=0;
+ for(let i=0;i<50;i++)count+=convert(data,r).length;
+ assert.ok(Math.abs(count-r)<=1);
+}
+assert.throws(()=>converter()("bad",48000));
+for(const shared of [false,true]){
+ const source=createAudioIn({log:()=>{}});
+ const ring=shared?createSoundInRing():null;
+ const reader=ring?new SoundInRingReader(ring):null;
+ if(ring)source.onRing(ring);
+ const rate=16000;
+ reader?.start(rate);
+ const state={open:true,playing:true,format:{rate}};
+ source.onState(state,"start");
+ const id=sent.at(-1).split(" ")[0];
+ assert.equal(sent.at(-1),id+" start");
+ port.onmessage({data:"stale "+data});
+ assert.equal(source.state,"asking");
+ for(let i=0;i<4;i++)port.onmessage({data:id+" "+data});
+ assert.equal(sent.at(-1),id+" ack");
+ assert.equal(source.state,"running");
+ const out=new Float32Array(320);
+ assert.equal((reader??source).read(out,rate),320);
+ assert.equal(out[0],-0.5); assert.equal(out[200],0.25);
+ source.onState({...state,playing:false},"stop");
+ assert.equal(sent.at(-1),id+" stop"); assert.equal(port.onmessage,null);
+ source.onState(state,"start");
+ port.onmessage({data:sent.at(-1).split(" ")[0]+" denied"});
+ assert.equal(source.state,"denied");
+ source.retry();
+ document.hidden=true; document.dispatchEvent(new Event("visibilitychange"));
+ assert.equal(port.onmessage,null);assert.equal(source.state,"unavailable");
+ document.hidden=false;
+ await source.close();
+}
+console.log("Native PCM tests passed for pinned audio-in, ring and queue.");
+
+globalThis.location.search="";
+const normal=createAudioIn({log:()=>{}});
+const before=sent.length;
+normal.onState({open:true,playing:true,format:{rate:48000}},"start");
+await new Promise(r=>setTimeout(r,5));
+assert.equal(sent.length,before);
+assert.equal(normal.state,"unavailable");
+await normal.close();
+console.log("Default WebView mode made no native request.");
