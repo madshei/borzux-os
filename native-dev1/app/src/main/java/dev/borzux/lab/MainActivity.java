@@ -32,7 +32,7 @@ public final class MainActivity extends Activity {
     private final Integer[] sizes={256,384,512,768,1024,1536,2048};
     private volatile boolean syncRequested;
     private int memory;
-    private ScrollView scroll;
+    private TerminalScroll scroll;
     private Button start, stop, send;
     private EditText command;
     private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -67,11 +67,17 @@ public final class MainActivity extends Activity {
         usage=line("DEV 3 + 4   •   Private EXT4",12,0xffc7badf);layout.addView(usage);
         status=line("Offline • Persistent Linux storage",14,0xff4ccbff);
         status.setPadding(0,dp(9),0,dp(9));layout.addView(status);
-        scroll=new ScrollView(this);scroll.setBackgroundColor(0xff121627);
+
         output=line("Boot Debian to open the console. Use Power at an idle shell and wait for clean shutdown.\n\nLine console only. Avoid passwords and private data.",13,0xffdae2ff);
         output.setSaveEnabled(false);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);
-        output.setPadding(dp(10),dp(10),dp(10),dp(10));scroll.addView(output);
-        layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        output.setPadding(dp(10),dp(10),dp(10),dp(10)); 
+        FrameLayout viewport=new FrameLayout(this);
+        Button latest=new Button(this);
+        latest.setText("↓ Latest");latest.setAllCaps(false);
+        scroll=new TerminalScroll(this,output,latest);scroll.setBackgroundColor(0xff121627);
+        viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        viewport.addView(latest,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END));
+        layout.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
         command=new EditText(this);command.setHint("Linux command");command.setSingleLine();
         command.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         command.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
@@ -171,7 +177,7 @@ public final class MainActivity extends Activity {
             status.setText("Low Android memory • Choose a smaller preset");return;
         }
         getPreferences(MODE_PRIVATE).edit().putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("cpus",cpuCount).apply();
-        syncRequested=false;stopping=false;input.clear();command.setText("");controls(true);output.setText("");status.setText("Preparing local image…");
+        syncRequested=false;stopping=false;input.clear();command.setText("");controls(true);scroll.reset();status.setText("Preparing local image…");
         worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
     }
     private void runGuest(){
@@ -220,7 +226,7 @@ public final class MainActivity extends Activity {
                             if(!chunk.isEmpty()){
                                 painting.set(true);
                                 runOnUiThread(()->{
-                                    try{output.setText(chunk);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+                                    try{scroll.display(chunk);}
                                     finally{painting.set(false);}
                                 });
                             }

@@ -1,7 +1,7 @@
-name: Borzux Native Dev3 + Dev4
+name: Borzux Native Terminal Scroll
 on:
   push:
-    branches: [native-dev3-4]
+    branches: [native-dev3-4-scroll]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +27,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check terminal follow and pause
+        run: |
+          javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/FollowState.java tests/FollowStateTest.java
+          java -ea -cp "$RUNNER_TEMP" dev.borzux.lab.FollowStateTest
       - name: Fetch pinned System ZIP
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
@@ -54,21 +58,21 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev3-4.apk
-          python3 runtime/verify.py Borzux-Native-dev3-4.apk
-          sha256sum Borzux-Native-dev3-4.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev3-4-scroll.apk
+          python3 runtime/verify.py Borzux-Native-dev3-4-scroll.apk
+          sha256sum Borzux-Native-dev3-4-scroll.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev3-4
-          path: native-dev1/Borzux-Native-dev3-4.apk
+          name: Borzux-Native-dev3-4-scroll
+          path: native-dev1/Borzux-Native-dev3-4-scroll.apk
           if-no-files-found: error
       - name: Build separate preview to preserve installed dev2
         run: |
           gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Preview34.apk
-          python3 runtime/verify.py Borzux-Preview34.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Scroll-Test.apk
+          python3 runtime/verify.py Borzux-Scroll-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Preview34
-          path: native-dev1/Borzux-Preview34.apk
+          name: Borzux-Scroll-Test
+          path: native-dev1/Borzux-Scroll-Test.apk
           if-no-files-found: error
