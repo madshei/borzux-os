@@ -1,3 +1,10 @@
+## v0.2.7 RC4 — Glass login dialog
+
+- Separate modal over console with actual bundled Borzux logo, Debian branding, primary account selector, masked password and retry status.
+- Require System v0.1.4: PID 1 publishes the real primary name before login, including respawns.
+- Direct hvc0 input only after a real password prompt; clear field after submission; preserve existing PAM readiness and classic console fallback.
+- No new passwordless policy, biometric authentication or session re-lock. Full device acceptance pending.
+
 ## v0.2.7 RC3 — Setup and login retry fixes
 
 - Probe actual noninteractive sudo rather than `sudo -v` on the bootstrap account.

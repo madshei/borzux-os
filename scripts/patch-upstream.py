@@ -74,7 +74,7 @@ if len(re.findall(r"\bREPO\b",s)) == 1: p.write_text(s.replace("INLINE_ONCE_KEY,
 
 # v0.2.4: native Android actions only on the local main-frame origin.
 import shutil
-for name in ('borzux-manager.ts','borzux-download.sh','borzux-personal.ts','borzux-personal.css','borzux-account.sh','borzux-auth.css'):
+for name in ('borzux-manager.ts','borzux-download.sh','borzux-personal.ts','borzux-personal.css','borzux-account.sh','borzux-auth.css','borzux-auth.ts'):
  shutil.copyfile(pathlib.Path(__file__).resolve().parents[1]/'web-patches'/name,root/'web/src'/name)
 patch('web/src/boot.ts',[
  ('import { desktop, wm } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";\nimport { openPackageManager } from "./borzux-manager.ts";'),
@@ -185,10 +185,19 @@ patch('web/src/themes/mobile/AppList.tsx', [
 patch('web/src/boot.ts', [
  ('let guestUp = false, stopped = false;', 'let guestUp = false, stopped = false, borzuxSessionReady = false;'),
  ('const checkReady = () => { if (guestUp && vm && !stopped) readyResolve(vm); };', 'const checkReady = () => { if (guestUp && vm && !stopped && (cfg.guest !== "debian" || borzuxSessionReady || resumed)) readyResolve(vm); };'),
- ('function watchUser(t: string) {\n\t\tif (safeSeen && baseSeen) return;\n\t\tuserTail = (userTail + t).slice(-2048);', 'function watchUser(t: string) {\n\t\tuserTail = (userTail + t).slice(-2048);\n\t\tif (!borzuxSessionReady && userTail.includes("BORZUX_SESSION_READY")) { borzuxSessionReady = true; checkReady(); }\n\t\tif (safeSeen && baseSeen) return;'),
+ ('function watchUser(t: string) {\n\t\tif (safeSeen && baseSeen) return;\n\t\tuserTail = (userTail + t).slice(-2048);', 'function watchUser(t: string) {\n\t\tuserTail = (userTail + t).slice(-2048);\n\t\tif (!borzuxSessionReady && /(?:^|[\\r\\n])BORZUX_SESSION_READY(?:\\r?\\n)/.test(userTail)) { borzuxSessionReady = true; checkReady(); }\n\t\tif (safeSeen && baseSeen) return;'),
  ('baseSeen = true;\n\t\t\tconst reason', 'baseSeen = true;\n\t\t\tborzuxSessionReady = true; checkReady();\n\t\t\tconst reason')])
 
-# RC3: style the actual PAM console, not an imitation password input.
+# RC4: real glass dialog over the console; only the guest PAM marker can
+# release guestReady. Bind input to hvc0 directly, never the active tab.
 patch('web/src/boot.ts', [
- ('import { desktop, wm } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";\nimport "./borzux-auth.css";'),
- ('if (!borzuxSessionReady && userTail.includes("BORZUX_SESSION_READY")) { borzuxSessionReady = true; checkReady(); }', 'if (!borzuxSessionReady && cfg.guest === "debian" && userTail.includes("enter your Linux password in the console")) termEl.classList.add("borzux-auth-console");\n\t\tif (!borzuxSessionReady && userTail.includes("BORZUX_SESSION_READY")) { termEl.classList.remove("borzux-auth-console"); borzuxSessionReady = true; checkReady(); }')])
+ ('import { desktop, wm } from "./wm.ts";', 'import { desktop, wm } from "./wm.ts";\nimport { createGlassLogin } from "./borzux-auth.ts";'),
+ ('const send = (s: string | Uint8Array) => vm?.write(s);', 'let glassLogin: ReturnType<typeof createGlassLogin> | null = null;\n\tconst send = (s: string | Uint8Array) => glassLogin?.isBlockingConsole() ? undefined : vm?.write(s);'),
+ ('let guestUp = false, stopped = false, borzuxSessionReady = false;', 'glassLogin = cfg.guest === "debian" ? createGlassLogin(s => vm?.write(s)) : null;\n\tlet guestUp = false, stopped = false, borzuxSessionReady = false;'),
+ ('stopped = true;\n\t\treadyReject(new Error(why));', 'stopped = true;\n\t\tglassLogin?.stop();\n\t\treadyReject(new Error(why));'),
+ ('userTail = (userTail + t).slice(-2048);\n\t\tif (!borzuxSessionReady', 'if (!borzuxSessionReady && !resumed) glassLogin?.feed(t);\n\t\tuserTail = (userTail + t).slice(-2048);\n\t\tif (!borzuxSessionReady'),
+ ('if (!borzuxSessionReady && /(?:^|[\\r\\n])BORZUX_SESSION_READY(?:\\r?\\n)/.test(userTail)) { borzuxSessionReady = true; checkReady(); }', 'if (!borzuxSessionReady && /(?:^|[\\r\\n])BORZUX_SESSION_READY(?:\\r?\\n)/.test(userTail)) { glassLogin?.stop(); borzuxSessionReady = true; checkReady(); }'),
+ ('baseSeen = true;\n\t\t\tborzuxSessionReady = true;', 'baseSeen = true;\n\t\t\tglassLogin?.stop();\n\t\t\tborzuxSessionReady = true;'),
+ ('KW.suspend = async ({ hold = false } = {}) => {', 'KW.suspend = async ({ hold = false } = {}) => {\n\t\tif (cfg.guest === "debian" && !borzuxSessionReady && !resumed) throw new Error("Finish Linux login before suspending");'),
+ ('running: running && !!vm && !ended() && isRunning(ui$().get()) && !suspending,', 'running: running && !!vm && !ended() && isRunning(ui$().get()) && !suspending && (cfg.guest !== "debian" || borzuxSessionReady || !!resumed),'),
+])

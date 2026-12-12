@@ -13,7 +13,7 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
   with apk.open(path) as f: assert hashlib.file_digest(f,'sha256').hexdigest()==expected['sha256'],path
  if '--require-system' in sys.argv:
   system=m['system']
-  assert system['system_version']=='0.1.3-alpha'
+  assert system['system_version']=='0.1.4-alpha'
   assert system['files']['debian.erofs']['size'] < 267280384, 'Debian image did not shrink' 
   assert m['boot_assets']['debian.erofs']==system['files']['debian.erofs']
   assert 'unkernel-smp.wasm.gz.bin' in m['boot_assets']
@@ -25,7 +25,7 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
   path=prefix+name
   assert apk.getinfo(path).file_size==int(size),path
   with apk.open(path) as f: assert hashlib.file_digest(f,'sha256').hexdigest()==digest,path
- for name in ('index.html','borzux-probe-v021.html','borzux-probe-worker.js','borzux-runtime.json'):
+ for name in ('index.html','borzux-probe-v021.html','borzux-probe-worker.js','borzux-runtime.json','borzux-login-logo.png'):
   assert name in seen and apk.getinfo(prefix+name).file_size>0,name
  for name in m['boot_assets']:
   assert 'borzux-local/'+name in seen,name

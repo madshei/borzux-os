@@ -14,7 +14,7 @@ import android.widget.*;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final String VERSION="0.2.7 RC3";
+    private static final String VERSION="0.2.7 RC4";
     private static final String PROBE_PATH="/borzux-probe-v021.html";
     private LinearLayout root, launcher, toolbar;
     private FrameLayout content;
@@ -235,7 +235,7 @@ public final class MainActivity extends Activity {
         Uri u=request.getUrl();String scheme=u.getScheme();if(!trusted(u)&&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme))&&(!externalNetwork||BootConfig.isBootAsset(u.getPath()))){logs.add("NETWORK","Blocked external request to "+u.getHost()+(!externalNetwork?" (offline guest)":" (boot asset)"));return new WebResourceResponse("text/plain","UTF-8",403,"External request disabled",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}return null;
     }
     private void createWeb(){
-        web=new WebView(this);content.addView(web,new FrameLayout.LayoutParams(-1,-1));WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSafeBrowsingEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);
+        web=new WebView(this);web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);content.addView(web,new FrameLayout.LayoutParams(-1,-1));WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSafeBrowsingEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){@Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return intercept(request);}});
         installNativeMessages();
@@ -363,7 +363,7 @@ public final class MainActivity extends Activity {
     private void about(){
         ScrollView scroll=new ScrollView(this); LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(24),dp(24),dp(24),dp(24));panel.setBackground(glassBackground(0xF035294D,0xF0101829));scroll.addView(panel);
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.borzux_logo);logo.setContentDescription("Borzux OS logo");LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(96),dp(96));lp.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(logo,lp);
-        for(String line:new String[]{"Borzux OS","Beyond the Kernel",VERSION,"Borzux System 0.1.3 Alpha • Debian ARM64","In loving memory of my brother.","Created by Madshei","Powered by Unkernel"}){TextView t=text(line,line.equals("Borzux OS")?26:15);t.setGravity(Gravity.CENTER);t.setTextColor(0xFFEDE4FF);panel.addView(t);}
+        for(String line:new String[]{"Borzux OS","Beyond the Kernel",VERSION,"Borzux System 0.1.4 Alpha • Debian ARM64","In loving memory of my brother.","Created by Madshei","Powered by Unkernel"}){TextView t=text(line,line.equals("Borzux OS")?26:15);t.setGravity(Gravity.CENTER);t.setTextColor(0xFFEDE4FF);panel.addView(t);}
         AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).create();addButton(panel,"Close",dialog::dismiss);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
     }
     private void syncFullState(){if(runtimePage())web.evaluateJavascript("window.borzuxNativeFullscreen="+full+";document.dispatchEvent(new Event('borzux-fullscreenchange'))",null);}

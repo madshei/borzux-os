@@ -76,6 +76,7 @@ branding=pathlib.Path(__file__).resolve().parents[1]/'app/src/main/assets/brandi
 shutil.copyfile(branding/'probe.html',dest/'borzux-probe-v021.html')
 shutil.copyfile(branding/'probe-worker.js',dest/'borzux-probe-worker.js')
 shutil.copyfile(branding/'docs.html',dest/'borzux-docs.html')
+shutil.copyfile(branding/'borzux-icon.png',dest/'borzux-login-logo.png')
 # The HTTP host uses sizes for Range and content hashes for safe revalidation.
 # Retain the origin and use content hashes rather than trusting filenames across APK upgrades.
 index=dest/'file-index.txt'

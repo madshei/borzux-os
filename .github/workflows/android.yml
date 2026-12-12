@@ -55,6 +55,7 @@ jobs:
           bash tests/test-web-manager.sh
           bash tests/test-account-setup.sh
           python3 tests/test-runtime-account-routing.py
+          bash tests/test-glass-login.sh
       - name: Build APK
         shell: bash
         run: |
@@ -69,13 +70,13 @@ jobs:
       - name: Verify APK contains local boot assets
         run: python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk --require-system
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.7-rc3.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Borzux-OS-v0.2.7-rc4.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Borzux-OS-v0.2.7-rc3
+          name: Borzux-OS-v0.2.7-rc4
           path: |
-            Borzux-OS-v0.2.7-rc3.apk
+            Borzux-OS-v0.2.7-rc4.apk
             app/src/main/assets/runtime/borzux-runtime.json
           if-no-files-found: error
           retention-days: 30
