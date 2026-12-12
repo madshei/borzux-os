@@ -44,7 +44,6 @@ export function createGlassLogin(sendConsole: (data: string) => void) {
    // Only constant markup: the account name is inserted using textContent.
    d.innerHTML = `<form class="borzux-login-form" autocomplete="off">
     <header><img class="borzux-login-logo" src="/borzux-login-logo.png" alt="Borzux OS"><h1 id="borzux-login-title">Borzux OS</h1><p class="borzux-login-tagline">Beyond the Kernel</p></header>
-    <div class="borzux-login-distro"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M22 7C11-2 1 11 8 22c3 5 8 8 13 9C10 25 6 19 10 11c3-6 13-7 15 1 2 6-5 10-9 6-3-3 0-7 3-6-5-3-10 3-6 8 5 6 16 0 15-8-1-8-9-13-17-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span><strong>Debian</strong><small>GNU/Linux 13 (trixie)</small></span></div>
     <label for="borzux-login-user">Username</label><select id="borzux-login-user" aria-label="Username"></select>
     <label for="borzux-login-password">Password</label><div class="borzux-login-password-row"><input id="borzux-login-password" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" required disabled><button type="button" class="borzux-login-reveal" aria-label="Toggle password visibility" aria-pressed="false" disabled>Show</button></div>
     <p class="borzux-login-status" role="status" aria-live="polite">Waiting for Linux login…</p>

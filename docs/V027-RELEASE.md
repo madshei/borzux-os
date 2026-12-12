@@ -1,6 +1,6 @@
-# Borzux OS v0.2.7 RC4 — Stabilization, account security and size
+# Borzux OS v0.2.7 RC5 — Stabilization, account security and size
 
-VersionCode 12, application ID `dev.madshei.unkernel`, origin `http://127.0.0.1:18765/`, unchanged pinned Unkernel kernel `v0.3.0-261208-e33fa0c`. Requires Borzux System **v0.1.4-alpha**. Source candidate, not a built or device-verified APK.
+VersionCode 13, application ID `dev.madshei.unkernel`, origin `http://127.0.0.1:18765/`, unchanged pinned Unkernel kernel `v0.3.0-261208-e33fa0c`. Requires Borzux System **v0.1.5-alpha**. Source candidate, not a built or device-verified APK.
 
 ## Why RC1 failed
 - Real diagnostic: `usermod: user user is currently used by process 174`.
@@ -20,11 +20,11 @@ VersionCode 12, application ID `dev.madshei.unkernel`, origin `http://127.0.0.1:
 The first-run bootstrap permits original `user` without a password until setup; if migration fails it retains the recovery account's previous sudo policy. This is guest login protection on cold boot, not disk encryption, a secure Android-host boundary, or a full Liquid Glass login page. An already authenticated suspended session is not relocked. Do not treat the feature as production security until the actual guest/Android tests pass.
 
 ## Build order
-1. Push system source to a new `v0.1.4-alpha` branch of `madshei/borzux-system`, build in Actions. The system CI runs real ARM64 chroot migration, PAM console login and sudo authentication on a disposable copy before packing. It rejects a larger image or readback mismatch.
+1. Push system source to a new `v0.1.5-alpha` branch of `madshei/borzux-system`, build in Actions. The system CI runs real ARM64 chroot migration, PAM console login and sudo authentication on a disposable copy before packing. It rejects a larger image or readback mismatch.
 2. Obtain the new Artifact ID and exact ZIP SHA-256 from the successful System run. In Android repo Settings → Secrets and variables → Actions → Variables, update `BORZUX_SYSTEM_ARTIFACT_ID` and `BORZUX_SYSTEM_SHA256`. Keep existing `BORZUX_SYSTEM_TOKEN` secret. The previous v0.1.1 artifact is intentionally rejected.
-3. Push Android source on `v0.2.7-rc4`; build and lint. No tokens in source. For local builds `BORZUX_SYSTEM_ZIP` may point to a downloaded ZIP, with the same digest variable.
+3. Push Android source on `v0.2.7-rc5`; build and lint. No tokens in source. For local builds `BORZUX_SYSTEM_ZIP` may point to a downloaded ZIP, with the same digest variable.
 
-## Local verification performed
+## Historical verification (RC2–RC4; not a new RC5 test claim)
 - Android Java policy, local HTTP, crash summary, synthetic APK packager, README/guest tools, downloader, TypeScript interface fixtures: passed.
 - Atomic account staging, deferral, invalid names, name conflict, failure, pending protection, boot/routing anchors and simulated migration rollback: passed.
 - Real x86_64 isolated chroot using actual shadow `usermod`, `groupmod`, `visudo` and sudo policy: passed. UID/GID, Home data, audio/video/input/users/sudo groups preserved; dedicated NOPASSWD rule removed.
@@ -35,4 +35,4 @@ The first-run bootstrap permits original `user` without a password until setup; 
 SMP, offline local assets, OPFS, application ID/origin, README preservation, single memorial sentence, drawer fixes, profiles, downloads, file transfer and existing diagnostic tools are retained from RC1. Native AudioRecord-to-ALSA streaming, graphical sudo/setup, persistent-storage grant, upgrade across older overlays, TV mode and distro manager require further work. No GitHub push has been performed.
 
 ## RC3 delta
-The verified RC2 device results are retained. RC3 corrects bootstrap sudo validation, pins System v0.1.3 and styles the native login console. RC3 graphical login was only a console frame. RC4 now implements a separate modal over the real PAM console, with the original app icon, actual primary username, masked field, retry state and classic fallback. Biometric authentication, graphical sudo/setup and session re-lock are deferred. RC4 ARM64 build and device validation are pending.
+The verified RC2 device results are retained. RC3 corrects bootstrap sudo validation, pins System v0.1.3 and styles the native login console. RC3 graphical login was only a console frame. RC4 now implements a separate modal over the real PAM console, with the original app icon, actual primary username, masked field, retry state and classic fallback. Biometric authentication, graphical sudo/setup and session re-lock are deferred. RC4 ARM64 and APK builds succeeded and the user confirmed the modal after reboot and rotation. See RC5-STABILITY.md for the new candidate and its independently executed local tests.

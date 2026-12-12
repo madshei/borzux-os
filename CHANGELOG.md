@@ -1,3 +1,11 @@
+## v0.2.7 RC5 — Login branding, UTF-8 and suspend stability
+
+- Retain the real Mountain B logo and remove Debian branding from the login modal only; Debian remains the bundled operating system.
+- Require System v0.1.5-alpha with UTF-8 default locale and Zsh startup normalization.
+- Use an adaptive 30–90 second snapshot commit budget; keep upstream transaction abort/rollback and pre-login suspend guard.
+- Preserve PAM, sudo policy, offline boot, kernel and disk format. Native audio bridge is not yet implemented.
+- VersionCode 13. ARM64 and Android builds and device regression tests are pending.
+
 ## v0.2.7 RC4 — Glass login dialog
 
 - Separate modal over console with actual bundled Borzux logo, Debian branding, primary account selector, masked password and retry status.

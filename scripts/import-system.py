@@ -2,13 +2,13 @@
 """Import the exact verified Borzux System CI artifact; regenerate distro metadata."""
 import hashlib,json,os,pathlib,re,shutil,sys,zipfile
 PIN=os.environ.get('BORZUX_SYSTEM_SHA256','').removeprefix('sha256:').lower()
-VERSION='0.1.4-alpha'
+VERSION='0.1.5-alpha'
 REF='v0.3.0-261208-e33fa0c'
 REQUIRED={'debian.erofs','alpine.erofs','unkernel.wasm','unkernel-up.wasm.gz','unkernel-smp.wasm.gz','upstream-distros.json','virgl.mjs','virgl.wasm','kwvk-naga.wasm'}
 def digest(f):
  return hashlib.file_digest(f,'sha256').hexdigest()
 def load(archive,out):
- if not re.fullmatch(r"[0-9a-f]{64}",PIN): raise ValueError("Set BORZUX_SYSTEM_SHA256 to the trusted v0.1.4 artifact digest")
+ if not re.fullmatch(r"[0-9a-f]{64}",PIN): raise ValueError("Set BORZUX_SYSTEM_SHA256 to the trusted v0.1.5 artifact digest")
  with archive.open('rb') as f:
   if digest(f)!=PIN: raise ValueError('System archive SHA256 mismatch')
  with zipfile.ZipFile(archive) as z:

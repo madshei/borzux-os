@@ -2,7 +2,7 @@
 
 Beyond the Kernel
 
-Version 0.2.7 RC4 — Created by Madshei. Powered by Unkernel.
+Version 0.2.7 RC5 — Created by Madshei. Powered by Unkernel.
 
 - Desktop settings manage CPU, RAM, swap and the persistent disk.
 - The kernel and base Debian image are bundled. Extra apps install on demand.

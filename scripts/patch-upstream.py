@@ -201,3 +201,11 @@ patch('web/src/boot.ts', [
  ('KW.suspend = async ({ hold = false } = {}) => {', 'KW.suspend = async ({ hold = false } = {}) => {\n\t\tif (cfg.guest === "debian" && !borzuxSessionReady && !resumed) throw new Error("Finish Linux login before suspending");'),
  ('running: running && !!vm && !ended() && isRunning(ui$().get()) && !suspending,', 'running: running && !!vm && !ended() && isRunning(ui$().get()) && !suspending && (cfg.guest !== "debian" || borzuxSessionReady || !!resumed),'),
 ])
+
+# RC5: bounded adaptive commit budget. Preserve upstream abort/cleanup semantics.
+patch('web/src/boot.ts', [
+ ('const SUSPEND_COMMIT_MS = 20000;', 'let borzuxCommitMs = 30000;'),
+ ('commitTimeoutMs: SUSPEND_COMMIT_MS,', 'commitTimeoutMs: borzuxCommitMs,'),
+ ('tStored = performance.now() - t0;', 'tStored = performance.now() - t0;\n\t\t\t\tborzuxCommitMs = Math.min(90000, Math.max(30000, Math.ceil((tStored - tSnap) * 2 + 5000)));'),
+ ('if (ended()) throw e;\n\t\t\t// Refused before the copy', 'if (ended()) throw e;\n\t\t\tif (e instanceof SnapshotCommitError && /timeout|did not finish/i.test(String(e) + " " + String(e.cause))) { borzuxCommitMs = Math.min(90000, borzuxCommitMs + 15000); ui.hostLog(`[host] next snapshot commit budget: ${borzuxCommitMs} ms`); }\n\t\t\t// Refused before the copy'),
+])

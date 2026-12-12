@@ -1,10 +1,10 @@
-# Borzux OS v0.2.7 RC4
+# Borzux OS v0.2.7 RC5
 
-Build Borzux System v0.1.4 Alpha first. See [release notes and exact build configuration](docs/V027-RELEASE.md).
+Build Borzux System v0.1.5 Alpha first. See [release notes and exact build configuration](docs/V027-RELEASE.md).
 
-## Status — v0.2.7 RC4
+## Status — v0.2.7 RC5
 
-RC2 and RC3 were reported working on Android 12, including account migration, real PAM and sudo, offline boot, persistence and fixed-name retries. RC3 only styled the console. RC4 adds an actual modal login dialog with the bundled Mountain B app logo, the guest-provided primary username and a masked password field. The dialog forwards input to the existing hvc0 PAM login, never grants access itself. RC4 requires CI and device acceptance. See [authentication roadmap](docs/AUTH-ROADMAP.md).
+RC4 was reported working on Android 12, including a separate glass login modal and rotation. RC5 removes the Debian logo/text from the modal, retains the original app logo and PAM console integration, sets a UTF-8 default in System v0.1.5 and adapts snapshot commit timeouts. CI and device tests are pending for RC5. Native AudioRecord streaming is deferred. See [RC5 details](docs/RC5-STABILITY.md) and [authentication roadmap](docs/AUTH-ROADMAP.md).
 
 ## What changed in 0.2.1
 
@@ -34,7 +34,7 @@ python3 scripts/verify-apk.py app/build/outputs/apk/debug/app-debug.apk
 gradle --no-daemon :app:lintDebug
 ```
 
-The local build requires Python 3.11+, Git, curl, Node 24, pnpm 12.14.0, JDK 17, Gradle 8.9, Android SDK 35 and network access to the pinned upstream and dependency repositories. AndroidX WebKit is now pinned to 1.18.0. Check dependency/SDK compatibility in CI. The generated `app/src/main/assets/runtime/` is deliberately ignored by Git. GitHub Actions creates it, compiles, checks asset sizes and SHA-256 hashes, uploads `Borzux-OS-v0.2.7-rc4` and runs lint. The local tests in this delivery do not compile Android UI classes or run actual guest Linux; no installable APK is included.
+The local build requires Python 3.11+, Git, curl, Node 24, pnpm 12.14.0, JDK 17, Gradle 8.9, Android SDK 35 and network access to the pinned upstream and dependency repositories. AndroidX WebKit is now pinned to 1.18.0. Check dependency/SDK compatibility in CI. The generated `app/src/main/assets/runtime/` is deliberately ignored by Git. GitHub Actions creates it, compiles, checks asset sizes and SHA-256 hashes, uploads `Borzux-OS-v0.2.7-rc5` and runs lint. The local tests in this delivery do not compile Android UI classes or run actual guest Linux; no installable APK is included.
 
 ## Upgrade and storage precautions
 

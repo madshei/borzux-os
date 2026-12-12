@@ -33,6 +33,7 @@ with tempfile.TemporaryDirectory() as temp:
         feed('Password: '); assert d.count()==0
         feed('\r\nBORZUX_LOGIN_REQUIRED madshei\r\n'); assert d.is_visible(); assert field.is_disabled()
         assert page.locator('#borzux-login-user').input_value()=='madshei'; assert d.locator('option').count()==1
+        assert d.locator('.borzux-login-distro').count()==0 and 'Debian' not in d.inner_text()
         feed('Welcome to Debian\r\nPass'); assert field.is_disabled(); feed('word: '); assert field.is_enabled()
         page.wait_for_function("document.querySelector('.borzux-login-logo')?.naturalWidth === 512")
         assert page.evaluate('window.login.isBlockingConsole()')
