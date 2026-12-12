@@ -1,7 +1,7 @@
-name: Borzux Native Dev1
+name: Borzux Native Dev2
 on:
   push:
-    branches: [native-dev1]
+    branches: [native-dev2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,17 +31,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
         run: gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$RUNNER_TEMP/system.zip"
-      - name: Boot real Debian without a browser on CI
+      - name: Verify EXT4 persistence across two Debian boots
         run: SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
       - name: Build ARM64 Android app
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev1.apk
-          python3 runtime/verify.py Borzux-Native-dev1.apk
-          sha256sum Borzux-Native-dev1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev2.apk
+          python3 runtime/verify.py Borzux-Native-dev2.apk
+          sha256sum Borzux-Native-dev2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev1
-          path: native-dev1/Borzux-Native-dev1.apk
+          name: Borzux-Native-dev2
+          path: native-dev1/Borzux-Native-dev2.apk
           if-no-files-found: error

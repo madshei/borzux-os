@@ -1,51 +1,55 @@
-import { Kernel } from './js/core/kernel.ts';
-import {openSync, fstatSync, readSync, readFileSync, closeSync} from 'node:fs';
+import {Kernel} from './js/core/kernel.ts';
+import {openSync,fstatSync,readSync,readFileSync,closeSync} from 'node:fs';
 import {TextDecoder} from 'node:util';
+import {openData} from './disk.mjs';
+import {lineDisplay} from './console.mjs';
 
-globalThis.bootBorzux = function(dir) {
- const W = WebAssembly;
- if (typeof W.Suspending !== 'function' || typeof W.promising !== 'function')
-   throw Error('JSPI unavailable in Node '+process.version);
- let output = '', tail = '', ended = false, wizard = false, tested = false;
- const decoder = new TextDecoder();
- const put = s => {output=(output+s).slice(-65536);};
- const log = line => put('\n[host] '+line+'\n');
- log('Node '+process.version+' / V8 '+process.versions.v8+' / JSPI OK');
- const module = new W.Module(readFileSync(dir+'/kernel.wasm'));
- log('Unkernel UP / '+W.Module.imports(module).length+' imports / 512 MiB');
- const fd = openSync(dir+'/debian.erofs','r');
- const disk = {
-  size:fstatSync(fd).size, flags:1, readOnly:true,
-  read(offset,views) {
-   for(const v of views) {
-    for(let i=0;i<v.length;){
-     const n=readSync(fd,v,i,v.length-i,offset);
-     if(!n)throw Error('Short EROFS read');
-     offset+=n; i+=n;
+globalThis.bootBorzux=function(dir,memoryMiB=512){
+ if(![256,384,512,768,1024].includes(memoryMiB))throw Error('Invalid RAM preset');
+ const W=WebAssembly;
+ if(typeof W.Suspending!=='function'||typeof W.promising!=='function')throw Error('Missing JSPI');
+ let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false;
+ const decoder=new TextDecoder(),screen=lineDisplay();
+ const log=s=>screen.feed('\n[host] '+s+'\n');
+ log('Node '+process.version+' / JSPI OK / '+memoryMiB+' MiB');
+ const module=new W.Module(readFileSync(dir+'/kernel.wasm'));
+ const data=openData(dir,module,log);
+ let fd,vm;
+ function finish(result){
+  if(ended)return;
+  ended=true;
+  try{data.close();clean=remounted&&result.kind==='halt'&&!data.failed}
+  catch(e){log('Final disk flush failed: '+e.message)}
+  finally{if(fd!==undefined)closeSync(fd)}
+  log('Exit '+result.kind+' '+(result.reason||''));
+ }
+ try{
+  fd=openSync(dir+'/debian.erofs','r');
+  const base={size:fstatSync(fd).size,flags:1,readOnly:true,
+   read(off,views){for(const v of views)for(let i=0;i<v.length;){
+    const n=readSync(fd,v,i,v.length-i,off);
+    if(!n)throw Error('Short EROFS read');i+=n;off+=n;
+   }},write(){throw Error('Read-only base')}};
+  vm=new Kernel({module,cpus:1,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
+   disks:[base,data],log,onStage:stage=>log(stage),write(bytes){
+    const s=decoder.decode(bytes,{stream:true});
+    screen.feed(s);tail=(tail+s).slice(-2048);
+    if(tail.includes('BORZUX_SESSION_READY'))ready=true;
+    if(tail.includes('kw-shutdown: /data is clean'))remounted=true;
+    if(tail.includes('zsh-newuser-install')&&tail.includes('keys in parentheses ---')){
+     tail='';setTimeout(()=>{if(!ended)vm.sendInput('0')},40);
     }
-   }
-  },write(){throw Error('Read-only base');}
- };
- const vm = new Kernel({module,cpus:1,memoryMiB:512,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
-  disks:[disk],log,onStage:stage=>log(stage),
-  write(bytes){
-   const s=decoder.decode(bytes,{stream:true});
-   put(s);tail=(tail+s).slice(-2048);
-   // Only the disposable blank image runs this one-time Zsh setup.
-   if(!wizard && tail.includes('zsh-newuser-install') && tail.includes('keys in parentheses ---')){
-    wizard=true; setTimeout(()=>{if(!ended)vm.sendInput('0')},50);
-   }
-   if(!tested && /borzux% /.test(tail)){
-    tested=true;
-    setTimeout(()=>{if(!ended)vm.sendInput("uname -sr; uname -m; id -u; cat /etc/debian_version; printf 'BX_%s\\n' READY\r")},100);
-   }
-  }});
- function finish(reason){if(!ended){ended=true;closeSync(fd);log(reason)}}
- globalThis.bx={
-  drain(){const s=output;output='';return s},
-  send(s){if(!ended)vm.sendInput(s)},
-  stop(){if(!ended)vm.stop()},
-  get ended(){return ended}
- };
- vm.boot().then(r=>finish('Exit '+JSON.stringify(r)),e=>finish('Boot error '+String(e)));
+   }});
+  globalThis.bx={
+   drain:screen.drain,send(s){if(!ended)vm.sendInput(s)},
+   get ready(){return ready},get ended(){return ended},get clean(){return clean},
+   get failed(){return data.failed},
+   sync(){if(ended||syncing)return;syncing=true;
+    vm.requestSync({timeout:8000}).then(ok=>{if(!ended)log(ok&&!data.failed?'Disk sync acknowledged':'Sync not confirmed')})
+     .catch(e=>log(String(e))).finally(()=>{syncing=false})},
+   prepareExit(){vm.requestSync({timeout:3000}).finally(()=>{globalThis.saved=true})},
+   stop(){if(!ended)vm.stop()}
+  };
+  vm.boot().then(finish,e=>finish({kind:'error',reason:String(e)}));
+ }catch(e){finish({kind:'error'});throw e}
 };

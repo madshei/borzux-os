@@ -1,28 +1,33 @@
-# Borzux Native • 0.3.0 dev1
+# Borzux Native • 0.3.0 dev2
 
-This standalone Android application boots a disposable Linux console using Javet Node/V8, JSPI and the existing Unkernel UP WebAssembly kernel. There is no WebView, browser permission, localhost server, OPFS or network permission in its app code. Only native-dev1/ is built by the included workflow. Older Android files in the parent checkout belong to RC6 and are outside the build. The separate dev.borzux.lab package never opens the RC6 app's data.
+The Android module remains in native-dev1/ so it can build from the existing project. This branch builds dev2 of dev.borzux.lab (versionCode 2) separately from RC6. Installing over dev1 requires matching signing keys. GitHub-hosted debug builds may use different keys. Uninstalling or clearing data removes this app's private disk. Keep important files elsewhere.
 
-## Install the source on a new branch
+## Storage and power
 
-From a clean checkout of madshei/borzux-os at v0.2.7-rc6-dev2, create branch native-dev1. Extract the archive at the repository root, including the hidden .github directory. The sole existing file replaced on that branch is .github/workflows/android.yml. Commit that workflow and the native-dev1 directory together. Push the branch. Keep the existing BORZUX_SYSTEM_TOKEN with read access to System Actions. Avoid merging this workflow over the RC6 branch.
+The first boot expands the embedded Unkernel KWSPARS1 seed to a sparse 4 GiB EXT4 image in noBackupFilesDir. The host opens /dev/wda read-only and the guest mounts /dev/wdb at /data. Only written blocks occupy physical space. Deleting files inside Linux may not return space to Android. A Java file lock prevents concurrent boots. Wrong-sized disks or an invalid EXT4 magic number stop boot without replacing the disk. These checks do not repair damaged filesystems. The app does not import RC6 data.
 
-The workflow checks System artifact 16619926008 against its exact SHA-256, extracts the read-only Debian EROFS and uniprocessor kernel, pins upstream commit e33fa0cd7c874eda0f3d586eb58832b14ccea7b1 and bundles the kernel host. Artifact expiration was reported as 2027-01-11 UTC. Archive the original Actions ZIP before expiration. For a local build run the commands below from this directory with Node 24, Python 3.11+, JDK 17, Gradle 8.9, Android SDK 35 and access to build dependencies.
+At an idle shell choose Power → Power off. This types sync && sudo -n poweroff in the guest. Wait for Clean shutdown before closing. If sudo needs authentication the noninteractive request fails. Do not enter credentials in this line console. Sync alone requests a guest flush. Background sync and Activity teardown are best effort and cannot guarantee data survival after a forced stop. Android can kill the process without warning. The console is a line display with basic cursor controls, not a full terminal emulator.
 
-```bash
-SYSTEM_ZIP=/absolute/path/to/Borzux-System-v0.1.6-alpha.zip bash runtime/build.sh
-gradle --no-daemon :app:assembleDebug :app:lintDebug
-python3 runtime/verify.py app/build/outputs/apk/debug/app-debug.apk
+## Device test
+
+Boot with 512 MiB. Run the first group, shut down cleanly, select 384 MiB and boot again. Run the second group. Check that the marker survived, the requested memory changed and the prompt does not repeat the first character.
+
+```sh
+df -h /data /
+echo dev2 > ~/native-check
+free -m
+# After clean shutdown and a new boot
+cat ~/native-check
+free -m
 ```
 
-## Acceptance on Android
+App PSS estimates Android process memory separately from Linux free. 256 through 1024 MiB are selectable subject to an Android memory check. One CPU, offline guest, no desktop or microphone yet. The initial account has bootstrap privileges. Use only for testing.
 
-Install the native debug APK alongside RC6 on an ARM64 Android 10+ phone. Tap Boot. The app copies about 147 MiB of assets to private storage and requests 512 MiB of guest RAM. Confirm JSPI OK, Linux boot output and BX_READY after the shell reports the kernel, ARM architecture, UID and Debian version. Type a short command such as pwd and tap Send, then test Ctrl+C and Stop. Test a second boot. A successful CI Linux smoke test alone does not establish Android compatibility.
+## Build and verification
 
-This is a simple line console with limited control sequence handling. It automatically answers 0 only at the bundled Zsh first-use wizard and sends version checks at the fresh prompt. Commands use the guest's fresh user account with the image's initial privileges. Do not use secrets or untrusted code. Stop discards the session. There is no writable data disk, account migration, graphical desktop, audio, guest network, SMP or suspend support yet. The app does not import RC6 accounts. A process crash in the embedded engine can end the app. Launch RC6-dev2 again at any time.
+The native-dev2 workflow fetches System ZIP 16619926008 and verifies its SHA-256. It pins Unkernel e33fa0cd7c874eda0f3d586eb58832b14ccea7b1 and runs two real guest boots on Linux before building the APK. For local builds run SYSTEM_ZIP=/absolute/path/system.zip bash runtime/build.sh then gradle --no-daemon :app:assembleDebug :app:lintDebug. Use Node 24, Python 3.11+, JDK 17, Gradle 8.9 and Android SDK 35. The host tests only use a temporary directory. They do not prove Android behavior.
 
-## Provenance and local evidence
-
-The tested Linux host used Node 24.24.0 and the pinned core TypeScript source without a browser. Two source-host smoke runs passed. The bundled CJS build, Javet runtime and Android APK still require CI and device tests. See HOST-TEST.txt. No generated kernel, root filesystem, Javet library or upstream source tree is redistributed in this source patch. Before distributing an APK review third-party licenses and corresponding source obligations for Unkernel, Linux, Debian and Javet.
+The Linux fixture can print a sudo hostname lookup warning because the pinned guest has no mapping for borzux. The shutdown assertion checks the EXT4 read-only transition and halt. The build remains experimental. Review licenses and corresponding source obligations before distribution.
 
 - https://github.com/pithings/unkernel/tree/e33fa0cd7c874eda0f3d586eb58832b14ccea7b1
 - https://github.com/madshei/borzux-system/actions/runs/48981794190
