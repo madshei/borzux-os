@@ -66,6 +66,7 @@ async function boot(cpus,online,gb,previous,apt=false){
    const next=bx.frame();assert.ok(next.length>100&&next!==frame);frame=next;
   }
   bx.tap(432,720);await until('Desktop closed');
+  for(let retry=0;retry<100&&bx.frame()!=='-';retry++)await wait(20);
   assert.equal(bx.frame(),'-');
   console.log('PASS desktop pixels, tablet, drawer, details, files, users, exit and secondary shell');
  }

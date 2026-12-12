@@ -109,5 +109,7 @@ while(1){
         last;
     }
 }
+close $fb if defined fileno($fb);
+close $pad if defined fileno($pad);
 print "Desktop closed\n";
 __DATA__
