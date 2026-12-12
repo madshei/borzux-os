@@ -29,7 +29,7 @@ jobs:
           gradle-version: '8.9'
       - name: Fetch pinned System ZIP
         env:
-          GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN }}
+          GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
         run: gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$RUNNER_TEMP/system.zip"
       - name: Boot real Debian without a browser on CI
         run: SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
