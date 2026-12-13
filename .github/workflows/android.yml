@@ -31,9 +31,12 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/FollowState.java tests/FollowStateTest.java
           java -ea -cp "$RUNNER_TEMP" dev.borzux.lab.FollowStateTest
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Prepare desktop artwork tools
         run: |
-          python3 -m pip install Pillow==11.3.0 numpy==2.2.6
+          python3 -m pip install --only-binary=:all: Pillow==11.3.0 numpy==2.2.6
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || sudo apt-get install -y fonts-dejavu-core
       - name: Fetch pinned System ZIP
         env:
