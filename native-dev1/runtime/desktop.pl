@@ -11,6 +11,28 @@ sub block {
 my $font=block(95*12*25);
 my @pages=map {block(480*800*4)} 1..6;
 my @badges=(block(2704),block(2704));
+my $bar=block(480*80*4);
+my $bridge=block(unpack('V',block(4)));
+my @xpkgs=qw(xvfb xauth xdotool x11-apps xfonts-base);
+my $xready=!grep { !-x "/usr/bin/$_" } qw(Xvfb xvfb-run xauth xdotool xcalc);
+my $xerror=0;
+sub launch_x {
+    require File::Temp;
+    my $tmp=File::Temp->newdir('/tmp/bx-x11-XXXXXXXX');
+    my $dir="$tmp";
+    open my $script,'>',"$dir/bridge.pl" or die "X11 session: $!";
+    print $script $bridge;
+    close $script or die "X11 write: $!";
+    sysseek($fb,0,0) or die "fb seek: $!";
+    my $blank=("\0" x (480*720*4)).$bar;
+    syswrite($fb,$blank)==length($blank) or die "fb write: $!";
+    print "X11 opening private display\n";
+    my $rc=system('/usr/bin/xvfb-run','-a','-e','/dev/stderr','-s',
+        "-screen 0 480x720x24 -fbdir $dir -nolisten tcp -noreset -extension GLX",
+        '/usr/bin/perl',"$dir/bridge.pl",$dir,'xcalc');
+    $xerror=$rc!=0;
+    print "X11 closed status=$rc\n";
+}
 my @pkg=qw(PACKAGES);
 my @exe=qw(BINARIES);
 my @installed=map { -x "/usr/bin/$_" ? 1:0 } @exe;
@@ -52,7 +74,8 @@ sub draw {
             'CPUs     '.firstline('/sys/devices/system/cpu/online'),
             'Memory   '.int($ram/1024).' MiB',
             'User     '.getpwuid($>),'Home     '.$ENV{HOME},
-            'Host     '.firstline('/proc/sys/kernel/hostname'));
+            $xerror?'X11 failed - check Terminal':'Host     '.firstline('/proc/sys/kernel/hostname'),
+            $xready?'Open X11 Calculator':$online?'Set up X11 Calculator':'X11 needs network for setup');
     }elsif($page==1){
         for my $i(0..11){
             my $x=100+104*($i%4);
@@ -86,7 +109,7 @@ sub draw {
         endpwent();
     }
     @rows=(@rows[0..6],'+ '.(@rows-7).' more in Terminal') if @rows>8;
-    for my $i(0..$#rows){label($page==4 && $i==7 && $online ? 126:48,237+45*$i,$rows[$i])}
+    for my $i(0..$#rows){label($page==0 && $i==7 ? 240-length($rows[$i])*6 : $page==4 && $i==7 && $online ? 126:48,237+45*$i,$rows[$i])}
     sysseek($fb,0,0) or die "seek: $!";
     for(my $i=0;$i<length $frame;){
         $i+=syswrite($fb,$frame,length($frame)-$i,$i) || die "draw: $!";
@@ -102,7 +125,21 @@ while(1){
     $x=int($v*480/32768) if $type==3 && $code==0;
     $y=int($v*800/32768) if $type==3 && $code==1;
     next unless $type==1 && $code==272 && $v==1;
-    if($y>=674 && $y<=782){
+    if($current==0 && $y>=532 && $y<=592 && $x>=43 && $x<=437){
+        if($xready){eval{launch_x()};if($@){warn $@;$xerror=1}draw(0)}
+        elsif($online){
+            close $fb;close $pad;
+            open STDIN,'<','/dev/tty' or die "No interactive terminal";
+            print "Install @xpkgs from Debian? Type yes to update APT and install: ";
+            my $answer=<STDIN>;
+            if(defined $answer && $answer eq "yes\n"){
+                system('sudo','-n','apt-get','update')==0 or die "APT update failed";
+                system('sudo','-n','apt-get','install','--no-install-recommends',@xpkgs)==0 or die "Installation stopped";
+                print "Reopen Desktop and tap Open X11 Calculator.\n";
+            }
+            last;
+        }
+    }elsif($y>=674 && $y<=782){
         my $tab=int($x/96);
         last if $tab==4;
         draw($tab);

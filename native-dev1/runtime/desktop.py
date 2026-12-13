@@ -29,6 +29,8 @@ for page,title in enumerate(['System','Apps','Home files','Accounts','App detail
     text(30,86,title,48,True)
     text(33,154,['Debian   /   Machine overview','12 essentials   ·   ↓  Available to install','Visible items in your home folder','*  Current Linux session','Debian packages   /   arm64','Debian packages   /   arm64'][page],19)
     glass(im,(20,204,460,614),38,'#07152f',.55 if page!=1 else .36,12,.85)
+    if page==0:
+        glass(im,(43,532,437,592),30,'#155ab0',.67,4)
     if page==5:
         glass(im,(43,532,437,592),30,'#155ab0',.67,4)
     if page==1:
@@ -82,5 +84,14 @@ for sym,color in [('↓','#afe5ff'),('✓','#81ffcb')]:
     dc.ellipse((1,1,24,24),fill=color)
     dc.text((13,12),sym,font=font(17,'-Bold'),fill='#0a1c38',anchor='mm')
     disk.extend(icon.tobytes('raw','BGRA'))
+bar=wall.crop((0,720,480,800))
+glass(bar,(304,10,470,70),28,'#192956',.73,5)
+d=ImageDraw.Draw(bar)
+d.text((20,40),'X11   /   Calculator',font=font(19,'-Bold'),fill='white',anchor='lm')
+d.text((387,40),'Close   ×',font=font(20,'-Bold'),fill='white',anchor='mm')
+disk.extend(bar.tobytes('raw','BGRX'))
+script=(root/'x11.pl').read_bytes()
+disk.extend(len(script).to_bytes(4,'little'))
+disk.extend(script)
 disk.extend(bytes(-len(disk)%4096))
 Path(sys.argv[1]).write_bytes(disk)

@@ -81,11 +81,36 @@ async function boot(cpus,online,gb,previous,apt=false){
  if(apt){
   send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
   send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
-  send("a update && a install -y --no-install-recommends hello && hello && echo APT_'PASS' || echo APT_'FAIL'");
-  await until(/\nAPT_(PASS|FAIL)\n/,360);
+  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base && hello && echo APT_'PASS' || echo APT_'FAIL'");
+  await until(/\nAPT_(PASS|FAIL)\n/,1100);
   console.log(screen.slice(-1600));
   assert.ok(screen.includes('\nAPT_PASS\n'));
   console.log('PASS signed APT update, install and execution via direct backend');
+  await until(/APT_PASS\nborzux% $/);
+
+  send("sudo -n cat /dev/wdc | /usr/bin/perl");
+  await until(/Borzux desktop page 0\n$/);
+  bx.tap(210,560);
+  await until('X11 first frame',100);
+  await wait(1800);
+  let frame=Buffer.from(bx.frame(),'base64');
+  assert.equal(frame.length,480*800*4);
+  const top=f=>f.subarray(0,480*150*4);
+  let changed=false;
+  for(const x of [235,332,145,425]){
+   bx.tap(x,560);
+   await wait(1700);
+   const next=bx.frame();
+   if(next.length>100 && !top(frame).equals(top(Buffer.from(next,'base64')))){changed=true;break}
+  }
+  await until('X11 pointer delivered');
+  assert.ok(changed,'X11 calculator readout did not change');
+  bx.tap(396,759);
+  await until('X11 closed status=0');
+  await until(/X11 closed status=0\nBorzux desktop page 0\n$/);
+  bx.tap(432,720);
+  await until(/Desktop closed\nborzux% $/);
+  console.log('PASS X11 xcalc guest launch, readout change after tap, return to shell');
  }
  bx.sync();await until('Disk sync acknowledged');
  send('sync && sudo -n poweroff');await until(null);
