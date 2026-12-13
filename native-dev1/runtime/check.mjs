@@ -58,7 +58,8 @@ async function boot(cpus,online,gb,previous,apt=false){
    await until('\nADDED_OK\n');
   }
   send("borzux-users --list | grep '^bxguest ' && test -d /home/bxguest && sudo -n -iu bxguest id -un");
-  await until('\nbxguest\n');
+  // sudo can flush queued input when restoring its tty after the child exits.
+  await until(/\nbxguest\nborzux% $/);
   send("sudo -n cat /dev/wdc | /usr/bin/perl");
   await until('Borzux desktop page 0');
   assert.match(bx.diagnostics(),/fb0 480x800/);
@@ -70,7 +71,7 @@ async function boot(cpus,online,gb,previous,apt=false){
    await until('Borzux desktop page '+page);
    const next=bx.frame();assert.ok(next.length>100&&next!==frame);frame=next;
   }
-  bx.tap(432,720);await until('Desktop closed');
+  bx.tap(432,720);await until(/Desktop closed\nborzux% $/);
   for(let retry=0;retry<100&&bx.frame()!=='-';retry++)await wait(20);
   assert.equal(bx.frame(),'-');
   assert.match(bx.diagnostics(),/fb0 detached/);
