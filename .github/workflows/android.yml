@@ -44,6 +44,20 @@ jobs:
         run: gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$RUNNER_TEMP/system.zip"
       - name: Verify SMP, offline boot, EXT4 and signed Debian APT
         run: TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
+      - name: Export only the CI calculator frames
+        run: |
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import os
+          for p in Path(os.environ['RUNNER_TEMP']).glob('x-*.rgba'):
+              Image.frombytes('RGBA',(480,800),p.read_bytes()).save(p.with_suffix('.png'))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X11-calculator-frames
+          path: ${{ runner.temp }}/x-*.png
+          if-no-files-found: error
       - name: Build ARM64 Android app
         env:
           BX_STORE_B64: ${{ secrets.BX_STORE_B64 }}

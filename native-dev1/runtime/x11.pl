@@ -3,11 +3,11 @@ use strict;
 use warnings;
 $|=1;
 die "Unprivileged X11 session required" unless $> && $ENV{DISPLAY};
-my ($dir,$app)=@ARGV;
+my ($dir,$app,$fbfd,$padfd)=@ARGV;
 my ($w,$h)=(480,720);
 my $size=$w*$h*4;
-open my $fb,'>','/dev/fb0' or die "fb0: $!";
-open my $tablet,'<','/dev/input/event2' or die "tablet: $!";
+open my $fb,'>&=',$fbfd or die "fb0: $!";
+open my $tablet,'<&=',$padfd or die "tablet: $!";
 sub read_exact {
     my ($fd,$bytes)=@_;
     my $out='';
@@ -39,7 +39,7 @@ sub stop_client {
         kill 'KILL',$pid;waitpid($pid,0);
     }
 }
-END {stop_client()}
+END {local $?;stop_client()}
 local $SIG{TERM}=local $SIG{INT}=sub{die "X11 stopped\n"};
 print "X11 starting $app\n";
 my ($x,$y,$last,$started,$count)=(0,0,'',time,0);

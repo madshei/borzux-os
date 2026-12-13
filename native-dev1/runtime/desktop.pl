@@ -1,8 +1,14 @@
 use strict;
 use warnings;
 die "Run as your Linux account\n" unless $>;
-open my $fb,'>','/dev/fb0' or die "fb0: $!";
-open my $pad,'<','/dev/input/event2' or die "tablet: $!";
+# kwfb is exclusive. Pass the original descriptors across xvfb-run rather
+# than opening a second framebuffer and racing the desktop for its tablet.
+my ($fb,$pad);
+{
+local $^F=32;
+open $fb,'>','/dev/fb0' or die "fb0: $!";
+open $pad,'<','/dev/input/event2' or die "tablet: $!";
+}
 sub block {
     my ($n)=@_; my $s='';
     while(length($s)<$n){ read(DATA,$s,$n-length($s),length($s)) or die "Incomplete desktop image" }
@@ -29,7 +35,7 @@ sub launch_x {
     print "X11 opening private display\n";
     my $rc=system('/usr/bin/xvfb-run','-a','-e','/dev/stderr','-s',
         "-screen 0 480x720x24 -fbdir $dir -nolisten tcp -noreset -extension GLX",
-        '/usr/bin/perl',"$dir/bridge.pl",$dir,'xcalc');
+        '/usr/bin/perl',"$dir/bridge.pl",$dir,'xcalc',fileno($fb),fileno($pad));
     $xerror=$rc!=0;
     print "X11 closed status=$rc\n";
 }

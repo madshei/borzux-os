@@ -96,12 +96,17 @@ async function boot(cpus,online,gb,previous,apt=false){
   let frame=Buffer.from(bx.frame(),'base64');
   assert.equal(frame.length,480*800*4);
   const top=f=>f.subarray(0,480*150*4);
+  if(process.env.RUNNER_TEMP)writeFileSync(join(process.env.RUNNER_TEMP,'x-before.rgba'),frame);
   let changed=false;
   for(const x of [235,332,145,425]){
    bx.tap(x,560);
    await wait(1700);
    const next=bx.frame();
-   if(next.length>100 && !top(frame).equals(top(Buffer.from(next,'base64')))){changed=true;break}
+   if(next.length>100 && !top(frame).equals(top(Buffer.from(next,'base64')))){
+    changed=true;
+    if(process.env.RUNNER_TEMP)writeFileSync(join(process.env.RUNNER_TEMP,'x-after.rgba'),Buffer.from(next,'base64'));
+    break;
+   }
   }
   await until('X11 pointer delivered');
   assert.ok(changed,'X11 calculator readout did not change');
