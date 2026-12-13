@@ -1,3 +1,4 @@
+import {shellChannel} from './interactive.mjs';
 import {typeKeys} from './keyboard.mjs';
 import {platform} from './platform.mjs';
 import {Kernel} from './js/core/kernel.ts';
@@ -6,7 +7,7 @@ import {TextDecoder} from 'node:util';
 import {openData} from './disk.mjs';
 import {lineDisplay} from './console.mjs';
 
-globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800){
+globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20){
  if(!Number.isInteger(height)||height<800||height>1120)throw Error('Invalid portrait height');
  if(![1,2,4,6,8].includes(cpus)||typeof online!=='boolean')throw Error('Invalid machine configuration');
  if(![256,384,512,768,1024,1536,2048].includes(memoryMiB))throw Error('Invalid RAM preset');
@@ -17,6 +18,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
  if(typeof W.Suspending!=='function'||typeof W.promising!=='function')throw Error('Missing JSPI');
  let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false;
  const decoder=new TextDecoder(),screen=lineDisplay();
+ const tty=cols?shellChannel(Math.min(240,Math.max(12,cols|0)),Math.min(140,Math.max(4,rows|0)),s=>setTimeout(()=>{if(!ended)vm.sendInput(s)},10)):null;
  const log=s=>screen.feed('\n[host] '+s+'\n');
  log('Node '+process.version+' / JSPI OK / '+memoryMiB+' MiB');
  const module=new W.Module(readFileSync(dir+(cpus>1?'/smp.wasm':'/kernel.wasm')));
@@ -55,7 +57,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     log(stage);
    },write(bytes){
     const s=decoder.decode(bytes,{stream:true});
-    screen.feed(s);tail=(tail+s).slice(-2048);
+    if(tty)tty.feed(s);else screen.feed(s);tail=(tail+s).slice(-2048);
     if(!ready&&tail.includes('BORZUX_SESSION_READY')){ready=true;mark('session')}
     if(tail.includes('kw-shutdown: /data is clean'))remounted=true;
     if(tail.includes('zsh-newuser-install')&&tail.includes('keys in parentheses ---')){
@@ -100,7 +102,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     }
    },
    info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
-   drain:screen.drain,send(s){if(!ended)vm.sendInput(s)},
+   drain:tty?tty.drain:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return !!tty?.idle},send(s){if(!ended){tty?.sent();vm.sendInput(s)}},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},
    get failed(){return data.failed},
    sync(){if(ended||syncing)return;syncing=true;

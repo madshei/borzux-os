@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 die "Run as your Linux account\n" unless $>;
+if(($ARGV[0]//'') eq 'shell'){setup_shell();exit}
 # kwfb is exclusive. Pass the original descriptors to the bridge rather
 # than opening a second framebuffer and racing the desktop for its tablet.
 my ($fb,$pad);
@@ -14,6 +15,8 @@ sub block {
     while(length($s)<$n){ read(DATA,$s,$n-length($s),length($s)) or die "Incomplete desktop image" }
     return $s;
 }
+my $archive=unpack('V',block(4));
+block($archive) if $archive;
 my $font=block(95*12*25);
 my @pages=map {block(480*800*4)} 1..6;
 my @badges=(block(2704),block(2704));
@@ -218,7 +221,7 @@ sub draw {
     print "Borzux desktop page $page\n";
 }
 $|=1;
-draw(0);
+draw(defined $ARGV[1] && $ARGV[1]=~/^[0-3]$/ ? $ARGV[1] : 0);
 my ($x,$y)=(0,0);
 while(1){
     my $event;sysread($pad,$event,24)==24 or last;

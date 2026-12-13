@@ -19,8 +19,8 @@ def wallpaper():
         (570,132,-1.7,[71,36,178],[183,142,255]),
         (655,90,-1.1,[129,43,123],[255,157,189])]:
         z=y-mid-amp*np.sin(x/170+phase)
-        body=np.exp(-np.abs(z)/77)*(z>0)
-        rim=np.exp(-np.abs(z)/13)*.45 + np.exp(-np.abs(z)/1.9)*.54
+        body=np.exp(-np.abs(z)/77)*np.clip(z/3+.5,0,1)
+        rim=np.exp(-np.abs(z)/13)*.45 + np.exp(-np.abs(z)/3.1)*.54
         sky[:]=sky*(1-.64*body[...,None])+body[...,None]*shade+rim[...,None]*edge
     sky*=1-.44*np.exp(-((y-643)/32)**2)[...,None]-.39*np.exp(-((y-164)/33)**2)[...,None]
     fade=np.clip(np.minimum(y,799-y)/105,0,1)
@@ -49,5 +49,5 @@ def glass(im,box,r,tint,opacity=.44,blur=6,shine=1):
           +(.25+.49*np.abs(light))*np.clip(1.42-np.abs(depth-.52),0,1))
     surface+=(255-surface)*np.clip(refl[...,None],0,.94)
     shadow=np.asarray(base)*(1-.33*np.exp(-np.abs(depth+2)/6)[...,None])
-    mask=np.clip(depth+.6,0,1)[...,None]
+    mask=np.clip((depth+1.05)/2.1,0,1)[...,None]
     im.paste(rgb(shadow*(1-mask)+surface*mask),(l,t))

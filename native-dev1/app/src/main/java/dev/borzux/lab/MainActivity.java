@@ -19,11 +19,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private final ArrayBlockingQueue<String> input = new ArrayBlockingQueue<>(16);
+    private final ArrayBlockingQueue<String> input = new ArrayBlockingQueue<>(512);
     private final AtomicBoolean painting = new AtomicBoolean();
     private volatile boolean stopping;
     private Thread worker;
-    private TextView output, status, usage;
+    private TextView status, usage;
     private Button floatingDiag;
     private int screenHeight=800;
     private volatile boolean keyboardReady;
@@ -159,9 +159,21 @@ public final class MainActivity extends Activity {
     private final Integer[] sizes={256,384,512,768,1024,1536,2048};
     private volatile boolean syncRequested;
     private int memory;
-    private TerminalScroll scroll;
-    private Button start, stop, send;
-    private EditText command;
+    private NativeTerminal terminal;
+    private DesktopHome home;
+    private Button start,stop;
+    private volatile boolean shellReady,atPrompt;
+    private int columns,rows;
+    private void type(String s){
+        if(!shellReady || worker==null || stopping)return;
+        if(!input.offer(s))Toast.makeText(this,"Input queue is full",Toast.LENGTH_SHORT).show();
+        else atPrompt=false;
+    }
+    private void prepare(String cmd){if(idle()){type(cmd);terminal.requestFocus();}}
+    private boolean idle(){
+        if(shellReady && atPrompt && input.isEmpty() && !activeFrame)return true;
+        Toast.makeText(this,"Return to an empty shell prompt first",Toast.LENGTH_SHORT).show();return false;
+    }
     private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private TextView line(String message,int size,int color){
         TextView t=new TextView(this); t.setText(message); t.setTextSize(size); t.setTextColor(color);return t;
@@ -174,7 +186,7 @@ public final class MainActivity extends Activity {
         lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(b,lp);return b;
     }
     private void controls(boolean running){
-        deskButton.setEnabled(running);resources.setEnabled(!running);tools.setEnabled(running);start.setEnabled(!running);stop.setEnabled(running);send.setEnabled(running);command.setEnabled(running);
+        deskButton.setEnabled(running);resources.setEnabled(!running);tools.setEnabled(running);start.setEnabled(!running);stop.setEnabled(running);terminal.setEnabled(running);
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -196,7 +208,7 @@ public final class MainActivity extends Activity {
         for(int n:cpuChoices)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         online=getPreferences(MODE_PRIVATE).getBoolean("directNetwork",true);
         resourceSummary();
-        usage=line("DEV 6.6   •   Private EXT4",12,0xffdeedff);usage.setPadding(dp(6),dp(7),dp(4),0);layout.addView(usage);
+        usage=line("DEV 6.8   •   Private EXT4",12,0xffdeedff);usage.setPadding(dp(6),dp(7),dp(4),0);layout.addView(usage);
         status=line((online?"Online":"Offline")+" • Persistent Linux storage",14,0xffabf6ff);
         status.setPadding(0,dp(9),0,dp(9));LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -204,26 +216,20 @@ public final class MainActivity extends Activity {
         Button diag=button(row,"Diagnostics",this::diagnostics);
         diag.setPadding(0,0,0,0);diag.setTextSize(13);layout.addView(row);
 
-        output=line("Boot Debian to open the console. Use Power at an idle shell and wait for clean shutdown.\n\nLine console only. Avoid passwords and private data.",13,0xffdae2ff);
-        output.setSaveEnabled(false);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);
-        output.setPadding(dp(10),dp(10),dp(10),dp(10)); 
-        FrameLayout viewport=new FrameLayout(this);
-        Button latest=new Button(this);
-        latest.setText("↓ Latest");Glass.button(latest,true);
-        scroll=new TerminalScroll(this,output,latest);Glass.console(scroll);
-        viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
-        viewport.addView(latest,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END));
-        layout.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
-        command=new EditText(this);command.setHint("Linux command");command.setSingleLine();Glass.field(command);
-        command.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        command.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
-        command.setOnEditorActionListener((v,a,e)->{submit();return true;});
-        command.setSaveEnabled(false);command.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);LinearLayout.LayoutParams inputRow=new LinearLayout.LayoutParams(-1,-2);
-        inputRow.setMargins(0,dp(7),0,dp(4));layout.addView(command,inputRow);
+        terminal=new NativeTerminal(this,this::type);
+        layout.addView(terminal,new LinearLayout.LayoutParams(-1,0,1));
+        HorizontalScrollView keyScroll=new HorizontalScrollView(this);
+        keyScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout keys=new LinearLayout(this);keyScroll.addView(keys);layout.addView(keyScroll);
+        String[] labels={"Esc","Tab","Ctrl","Alt","←","↓","↑","→"};
+        String[] codes={"\033","\t","","","\033[D","\033[B","\033[A","\033[C"};
+        for(int i=0;i<labels.length;i++){
+            int k=i;Button b=new Button(this);b.setText(labels[i]);Glass.button(b,false);
+            b.setOnClickListener(v->{if(k==2)terminal.sendControlKey();else if(k==3)type("\033");else type(codes[k]);});
+            keys.addView(b,new LinearLayout.LayoutParams(dp(54),dp(40)));
+        }
         LinearLayout buttons=new LinearLayout(this);layout.addView(buttons);
         start=button(buttons,"Boot",this::boot);
-        send=button(buttons,"Send",this::submit);
-        button(buttons,"Ctrl+C",()->{if(!stopping && worker!=null)input.offer("\003");});
         stop=button(buttons,"Power",this::power);
         FrameLayout root=new FrameLayout(this);
         root.addView(layout);
@@ -254,6 +260,9 @@ public final class MainActivity extends Activity {
             return true;
         });
         root.addView(desktop,new FrameLayout.LayoutParams(-1,-1));
+        home=new DesktopHome(this,this::openTab);
+        root.addView(home,new FrameLayout.LayoutParams(-1,-1));
+        home.setVisibility(View.GONE);
         floatingDiag=new Button(this);Glass.button(floatingDiag,false);
         floatingDiag.setText("Diag");floatingDiag.setAllCaps(false);floatingDiag.setTextSize(12);
         floatingDiag.setContentDescription("Diagnostics");floatingDiag.setPadding(0,0,0,0);
@@ -268,19 +277,31 @@ public final class MainActivity extends Activity {
     }
     private void showDesktop(){
         getSystemService(android.view.inputmethod.InputMethodManager.class)
-            .hideSoftInputFromWindow(command.getWindowToken(),0);
-        command.clearFocus();
+            .hideSoftInputFromWindow(terminal.getWindowToken(),0);
+        terminal.clearFocus();home.setVisibility(View.GONE);
         immersive(true);desktop.setVisibility(View.VISIBLE);floatingDiag.setVisibility(View.VISIBLE);
     }
     private void desktopMenu(){
         if(activeFrame){showDesktop();return;}
+        if(!idle())return;
+        if(getPreferences(MODE_PRIVATE).getBoolean("desktopStarted",false)){showHome();return;}
         Glass.show(new AlertDialog.Builder(this).setTitle("Start Linux desktop?")
-            .setMessage("Use the primary account at an idle Debian prompt. Terminal in the dock ends this preview. Back shows the console while the desktop runs.")
+            .setMessage("Open the desktop for this Debian account.")
             .setPositiveButton("Start",(d,w)->{
-                if(worker!=null && command.length()==0 && input.isEmpty() && !activeFrame)
-                    input.offer("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+"\r");
-                else Toast.makeText(this,"Clear input and wait for an idle prompt",Toast.LENGTH_SHORT).show();
+                getPreferences(MODE_PRIVATE).edit().putBoolean("desktopStarted",true).apply();
+                showHome();
             }).setNegativeButton("Cancel",null));
+    }
+    private void showHome(){
+        getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(terminal.getWindowToken(),0);
+        home.machine(cpuCount,memory);immersive(true);home.setVisibility(View.VISIBLE);
+        floatingDiag.setVisibility(View.VISIBLE);
+    }
+    private void openTab(int tab){
+        if(tab==4){home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
+        if(!idle())return;
+        type("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+" "+tab+"\r");
+        home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);
     }
     private void frame(String data){
         if(data.equals("-")){
@@ -294,21 +315,22 @@ public final class MainActivity extends Activity {
         }
         frameBitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba));
         painted++;lastFrame=nowMs();desktop.setImageBitmap(frameBitmap);
+        ((android.graphics.drawable.BitmapDrawable)desktop.getDrawable()).setFilterBitmap(true);
         if(!activeFrame){activeFrame=true;showDesktop();}
     }
     private void account(boolean create){
         EditText name=new EditText(this);
         name.setSingleLine();Glass.field(name);name.setHint("Linux username");
         Glass.show(new AlertDialog.Builder(this).setTitle(create?"New local user":"Open secondary shell")
-            .setMessage(create?"Creates a home and a locked account without sudo. Review in the console and press Send.":"Uses primary sudo access. Type exit to return. This is not a password login.")
+            .setMessage(create?"Creates a home and a locked account without sudo. Review in the console and press Enter.":"Uses primary sudo access. Type exit to return. This is not a password login.")
             .setView(name).setNegativeButton("Cancel",null).setPositiveButton("Prepare",(d,w)->{
                 String user=name.getText().toString();
-                if(!user.matches("[a-z][a-z0-9_-]{0,30}")||user.equals("root")||command.length()!=0){
+                if(!user.matches("[a-z][a-z0-9_-]{0,30}")||user.equals("root")){
                     Toast.makeText(this,"Clear the console input and use a valid lowercase username",Toast.LENGTH_LONG).show();return;
                 }
                 String cmd=create?"sudo -n /usr/sbin/adduser --disabled-password --gecos '' "+user:
                     "borzux-users --list | awk '$1 == \""+user+"\" && $2 > 1000 {ok=1} END {exit !ok}' && sudo -n -iu "+user;
-                command.setText(cmd);command.setSelection(cmd.length());command.requestFocus();
+                prepare(cmd);
             }));
     }
     private File image(){return new File(getNoBackupFilesDir(),"data.ext4");}
@@ -352,12 +374,12 @@ public final class MainActivity extends Activity {
     private void toolsMenu(){
         String[] titles={"CPU and memory","Disk usage","Network and DNS","HTTPS check","Update APT lists","Install hello","Check APT sources","List Linux users","Create locked account","Open secondary shell"};
         String[] commands={"nproc; cat /sys/devices/system/cpu/online; free -h","df -h /data /","cat /proc/net/route; getent ahostsv4 deb.debian.org","curl -fsSI --max-time 20 https://deb.debian.org/debian/","sudo -n apt-get update","sudo -n apt-get install hello","cat /etc/apt/sources.list","borzux-users --list"};
-        Glass.show(new AlertDialog.Builder(this).setTitle("Prepare command • review before Send")
+        Glass.show(new AlertDialog.Builder(this).setTitle("Prepare command • review before Enter")
             .setItems(titles,(d,i)->{
                 if(!online && i>=2 && i<=5){Toast.makeText(this,"Enable network before boot",Toast.LENGTH_LONG).show();return;}
-                if(command.length()!=0){Toast.makeText(this,"Clear the input first",Toast.LENGTH_SHORT).show();return;}
+                if(!idle())return;
                 if(i>=8){account(i==8);return;}
-                command.setText(commands[i]);command.setSelection(command.length());command.requestFocus();
+                prepare(commands[i]);
             }));
     }
     private void power(){
@@ -372,17 +394,13 @@ public final class MainActivity extends Activity {
             }));
     }
     @Override public void onBackPressed(){
+        if(home.getVisibility()==View.VISIBLE){openTab(4);return;}
         if(desktop.getVisibility()==View.VISIBLE){immersive(false);desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);return;}
         if(worker!=null){power();return;}
         super.onBackPressed();
     }
     @Override protected void onPause(){keyBatches.clear();foreground=false;syncRequested=true;super.onPause();}
     @Override protected void onResume(){super.onResume();foreground=true;}
-    private void submit(){
-        String s=command.getText().toString();
-        if(activeFrame){showDesktop();return;}
-        if(!stopping && worker!=null && s.length()<=1024 && input.offer(s+"\r"))command.setText("");
-    }
     private String script() throws IOException{
         try(BufferedReader in=new BufferedReader(new InputStreamReader(getAssets().open("host.cjs"),"UTF-8"))){
             StringBuilder b=new StringBuilder();String l;
@@ -414,7 +432,7 @@ public final class MainActivity extends Activity {
         screenHeight=Math.min(1120,Math.max(800,Math.round(480f*longSide/shortSide)));
         bootAt=nowMs();bootConfig=config();sampledAt=stoppedAt=lastFrame=painted=droppedTaps=0;
         runtimeReport="No sample yet";phase="stage assets";failure="none";
-        syncRequested=false;stopping=false;input.clear();command.setText("");controls(true);scroll.reset();status.setText("Preparing local image…");
+        syncRequested=false;stopping=false;input.clear();shellReady=false;atPrompt=false;columns=Math.max(16,terminal.getVisibleColumns());rows=Math.max(5,terminal.getVisibleRows());controls(true);terminal.display("\033c");status.setText("Preparing local image…");
         worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
     }
     private void runGuest(){
@@ -433,7 +451,7 @@ public final class MainActivity extends Activity {
                 try{
                     node.getExecutor(script()).executeVoid();
                     phase="Kernel startup";
-                    node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+","+screenHeight+")").executeVoid();
+                    node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+","+screenHeight+","+columns+","+rows+")").executeVoid();
                     long next=0,nextKey=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}
@@ -470,7 +488,9 @@ public final class MainActivity extends Activity {
                                 }
                             }
                             String chunk=node.getExecutor("bx.drain()").executeString();
-                            if(!shown && node.getExecutor("bx.ready").executeBoolean()){
+                            shellReady=node.getExecutor("bx.ttyReady").executeBoolean();
+                            atPrompt=shellReady && input.isEmpty() && node.getExecutor("bx.idle").executeBoolean();
+                            if(!shown && node.getExecutor("bx.ttyReady").executeBoolean()){
                                 phase="Session ready";shown=true;
                                 runOnUiThread(()->status.setText("Debian session • "+memory+" MiB"));
                             }
@@ -498,7 +518,7 @@ public final class MainActivity extends Activity {
                             if(!chunk.isEmpty()){
                                 painting.set(true);
                                 runOnUiThread(()->{
-                                    try{scroll.display(chunk);}
+                                    try{terminal.display(chunk);}
                                     finally{painting.set(false);}
                                 });
                             }
@@ -531,11 +551,11 @@ public final class MainActivity extends Activity {
                         failure+=" at "+f.getMethodName()+" line "+f.getLineNumber();break;
                     }
                 }
-                end="Boot failed";String msg=e.toString();runOnUiThread(()->output.append("\n"+msg+"\n"));}
+                end="Boot failed";String msg=e.toString();runOnUiThread(()->terminal.display("\n"+msg+"\n"));}
         }finally{
             stoppedAt=nowMs();String result=end;
-            runOnUiThread(()->{worker=null;frame("-");resourceSummary();controls(false);status.setText(result);});
+            runOnUiThread(()->{worker=null;shellReady=false;home.setVisibility(View.GONE);frame("-");resourceSummary();controls(false);status.setText(result);});
         }
     }
-    @Override protected void onDestroy(){stopping=true;super.onDestroy();}
+    @Override protected void onDestroy(){stopping=true;terminal.finish();super.onDestroy();}
 }
