@@ -17,12 +17,30 @@ sub block {
 my $font=block(95*12*25);
 my @pages=map {block(480*800*4)} 1..6;
 my @badges=(block(2704),block(2704));
-my $bar=block(480*80*4);
+my %bars;
+for(qw(xcalc xterm mousepad)){$bars{$_}=block(480*80*4)}
+my $height=$ARGV[0]//800;
+die "Unsupported size" unless $height=~/^\d+$/ && $height>=800 && $height<=1120;
+# Keep labels and touch targets at 1:1. Expand wallpaper intervals, anchoring
+# the dock at the bottom and centering the app panel between header and dock.
+my @source;
+my $extra=$height-800;
+for my $y(0..799){
+    my $copies=1;
+    if($y>=67 && $y<82){$copies+=int($extra*.2*($y-66)/15)-int($extra*.2*($y-67)/15)}
+    if($y>=180 && $y<198){$copies+=int($extra*.3*($y-179)/18)-int($extra*.3*($y-180)/18)}
+    if($y>=652 && $y<674){my $rest=$extra-int($extra*.2)-int($extra*.3);
+        $copies+=int($rest*($y-651)/22)-int($rest*($y-652)/22)}
+    push @source,($y)x$copies;
+}
+die 'Invalid desktop map' if @source!=$height;
 my $bridge=block(unpack('V',block(4)));
 my @xpkgs=qw(xvfb xauth xdotool x11-apps xfonts-base);
 my $xready=!grep { !-x "/usr/bin/$_" } qw(Xvfb xauth xdotool xcalc);
 my $xerror=0;
 sub launch_x {
+    my $app=shift;
+    die "Unsupported application" unless exists $bars{$app};
     require File::Temp;
     my $tmp=File::Temp->newdir('/tmp/bx-x11-XXXXXXXX');
     my $dir="$tmp";
@@ -30,10 +48,10 @@ sub launch_x {
     print $script $bridge;
     close $script or die "X11 write: $!";
     sysseek($fb,0,0) or die "fb seek: $!";
-    my $blank=("\0" x (480*720*4)).$bar;
+    my $blank=("\0" x (480*($height-80)*4)).$bars{$app};
     syswrite($fb,$blank)==length($blank) or die "fb write: $!";
     print "X11 opening private display\n";
-    my $rc=system('/usr/bin/perl',"$dir/bridge.pl",$dir,'xcalc',fileno($fb),fileno($pad));
+    my $rc=system('/usr/bin/perl',"$dir/bridge.pl",$dir,$app,fileno($fb),fileno($pad),$height);
     $xerror=$rc!=0;
     print "X11 closed status=$rc\n";
 }
@@ -41,6 +59,9 @@ my @pkg=qw(PACKAGES);
 my @exe=qw(BINARIES);
 my @installed=map { -x "/usr/bin/$_" ? 1:0 } @exe;
 my $selected;
+sub supported {return $exe[$selected] eq 'xterm' || $exe[$selected] eq 'mousepad'}
+sub runnable {return supported() && $installed[$selected] && $xready}
+sub needs_setup {return !$installed[$selected] || (supported() && !$xready)}
 my $online=-e '/sys/class/net/eth0';
 my $current=0;
 my $frame;
@@ -69,7 +90,7 @@ sub firstline {
 sub draw {
     my ($page)=@_;
     $current=$page; $frame=$pages[$page];
-    $frame=$pages[5] if $page==4 && !$installed[$selected] && $online;
+    $frame=$pages[5] if $page==4 && (runnable() || (needs_setup() && $online));
     my @rows;
     if(!$page){
         my $ram=firstline('/proc/meminfo'); $ram=~s/\D//g;
@@ -91,6 +112,13 @@ sub draw {
                 }
             }
         }
+    }elsif($page==4 && supported()){
+        @rows=($pkg[$selected],$installed[$selected]?'Installed':'Not installed',
+            $xready?'X11 available':'Includes X11 setup',
+            'Keyboard: US English',
+            $xerror?'Launch failed - see Terminal':'',
+            runnable()?'Save work before closing.':'Confirm installation in shell.','',
+            runnable()?'Open in X11':$online?'Install in Terminal':'Enable network before boot');
     }elsif($page==4){
         @rows=($pkg[$selected],$installed[$selected]?'Installed':'Not installed',
             $selected<2?'Needs a full terminal':'Needs a window server',
@@ -113,7 +141,11 @@ sub draw {
         endpwent();
     }
     @rows=(@rows[0..6],'+ '.(@rows-7).' more in Terminal') if @rows>8;
-    for my $i(0..$#rows){label($page==0 && $i==7 ? 240-length($rows[$i])*6 : $page==4 && $i==7 && $online ? 126:48,237+45*$i,$rows[$i])}
+    for my $i(0..$#rows){label($page==0 && $i==7 ? 240-length($rows[$i])*6 : $page==4 && $i==7 && ($online || runnable()) ? 240-length($rows[$i])*6:48,237+45*$i,$rows[$i])}
+    if($extra){
+        my $base=$frame;
+        $frame=join('',map {substr($base,$_*1920,1920)} @source);
+    }
     sysseek($fb,0,0) or die "seek: $!";
     for(my $i=0;$i<length $frame;){
         $i+=syswrite($fb,$frame,length($frame)-$i,$i) || die "draw: $!";
@@ -127,10 +159,10 @@ while(1){
     my $event;sysread($pad,$event,24)==24 or last;
     my ($type,$code,$v)=unpack('x16 v v l<',$event);
     $x=int($v*480/32768) if $type==3 && $code==0;
-    $y=int($v*800/32768) if $type==3 && $code==1;
+    $y=$source[int($v*$height/32768)] if $type==3 && $code==1;
     next unless $type==1 && $code==272 && $v==1;
     if($current==0 && $y>=532 && $y<=592 && $x>=43 && $x<=437){
-        if($xready){eval{launch_x()};if($@){warn $@;$xerror=1}draw(0)}
+        if($xready){eval{launch_x("xcalc")};if($@){warn $@;$xerror=1}draw(0)}
         elsif($online){
             close $fb;close $pad;
             open STDIN,'<','/dev/tty' or die "No interactive terminal";
@@ -150,14 +182,18 @@ while(1){
     }elsif($current==1 && $x>=32 && $x<448 && $y>=212 && $y<602){
         $selected=int(($y-212)/130)*4+int(($x-32)/104);
         draw(4);
-    }elsif($current==4 && !$installed[$selected] && $online && $y>=530 && $y<602 && $x>=43 && $x<438){
+    }elsif($current==4 && runnable() && $y>=530 && $y<602 && $x>=43 && $x<438){
+        eval{launch_x($exe[$selected])};if($@){warn $@;$xerror=1}draw(1);
+    }elsif($current==4 && needs_setup() && $online && $y>=530 && $y<602 && $x>=43 && $x<438){
         close $fb; close $pad;
         open STDIN,'<','/dev/tty' or die "No interactive terminal";
-        print "Install $pkg[$selected]? Type yes to update APT and install: ";
+        my @install=($pkg[$selected]);
+        push @install,@xpkgs if supported() && !$xready;
+        print "Install @install? Type yes to update APT and install: ";
         my $answer=<STDIN>;
         if(defined $answer && $answer eq "yes\n"){
             system('sudo','-n','apt-get','update')==0 or die "APT update failed";
-            system('sudo','-n','apt-get','install',$pkg[$selected])==0 or die "Installation stopped";
+            system('sudo','-n','apt-get','install','--no-install-recommends',@install)==0 or die "Installation stopped";
         }
         last;
     }

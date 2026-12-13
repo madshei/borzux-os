@@ -1,3 +1,4 @@
+import {typeKeys} from './keyboard.mjs';
 import {platform} from './platform.mjs';
 import {Kernel} from './js/core/kernel.ts';
 import {openSync,fstatSync,readSync,readFileSync,closeSync} from 'node:fs';
@@ -5,7 +6,8 @@ import {TextDecoder} from 'node:util';
 import {openData} from './disk.mjs';
 import {lineDisplay} from './console.mjs';
 
-globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4){
+globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800){
+ if(!Number.isInteger(height)||height<800||height>1120)throw Error('Invalid portrait height');
  if(![1,2,4,6,8].includes(cpus)||typeof online!=='boolean')throw Error('Invalid machine configuration');
  if(![256,384,512,768,1024,1536,2048].includes(memoryMiB))throw Error('Invalid RAM preset');
  const zero=performance.now(),stages=[];
@@ -46,7 +48,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4){
    read(offset,views){for(const v of views){v.set(bytes.subarray(offset,offset+v.length));offset+=v.length}},
    write(){throw Error('Read-only desktop')}};
   let previous=null,rgba;
-  vm=new Kernel({display:{width:480,height:800},onDisplay:m=>{if(m)attachments++},module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
+  vm=new Kernel({display:{width:480,height},onDisplay:m=>{if(m)attachments++},module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
    disks:[base,data,desktop],log,onStage:(stage,detail)=>{
     if(stage==='memory')allocated=detail.mib;
     if(['memory','instantiate','start','exit'].includes(stage))mark(stage);
@@ -71,13 +73,13 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4){
      'Disk failed='+data.failed+' / sync='+(syncing?'pending':syncResult),
      n?'Packets rx='+n.rx+' tx='+n.tx+' / DNS '+n.dns+' TCP '+n.tcpOpened+' UDP '+n.udpOpened:'Network offline',
      'fb0 '+(m?m.width+'x'+m.height+' stride='+m.stride:'detached')+' / opens '+attachments+' / frames '+frames,
-     'Tablet open='+vm.evdev.tabletOpen+' / taps accepted='+accepted+'/'+taps,
+     'Keyboard open='+vm.evdev.state.keyboard+' / tablet open='+vm.evdev.tabletOpen+' / taps accepted='+accepted+'/'+taps,
      'Runtime stages (since Node boot) '+stages.join(', ')
     ].join('\n');
    },
    frame(){
     const m=vm.display.mode;
-    if(!m||m.width!==480||m.height!==800){previous=null;return '-'}
+    if(!m||m.width!==480||m.height!==height){previous=null;return '-'}
     const px=vm.display.pixels();
     if(!px)return '-';
     if(previous&&previous.equals(px))return '';
@@ -86,10 +88,12 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4){
     if(rgba)frames++;
     return rgba?Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength).toString('base64'):'-';
    },
+   get keyboard(){return !ended && vm.evdev.state.keyboard},
+   keys(text){return !ended && typeKeys(vm.evdev,text)},
    tap(x,y){
     taps++;
-    if(!ended&&vm.display.mode&&x>=0&&x<480&&y>=0&&y<800){
-     vm.evdev.moveTo((x+.5)/480,(y+.5)/800);
+    if(!ended&&vm.display.mode&&x>=0&&x<480&&y>=0&&y<height){
+     vm.evdev.moveTo((x+.5)/480,(y+.5)/height);
      if(vm.evdev.tabletButton(272,true))accepted++;vm.evdev.tabletButton(272,false);
     }
    },

@@ -25,6 +25,66 @@ public final class MainActivity extends Activity {
     private Thread worker;
     private TextView output, status, usage;
     private Button floatingDiag;
+    private int screenHeight=800;
+    private volatile boolean keyboardReady;
+    private final ArrayBlockingQueue<String> keyBatches=new ArrayBlockingQueue<>(64);
+    private AlertDialog keyDialog;
+    private void postKeys(String text){
+        if(!keyboardReady||!activeFrame){
+            Toast.makeText(this,"Wait for the X11 window",Toast.LENGTH_SHORT).show();return;
+        }
+        if(text.length()>192 || !text.matches("[ -~\\n\\t\\x08\\u0001\\u0003\\u0013\\u001a\\u001b]+")){
+            Toast.makeText(this,"Use English keys, up to 192 characters",Toast.LENGTH_SHORT).show();return;
+        }
+        if(keyBatches.remainingCapacity()*6<text.length()){
+            Toast.makeText(this,"Wait for previous input",Toast.LENGTH_SHORT).show();return;
+        }
+        for(int i=0;i<text.length();i+=6)keyBatches.offer(text.substring(i,Math.min(text.length(),i+6)));
+        if(keyDialog!=null)keyDialog.dismiss();
+    }
+    private void keyboard(){
+        if(keyDialog!=null&&keyDialog.isShowing())return;
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(13),dp(10),dp(13),dp(8));
+        EditText text=new EditText(this);
+        text.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        text.setSingleLine();text.setHint("English text · no passwords");
+        text.setSaveEnabled(false);text.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        text.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        Glass.field(text);form.addView(text);
+        text.setOnEditorActionListener((v,a,e)->{postKeys(text.getText().toString());return true;});
+        LinearLayout line1=new LinearLayout(this);form.addView(line1);
+        button(line1,"Type",()->postKeys(text.getText().toString()));
+        button(line1,"Enter",()->postKeys(text.getText().toString()+"\n"));
+        button(line1,"⌫",()->postKeys("\x08"));
+        LinearLayout line2=new LinearLayout(this);form.addView(line2);
+        button(line2,"Tab",()->postKeys("\t"));
+        button(line2,"Esc",()->postKeys("\033"));
+        button(line2,"Ctrl+C",()->postKeys("\003"));
+        LinearLayout line3=new LinearLayout(this);form.addView(line3);
+        button(line3,"Ctrl+S",()->postKeys("\023"));
+        button(line3,"Ctrl+A",()->postKeys("\001"));
+        button(line3,"Ctrl+Z",()->postKeys("\032"));
+        keyDialog=new AlertDialog.Builder(this).setTitle("X11 keyboard").setView(form)
+            .setNegativeButton("Cancel",null).create();
+        keyDialog.setOnDismissListener(d->{text.setText("");keyDialog=null;});
+        keyDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        text.requestFocus();Glass.show(keyDialog);
+    }
+    private void immersive(boolean enabled){
+        if(android.os.Build.VERSION.SDK_INT<30){
+            getWindow().getDecorView().setSystemUiVisibility(enabled?
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION:0);
+            return;
+        }
+        WindowInsetsController c=getWindow().getInsetsController();
+        if(c==null)return;
+        if(enabled){
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.hide(WindowInsets.Type.systemBars());
+        }else c.show(WindowInsets.Type.systemBars());
+    }
+
     private long bootAt, lastFrame, painted, droppedTaps;
     private volatile long sampledAt, stoppedAt;
     private volatile String runtimeReport="No sample yet", phase="Idle", failure="none";
@@ -172,8 +232,12 @@ public final class MainActivity extends Activity {
                 android.graphics.Matrix inverse=new android.graphics.Matrix();
                 if(desktop.getImageMatrix().invert(inverse)){
                     inverse.mapPoints(xy);
-                    if(xy[0]>=0&&xy[0]<480&&xy[1]>=0&&xy[1]<800)
+                    if(xy[0]>=0&&xy[0]<480&&xy[1]>=0&&xy[1]<screenHeight){
+                        if(keyboardReady&&xy[1]>=screenHeight-80&&xy[0]>=166&&xy[0]<323){
+                            keyboard();return true;
+                        }
                         if(!taps.offer((int)xy[1]*480+(int)xy[0]))droppedTaps++;
+                    }
                 }
                 v.performClick();
             }
@@ -195,7 +259,7 @@ public final class MainActivity extends Activity {
         getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(command.getWindowToken(),0);
         command.clearFocus();
-        desktop.setVisibility(View.VISIBLE);floatingDiag.setVisibility(View.VISIBLE);
+        immersive(true);desktop.setVisibility(View.VISIBLE);floatingDiag.setVisibility(View.VISIBLE);
     }
     private void desktopMenu(){
         if(activeFrame){showDesktop();return;}
@@ -203,18 +267,18 @@ public final class MainActivity extends Activity {
             .setMessage("Use the primary account at an idle Debian prompt. Terminal in the dock ends this preview. Back shows the console while the desktop runs.")
             .setPositiveButton("Start",(d,w)->{
                 if(worker!=null && command.length()==0 && input.isEmpty() && !activeFrame)
-                    input.offer("sudo -n cat /dev/wdc | /usr/bin/perl\r");
+                    input.offer("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+"\r");
                 else Toast.makeText(this,"Clear input and wait for an idle prompt",Toast.LENGTH_SHORT).show();
             }).setNegativeButton("Cancel",null));
     }
     private void frame(String data){
         if(data.equals("-")){
-            desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);activeFrame=false;taps.clear();return;
+            immersive(false);desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);activeFrame=false;taps.clear();keyBatches.clear();keyboardReady=false;if(keyDialog!=null)keyDialog.dismiss();return;
         }
         byte[] rgba=android.util.Base64.decode(data,android.util.Base64.NO_WRAP);
-        if(rgba.length!=480*800*4)return;
-        if(frameBitmap==null){
-            frameBitmap=android.graphics.Bitmap.createBitmap(480,800,android.graphics.Bitmap.Config.ARGB_8888);
+        if(rgba.length!=480*screenHeight*4)return;
+        if(frameBitmap==null||frameBitmap.getHeight()!=screenHeight){
+            frameBitmap=android.graphics.Bitmap.createBitmap(480,screenHeight,android.graphics.Bitmap.Config.ARGB_8888);
             frameBitmap.setDensity(android.graphics.Bitmap.DENSITY_NONE);
         }
         frameBitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba));
@@ -295,14 +359,15 @@ public final class MainActivity extends Activity {
             }));
     }
     @Override public void onBackPressed(){
-        if(desktop.getVisibility()==View.VISIBLE){desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);return;}
+        if(desktop.getVisibility()==View.VISIBLE){immersive(false);desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);return;}
         if(worker!=null){power();return;}
         super.onBackPressed();
     }
-    @Override protected void onPause(){foreground=false;syncRequested=true;super.onPause();}
+    @Override protected void onPause(){keyBatches.clear();foreground=false;syncRequested=true;super.onPause();}
     @Override protected void onResume(){super.onResume();foreground=true;}
     private void submit(){
         String s=command.getText().toString();
+        if(activeFrame){showDesktop();return;}
         if(!stopping && worker!=null && s.length()<=1024 && input.offer(s+"\r"))command.setText("");
     }
     private String script() throws IOException{
@@ -330,6 +395,10 @@ public final class MainActivity extends Activity {
             status.setText("Low Android memory • Choose a smaller preset");return;
         }
         getPreferences(MODE_PRIVATE).edit().putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("cpus",cpuCount).apply();
+        View decor=getWindow().getDecorView();
+        int shortSide=Math.max(1,Math.min(decor.getWidth(),decor.getHeight()));
+        int longSide=Math.max(decor.getWidth(),decor.getHeight());
+        screenHeight=Math.min(1120,Math.max(800,Math.round(480f*longSide/shortSide)));
         bootAt=nowMs();bootConfig=config();sampledAt=stoppedAt=lastFrame=painted=droppedTaps=0;
         runtimeReport="No sample yet";phase="stage assets";failure="none";
         syncRequested=false;stopping=false;input.clear();command.setText("");controls(true);scroll.reset();status.setText("Preparing local image…");
@@ -351,8 +420,8 @@ public final class MainActivity extends Activity {
                 try{
                     node.getExecutor(script()).executeVoid();
                     phase="Kernel startup";
-                    node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+")").executeVoid();
-                    long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;
+                    node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+","+screenHeight+")").executeVoid();
+                    long next=0,nextKey=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}
                         Integer point=taps.poll();
@@ -361,7 +430,18 @@ public final class MainActivity extends Activity {
                         if(s!=null)node.getExecutor("bx.send("+JSONObject.quote(s)+")").executeVoid();
                         node.await(V8AwaitMode.RunNoWait);
                         long now=android.os.SystemClock.elapsedRealtime();
+                        if(now>=nextKey && keyboardReady&&!keyBatches.isEmpty()){
+                            String part=keyBatches.poll();
+                            if(part!=null)node.getExecutor("bx.keys("+JSONObject.quote(part)+")").executeBoolean();
+                            nextKey=now+260;
+                        }
                         if(now>=next && !painting.get()){
+                            boolean open=node.getExecutor("bx.keyboard").executeBoolean();
+                            if(!open&&keyboardReady){
+                                keyBatches.clear();
+                                runOnUiThread(()->{if(keyDialog!=null)keyDialog.dismiss();});
+                            }
+                            keyboardReady=open;
                             next=now+65;
                             if(foreground&&!drawing.get()){
                                 String pixels=node.getExecutor("bx.frame()").executeString();

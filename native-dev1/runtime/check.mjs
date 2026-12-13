@@ -14,7 +14,8 @@ await import(pathToFileURL(resolve(process.argv[2])));
 const dir=mkdtempSync(join(tmpdir(),'bx-ci-'));
 const image=join(dir,'data.ext4');
 async function boot(cpus,online,gb,previous,apt=false){
- bootBorzux(dir,cpus===1?384:512,cpus,online,gb);
+ const tall=gb===8;
+ bootBorzux(dir,apt?1024:cpus===1?384:512,cpus,online,gb,tall?1067:800);
  let screen='';
  async function until(tag,seconds=50){
   const limit=Date.now()+seconds*1000;
@@ -52,6 +53,15 @@ async function boot(cpus,online,gb,previous,apt=false){
  send("grep -qx borzux-test ~/persist-test && echo DISK_'OK'");
  await until('\nDISK_OK\n');
  console.log('PASS guest online CPUs='+cpus+' network='+online+' disk='+gb+' GiB');
+ if(tall){
+  send('sudo -n cat /dev/wdc | /usr/bin/perl - 1067');
+  await until(/Borzux desktop page 0\n$/);
+  assert.equal(Buffer.from(bx.frame(),'base64').length,480*1067*4);
+  bx.tap(144,991);await until(/Borzux desktop page 1\n$/);
+  bx.tap(284,401);await until(/Borzux desktop page 4\n$/);
+  bx.tap(432,991);await until(/Desktop closed\nborzux% $/);
+  console.log('PASS 480x1067 portrait dock and app coordinates');
+ }
  if(gb===4){
   if(!previous){
    send("sudo -n /usr/sbin/adduser --disabled-password --gecos '' bxguest && echo ADDED_'OK'");
@@ -81,8 +91,8 @@ async function boot(cpus,online,gb,previous,apt=false){
  if(apt){
   send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
   send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
-  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base && hello && echo APT_'PASS' || echo APT_'FAIL'");
-  await until(/\nAPT_(PASS|FAIL)\n/,1100);
+  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base xterm mousepad && hello && echo APT_'PASS' || echo APT_'FAIL'");
+  await until(/\nAPT_(PASS|FAIL)\n/,2100);
   console.log(screen.slice(-1600));
   assert.ok(screen.includes('\nAPT_PASS\n'));
   console.log('PASS signed APT update, install and execution via direct backend');
@@ -117,6 +127,38 @@ async function boot(cpus,online,gb,previous,apt=false){
   bx.tap(432,720);
   await until(/Desktop closed\nborzux% $/);
   console.log('PASS X11 xcalc guest launch, readout change after tap, return to shell');
+  async function type(text){
+   for(let i=0;i<text.length;i+=6){
+    assert.ok(bx.keys(text.slice(i,i+6)));
+    await wait(550);
+   }
+  }
+  for(const [app,x,y] of [['xterm',84,394],['mousepad',292,264]]){
+   send("sudo -n cat /dev/wdc | /usr/bin/perl - 800");
+   await until(/Borzux desktop page 0\n$/);
+   bx.tap(144,721);await until(/Borzux desktop page 1\n$/);
+   bx.tap(x,y);await until(/Borzux desktop page 4\n$/);
+   bx.tap(200,561);
+   await until(new RegExp('X11 input ready '+app+'|X11 closed status=[1-9]'),100);
+   if(!bx.keyboard)throw Error(screen.slice(-1500));
+   await wait(1800);
+   const before=bx.frame();
+   assert.ok(before.length>100);
+   await type(app==='xterm'?'echo ok > /tmp/bxkeys\n':'a');
+   await wait(1200);
+   const typed=bx.frame();
+   assert.ok(typed.length>100 && typed!==before,'X11 input failed '+app);
+   if(process.env.RUNNER_TEMP)writeFileSync(join(process.env.RUNNER_TEMP,'x-'+app+'.rgba'),Buffer.from(typed,'base64'));
+   if(app==='xterm')await type('exit\n');
+   else {await type('\x1a');await wait(700);bx.tap(396,759)}
+   await until(/X11 closed status=0\nBorzux desktop page 1\n$/,55);
+   bx.tap(432,720);await until(/Desktop closed\nborzux% $/);
+   if(app==='xterm'){
+    send("grep -qx ok /tmp/bxkeys && echo KEY_'PASS'");
+    await until(/KEY_PASS\nborzux% $/);
+   }
+   console.log('PASS X11 focus, keyboard and exit '+app);
+  }
  }
  bx.sync();await until('Disk sync acknowledged');
  send('sync && sudo -n poweroff');await until(null);

@@ -87,7 +87,9 @@ final class Glass {
         bg.setStroke(dp(v,1),0x5793c9f6);v.setBackground(bg);v.setClipToOutline(true);
     }
     static void show(AlertDialog.Builder builder){
-        AlertDialog d=builder.create();
+        show(builder.create());
+    }
+    static void show(AlertDialog d){
         Window w=d.getWindow();
         if(w!=null){
             View decor=w.getDecorView();

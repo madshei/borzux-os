@@ -2,7 +2,7 @@ Nano	nano	nano	#2971b9	editor
 Vim	vim	vim	#18785a	V
 Mousepad	mousepad	mousepad	#7e55b3	editor
 Terminator	terminator	terminator	#b73759	>_
-Xfce Term	xfce4-terminal	xfce4-terminal	#3c597e	$_
+XTerm	xterm	xterm	#3c597e	$_
 Firefox	firefox-esr	firefox-esr	#d35720	globe
 Chromium	chromium	chromium	#2269cb	globe
 Audacious	audacious	audacious	#9d387e	music

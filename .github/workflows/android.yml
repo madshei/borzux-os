@@ -1,14 +1,14 @@
-name: Borzux Native Dev6 X11
+name: Borzux Native Dev6.2 + 6.3
 on:
   push:
-    branches: [native-dev6-x11]
+    branches: [native-dev6-2-3]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: native-dev1
@@ -44,7 +44,7 @@ jobs:
         run: gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$RUNNER_TEMP/system.zip"
       - name: Verify SMP, offline boot, EXT4 and signed Debian APT
         run: TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
-      - name: Export only the CI calculator frames
+      - name: Export the CI X11 frames
         run: |
           python3 - <<'PY'
           from PIL import Image
@@ -55,7 +55,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: X11-calculator-frames
+          name: X11-test-frames
           path: ${{ runner.temp }}/x-*.png
           if-no-files-found: error
       - name: Build ARM64 Android app
@@ -79,21 +79,21 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-x11.apk
-          python3 runtime/verify.py Borzux-Native-dev6-x11.apk
-          sha256sum Borzux-Native-dev6-x11.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-2-3.apk
+          python3 runtime/verify.py Borzux-Native-dev6-2-3.apk
+          sha256sum Borzux-Native-dev6-2-3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev6-x11
-          path: native-dev1/Borzux-Native-dev6-x11.apk
+          name: Borzux-Native-dev6-2-3
+          path: native-dev1/Borzux-Native-dev6-2-3.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |
           gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-X11-Test.apk
-          python3 runtime/verify.py Borzux-X11-Test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-623-Test.apk
+          python3 runtime/verify.py Borzux-623-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-X11-Test
-          path: native-dev1/Borzux-X11-Test.apk
+          name: Borzux-623-Test
+          path: native-dev1/Borzux-623-Test.apk
           if-no-files-found: error
