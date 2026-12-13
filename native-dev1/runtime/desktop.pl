@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 die "Run as your Linux account\n" unless $>;
-# kwfb is exclusive. Pass the original descriptors across xvfb-run rather
+# kwfb is exclusive. Pass the original descriptors to the bridge rather
 # than opening a second framebuffer and racing the desktop for its tablet.
 my ($fb,$pad);
 {
@@ -20,7 +20,7 @@ my @badges=(block(2704),block(2704));
 my $bar=block(480*80*4);
 my $bridge=block(unpack('V',block(4)));
 my @xpkgs=qw(xvfb xauth xdotool x11-apps xfonts-base);
-my $xready=!grep { !-x "/usr/bin/$_" } qw(Xvfb xvfb-run xauth xdotool xcalc);
+my $xready=!grep { !-x "/usr/bin/$_" } qw(Xvfb xauth xdotool xcalc);
 my $xerror=0;
 sub launch_x {
     require File::Temp;
@@ -33,9 +33,7 @@ sub launch_x {
     my $blank=("\0" x (480*720*4)).$bar;
     syswrite($fb,$blank)==length($blank) or die "fb write: $!";
     print "X11 opening private display\n";
-    my $rc=system('/usr/bin/xvfb-run','-a','-e','/dev/stderr','-s',
-        "-screen 0 480x720x24 -fbdir $dir -nolisten tcp -noreset -extension GLX",
-        '/usr/bin/perl',"$dir/bridge.pl",$dir,'xcalc',fileno($fb),fileno($pad));
+    my $rc=system('/usr/bin/perl',"$dir/bridge.pl",$dir,'xcalc',fileno($fb),fileno($pad));
     $xerror=$rc!=0;
     print "X11 closed status=$rc\n";
 }

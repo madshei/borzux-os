@@ -91,7 +91,8 @@ async function boot(cpus,online,gb,previous,apt=false){
   send("sudo -n cat /dev/wdc | /usr/bin/perl");
   await until(/Borzux desktop page 0\n$/);
   bx.tap(210,560);
-  await until('X11 first frame',100);
+  await until(/X11 first frame|X11 closed status=/,100);
+  if(!screen.includes('X11 first frame'))throw Error(screen.slice(-1300));
   await wait(1800);
   let frame=Buffer.from(bx.frame(),'base64');
   assert.equal(frame.length,480*800*4);

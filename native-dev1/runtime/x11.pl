@@ -1,8 +1,8 @@
-# Executed as the logged-in user inside xvfb-run, never as root.
+# Executed as the logged-in user on a private local display, never as root.
 use strict;
 use warnings;
 $|=1;
-die "Unprivileged X11 session required" unless $> && $ENV{DISPLAY};
+die "Unprivileged X11 session required" unless $>;
 my ($dir,$app,$fbfd,$padfd)=@ARGV;
 my ($w,$h)=(480,720);
 my $size=$w*$h*4;
@@ -17,6 +17,45 @@ sub read_exact {
     }
     return $out;
 }
+sub stop_child {
+    my $id=shift;
+    return unless $id && waitpid($id,1)==0;
+    kill 'TERM',$id;
+    for(1..40){return if waitpid($id,1)!=0;select undef,undef,undef,.05}
+    kill 'KILL',$id;waitpid($id,0);
+}
+my ($server,$pid);
+END {local $?;stop_child($pid);stop_child($server)}
+local $SIG{TERM}=local $SIG{INT}=sub{die "X11 stopped\n"};
+# Seed a private authority file before opening the local X socket.
+umask 0077;
+$ENV{DISPLAY}=':'.(100+$$%800);
+$ENV{XAUTHORITY}="$dir/auth";
+open my $random,'<','/dev/urandom' or die "No entropy";
+my $cookie=unpack('H*',read_exact($random,16));
+close $random;
+open my $auth,'|-','/usr/bin/xauth','-q','-f',$ENV{XAUTHORITY} or die "xauth: $!";
+print $auth "add $ENV{DISPLAY} . $cookie\n";
+close $auth or die "X11 authorization failed";
+undef $cookie;
+pipe(my $ready,my $notify) or die "X11 pipe: $!";
+$server=fork();
+die "fork: $!" unless defined $server;
+if(!$server){
+    close $ready;
+    open STDOUT,'>&',$notify or die "display channel: $!";
+    close $notify;
+    exec '/usr/bin/Xvfb',$ENV{DISPLAY},'-screen','0','480x720x24','-fbdir',$dir,
+         '-displayfd','1','-auth',$ENV{XAUTHORITY},'-nolisten','tcp','-noreset','-extension','GLX'
+         or die "Xvfb: $!";
+}
+close $notify;
+my $readybits='';vec($readybits,fileno($ready),1)=1;
+die "Xvfb startup timeout" unless select($readybits,undef,undef,40)>0;
+my $display=<$ready>;
+die "Xvfb startup failed" unless defined($display) && $display=~/^\d+$/;
+close $ready;
+print "X11 server ready\n";
 open my $src,'<',"$dir/Xvfb_screen0" or die "X11 frame file: $!";
 my @hdr=unpack('N25',read_exact($src,100));
 my $offset=$hdr[0]+12*$hdr[19];
@@ -26,21 +65,11 @@ die "Unexpected XWD header: @hdr" unless $hdr[1]==7 && $hdr[2]==2 &&
     && $offset>=100 && $offset+$size<=-s $src;
 my @cmd=('/usr/bin/xcalc','-geometry','478x718+0+0','-bw','0',
     '-xrm','*font: 9x15','-xrm','*international: false');
-my $pid=fork();
+$pid=fork();
 die "fork: $!" unless defined $pid;
 if(!$pid){
-    exec @cmd or die "X11 app: $!";
+    $server=0;exec @cmd or die "X11 app: $!";
 }
-sub stop_client {
-    return unless $pid;
-    if(waitpid($pid,1)==0){
-        kill 'TERM',$pid;
-        for(1..20){return if waitpid($pid,1)!=0;select undef,undef,undef,.05}
-        kill 'KILL',$pid;waitpid($pid,0);
-    }
-}
-END {local $?;stop_client()}
-local $SIG{TERM}=local $SIG{INT}=sub{die "X11 stopped\n"};
 print "X11 starting $app\n";
 my ($x,$y,$last,$started,$count)=(0,0,'',time,0);
 my $mask='';vec($mask,fileno($tablet),1)=1;
