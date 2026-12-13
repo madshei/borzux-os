@@ -27,10 +27,15 @@ for page,title in enumerate(['System','Apps','Home files','Accounts','App detail
         d.rounded_rectangle((34+9*i,38-i*4,39+9*i,53-i*4),3,fill=['#abf9ff','white','#cfbcff'][i])
     text(70,32,'B O R Z U X',17,True)
     text(30,86,title,48,True)
-    text(33,154,['Debian   /   Machine overview','12 essentials   ·   ↓  Available to install','Visible items in your home folder','*  Current Linux session','Debian packages   /   arm64','Debian packages   /   arm64'][page],19)
+    text(33,154,['Debian   /   Machine overview','12 essentials   ·   ↓  Available to install','Browse folders   /   Edit in Mousepad','*  Current Linux session','Debian packages   /   arm64','Debian packages   /   arm64'][page],19)
     glass(im,(20,204,460,614),38,'#07152f',.55 if page!=1 else .36,12,.85)
     if page==0:
         glass(im,(43,532,437,592),30,'#155ab0',.67,4)
+    if page==2:
+        for i,name in enumerate(['Up','Previous','Next']):
+            x=94+i*146
+            glass(im,(x-65,535,x+65,592),26,'#155ab0',.63,4)
+            text(x,563,name,17,True,'white','mm')
     if page==5:
         glass(im,(43,532,437,592),30,'#155ab0',.67,4)
     if page==1:
@@ -56,7 +61,7 @@ for page,title in enumerate(['System','Apps','Home files','Accounts','App detail
                 for k in range(7):d.rectangle((x-6+6*(k%2),y-17+k*5,x+6*(k%2),y-13+k*5),fill='white')
             else:text(x,y-18,'♫' if kind=='music' else kind,26,True,'white','ma')
             text(x,y+39,name,16,False,'white','ma')
-    text(240,634,'Tap an icon for details' if page==1 else 'Tap Apps to go back' if page>=4 else 'Tap a tab to refresh',16,False,'#ccedff','ma')
+    text(240,634,'Tap a folder or a small text file' if page==2 else 'Tap an icon for details' if page==1 else 'Tap Apps to go back' if page>=4 else 'Tap a tab to refresh',16,False,'#ccedff','ma')
     glass(im,(6,679,474,780),44,'#122347',.44,9)
     active=1 if page>=4 else page
     for i,name in enumerate(['System','Apps','Files','Users','Terminal']):
@@ -84,7 +89,7 @@ for sym,color in [('↓','#afe5ff'),('✓','#81ffcb')]:
     dc.ellipse((1,1,24,24),fill=color)
     dc.text((13,12),sym,font=font(17,'-Bold'),fill='#0a1c38',anchor='mm')
     disk.extend(icon.tobytes('raw','BGRA'))
-for title in ['Calculator','XTerm','Mousepad']:
+for title in ['Calculator','XTerm','Mousepad','Nano','Vim']:
     bar=wall.crop((0,720,480,800))
     glass(bar,(334,10,470,70),28,'#192956',.73,5)
     if title!='Calculator':glass(bar,(166,10,322,70),28,'#155ab0',.67,4)

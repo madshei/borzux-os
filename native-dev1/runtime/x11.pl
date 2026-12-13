@@ -3,8 +3,8 @@ use strict;
 use warnings;
 $|=1;
 die "Unprivileged X11 session required" unless $>;
-my ($dir,$app,$fbfd,$padfd,$height)=@ARGV;
-die "Unknown X11 app" unless $app=~/^(xterm|mousepad|xcalc)$/;
+my ($dir,$app,$fbfd,$padfd,$height,$file)=@ARGV;
+die "Unknown X11 app" unless $app=~/^(xterm|mousepad|xcalc|nano|vim)$/;
 die "Invalid display height" unless $height>=800 && $height<=1120;
 my ($w,$h)=(480,$height-80);
 my $size=$w*$h*4;
@@ -67,14 +67,18 @@ die "Unexpected XWD header: @hdr" unless $hdr[1]==7 && $hdr[2]==2 &&
     && $offset>=100 && $offset+$size<=-s $src;
 my @cmd=('/usr/bin/xcalc','-geometry','478x'.($h-2).'+0+0','-bw','0',
     '-xrm','*font: 9x15','-xrm','*international: false');
-if($app eq 'xterm'){
+my $terminal=$app=~/^(xterm|nano|vim)$/;
+if($terminal){
     @cmd=('/usr/bin/xterm','-fn','9x15','-bg','#0a1125','-fg','#d7ecff',
-         '-geometry','52x'.int(($h-8)/15).'+0+0','-e','/bin/bash','--noprofile','--norc');
+         '-geometry','52x'.int(($h-8)/15).'+0+0','-e');
+    if($app eq 'xterm'){push @cmd,qw(/bin/bash --noprofile --norc)}
+    else{push @cmd,"/usr/bin/$app"}
 }elsif($app eq 'mousepad'){
     $ENV{GDK_BACKEND}='x11';
     $ENV{GSETTINGS_BACKEND}='memory';
     $ENV{NO_AT_BRIDGE}=1;
     @cmd=('/usr/bin/mousepad','--disable-server');
+    push @cmd,'--',$file if defined $file;
 }
 $pid=fork();
 die "fork: $!" unless defined $pid;
@@ -94,8 +98,9 @@ my %keys=(1=>'Escape',14=>'BackSpace',15=>'Tab',28=>'Return',57=>'space',
 @keys{44..50}=split //,'zxcvbnm';
 if($app ne 'xcalc'){
     my $window;
+    my $class=$terminal?'xterm':$app;
     for(1..90){
-        open my $list,'-|','/usr/bin/xdotool','search','--onlyvisible','--class',"^$app\$" or die "Window lookup: $!";
+        open my $list,'-|','/usr/bin/xdotool','search','--onlyvisible','--class',"^$class\$" or die "Window lookup: $!";
         my @ids=<$list>;close $list;
         if(@ids){chomp($window=$ids[-1]);last}
         if(waitpid($pid,1)!=0){$pid=0;die "X11 $app startup failed ($?)"}
@@ -158,6 +163,8 @@ while(1){
     if($y>=$h){
         if($x>=334){
             if($app eq 'mousepad'){send_keys('ctrl+q')}
+            elsif($app eq 'nano'){send_keys('ctrl+x')}
+            elsif($app eq 'vim'){send_keys('Escape','colon','q','Return')}
             else{last}
         }
         next;

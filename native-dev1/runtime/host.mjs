@@ -93,6 +93,8 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    tap(x,y){
     taps++;
     if(!ended&&vm.display.mode&&x>=0&&x<480&&y>=0&&y<height){
+     // Reassert both axes after reopening evdev, even on a repeated tap.
+     vm.evdev.moveTo((x+.25)/480,(y+.25)/height);
      vm.evdev.moveTo((x+.5)/480,(y+.5)/height);
      if(vm.evdev.tabletButton(272,true))accepted++;vm.evdev.tabletButton(272,false);
     }

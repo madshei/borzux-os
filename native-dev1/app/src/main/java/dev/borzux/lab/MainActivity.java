@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
         boolean valid=!text.isEmpty() && text.length()<=192;
         for(int i=0;valid && i<text.length();i++){
             char ch=text.charAt(i);
-            valid=(ch>=32&&ch<=126)||"\n\t\b\001\003\023\032\033".indexOf(ch)>=0;
+            valid=(ch>=32&&ch<=126)||"\n\t\b\001\003\023\032\033\030\017".indexOf(ch)>=0;
         }
         if(!valid){
             Toast.makeText(this,"Use English keys, up to 192 characters",Toast.LENGTH_SHORT).show();return;
@@ -70,7 +70,11 @@ public final class MainActivity extends Activity {
         button(line3,"Ctrl+S",()->postKeys("\023"));
         button(line3,"Ctrl+A",()->postKeys("\001"));
         button(line3,"Ctrl+Z",()->postKeys("\032"));
-        keyDialog=new AlertDialog.Builder(this).setTitle("X11 keyboard").setView(form)
+        LinearLayout line4=new LinearLayout(this);form.addView(line4);
+        button(line4,"Ctrl+O",()->postKeys("\017"));
+        button(line4,"Ctrl+X",()->postKeys("\030"));
+        ScrollView keysPanel=new ScrollView(this);keysPanel.addView(form);
+        keyDialog=new AlertDialog.Builder(this).setTitle("X11 keyboard").setView(keysPanel)
             .setNegativeButton("Cancel",null).create();
         keyDialog.setOnDismissListener(d->{text.setText("");keyDialog=null;});
         keyDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
@@ -190,9 +194,10 @@ public final class MainActivity extends Activity {
         memory=sizes[selected>=0 && selected<sizes.length?selected:2];
         int preferred=getPreferences(MODE_PRIVATE).getInt("cpus",1);
         for(int n:cpuChoices)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
+        online=getPreferences(MODE_PRIVATE).getBoolean("directNetwork",true);
         resourceSummary();
-        usage=line("DEV 6 + 5   •   Private EXT4",12,0xffdeedff);usage.setPadding(dp(6),dp(7),dp(4),0);layout.addView(usage);
-        status=line("Offline • Persistent Linux storage",14,0xffabf6ff);
+        usage=line("DEV 6.6   •   Private EXT4",12,0xffdeedff);usage.setPadding(dp(6),dp(7),dp(4),0);layout.addView(usage);
+        status=line((online?"Online":"Offline")+" • Persistent Linux storage",14,0xffabf6ff);
         status.setPadding(0,dp(9),0,dp(9));LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(status,new LinearLayout.LayoutParams(0,-2,1.65f));
@@ -334,12 +339,14 @@ public final class MainActivity extends Activity {
         capacity.setEnabled(!existing);
         Switch network=new Switch(this);network.setText("Direct network access");network.setMinimumHeight(dp(52));network.setChecked(online);
         panel.addView(network);
-        panel.addView(line("Linux apps can use Android network routes, including reachable LAN devices. Enable only for trusted workloads. Off on each app launch.",13,0xffdeedff));
+        panel.addView(line("Linux apps can use Android network routes, including reachable LAN devices. Enable only for trusted workloads. On by default. Your choice is saved.",13,0xffdeedff));
         Glass.show(new AlertDialog.Builder(this).setTitle("Machine settings").setView(container)
             .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,w)->{
                 memory=sizes[ram.getProgress()];cpuCount=(Integer)processors.getSelectedItem();
                 if(!existing)diskGiB=(Integer)capacity.getSelectedItem();
-                online=network.isChecked();resourceSummary();status.setText("Settings ready for next boot");
+                online=network.isChecked();
+                getPreferences(MODE_PRIVATE).edit().putBoolean("directNetwork",online).apply();
+                resourceSummary();status.setText("Settings ready for next boot");
             }));
     }
     private void toolsMenu(){

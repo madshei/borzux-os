@@ -88,10 +88,27 @@ async function boot(cpus,online,gb,previous,apt=false){
   assert.match(bx.diagnostics(),/taps accepted=5\/5/);
   console.log('PASS desktop pixels, tablet, drawer, details, files, users, exit and secondary shell');
  }
+ if(online && gb===4){
+  send('sudo -n cat /dev/wdc | /usr/bin/perl - 800');
+  await until(/Borzux desktop page 0\n$/);
+  bx.tap(210,560);
+  await until(/y\/yes or n\/no\] $/);
+  send('maybe');
+  await until(/Try again\.\nUpdate APT and install\? \[y\/yes or n\/no\] $/);
+  send('n');
+  await until(/Installation cancelled\.\nDesktop closed\nborzux% $/);
+  send('sudo -n cat /dev/wdc | /usr/bin/perl - 800');
+  await until(/Borzux desktop page 0\n$/);
+  bx.tap(210,560);
+  await until(/y\/yes or n\/no\] $/);
+  send(' NO ');
+  await until(/NO\nInstallation cancelled\.\nDesktop closed\nborzux% $/);
+  console.log('PASS installer retry, repeated tap and first-answer cancellation');
+ }
  if(apt){
   send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
   send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
-  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base xterm mousepad && hello && echo APT_'PASS' || echo APT_'FAIL'");
+  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base xterm mousepad nano vim && hello && echo APT_'PASS' || echo APT_'FAIL'");
   await until(/\nAPT_(PASS|FAIL)\n/,2100);
   console.log(screen.slice(-1600));
   assert.ok(screen.includes('\nAPT_PASS\n'));
@@ -159,6 +176,32 @@ async function boot(cpus,online,gb,previous,apt=false){
    }
    console.log('PASS X11 focus, keyboard and exit '+app);
   }
+  for(const [app,x] of [['nano',84],['vim',188]]){
+   send('sudo -n cat /dev/wdc | /usr/bin/perl - 800');
+   await until(/Borzux desktop page 0\n$/);
+   bx.tap(144,721);await until(/Borzux desktop page 1\n$/);
+   bx.tap(x,264);await until(/Borzux desktop page 4\n$/);
+   bx.tap(200,561);
+   await until('X11 input ready '+app,100);
+   await wait(2400);
+   assert.ok(bx.keyboard && bx.frame().length>100);
+   await type(app==='nano'?'\x18':'\x1b:q\n');
+   await until(/X11 closed status=0\nBorzux desktop page 1\n$/,55);
+   bx.tap(432,720);await until(/Desktop closed\nborzux% $/);
+   console.log('PASS editor launch and exit via XTerm '+app);
+  }
+  send("mkdir -p ~/000-bx && echo sample > ~/000-bx/demo.txt && echo FILE_'OK'");
+  await until(/FILE_OK\nborzux% $/);
+  send('sudo -n cat /dev/wdc | /usr/bin/perl - 800');
+  await until(/Borzux desktop page 0\n$/);
+  bx.tap(240,721);await until(/Borzux desktop page 2\n$/);
+  bx.tap(120,292);await until(/page 2\nBorzux desktop page 2\n$/);
+  bx.tap(120,292);await until(/X11 input ready mousepad\nX11 first frame\n$/,100);
+  await wait(1700);
+  bx.tap(396,759);
+  await until(/X11 closed status=0\nBorzux desktop page 2\n$/,55);
+  bx.tap(432,720);await until(/Desktop closed\nborzux% $/);
+  console.log('PASS Home folder navigation and Mousepad file launch');
  }
  bx.sync();await until('Disk sync acknowledged');
  send('sync && sudo -n poweroff');await until(null);

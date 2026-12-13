@@ -12,7 +12,7 @@ for(const [start,plain,upper] of [
   if(upper[i])keys.set(upper[i],[42,start+i]);
  }
 }
-for(const k of 'csazq')keys.set(String.fromCharCode(k.charCodeAt(0)-96),[29,...keys.get(k)]);
+for(const k of 'csazqox')keys.set(String.fromCharCode(k.charCodeAt(0)-96),[29,...keys.get(k)]);
 export function typeKeys(device,text){
  if(!device.state.keyboard||!text.length||text.length>24||![...text].every(c=>keys.has(c)))return false;
  for(const c of text){

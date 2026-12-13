@@ -18,7 +18,7 @@ my $font=block(95*12*25);
 my @pages=map {block(480*800*4)} 1..6;
 my @badges=(block(2704),block(2704));
 my %bars;
-for(qw(xcalc xterm mousepad)){$bars{$_}=block(480*80*4)}
+for(qw(xcalc xterm mousepad nano vim)){$bars{$_}=block(480*80*4)}
 my $height=$ARGV[0]//800;
 die "Unsupported size" unless $height=~/^\d+$/ && $height>=800 && $height<=1120;
 # Keep labels and touch targets at 1:1. Expand wallpaper intervals, anchoring
@@ -39,7 +39,7 @@ my @xpkgs=qw(xvfb xauth xdotool x11-apps xfonts-base);
 my $xready=!grep { !-x "/usr/bin/$_" } qw(Xvfb xauth xdotool xcalc);
 my $xerror=0;
 sub launch_x {
-    my $app=shift;
+    my ($app,@args)=@_;
     die "Unsupported application" unless exists $bars{$app};
     require File::Temp;
     my $tmp=File::Temp->newdir('/tmp/bx-x11-XXXXXXXX');
@@ -51,7 +51,7 @@ sub launch_x {
     my $blank=("\0" x (480*($height-80)*4)).$bars{$app};
     syswrite($fb,$blank)==length($blank) or die "fb write: $!";
     print "X11 opening private display\n";
-    my $rc=system('/usr/bin/perl',"$dir/bridge.pl",$dir,$app,fileno($fb),fileno($pad),$height);
+    my $rc=system('/usr/bin/perl',"$dir/bridge.pl",$dir,$app,fileno($fb),fileno($pad),$height,@args);
     $xerror=$rc!=0;
     print "X11 closed status=$rc\n";
 }
@@ -59,9 +59,77 @@ my @pkg=qw(PACKAGES);
 my @exe=qw(BINARIES);
 my @installed=map { -x "/usr/bin/$_" ? 1:0 } @exe;
 my $selected;
-sub supported {return $exe[$selected] eq 'xterm' || $exe[$selected] eq 'mousepad'}
-sub runnable {return supported() && $installed[$selected] && $xready}
-sub needs_setup {return !$installed[$selected] || (supported() && !$xready)}
+sub supported {return exists $bars{$exe[$selected]}}
+sub editor {return $exe[$selected]=~/^(nano|vim)$/}
+sub runnable {return supported() && $installed[$selected] && $xready && (!editor() || -x '/usr/bin/xterm')}
+sub needs_setup {return !$installed[$selected] || (supported() && !runnable())}
+sub install {
+    my @packages=@_;
+    close $fb;close $pad;
+    # DATA shares the script pipe with STDIN. Its buffered page padding
+    # must never be treated as part of the first typed answer.
+    open my $tty,'<','/dev/tty' or die "No interactive terminal\n";
+    print "Install @packages from Debian?\n";
+    while(1){
+        print "Update APT and install? [y/yes or n/no] ";
+        my $answer=<$tty>;
+        last if defined $answer && $answer=~/^\s*y(?:es)?\s*$/i;
+        if(!defined $answer || $answer=~/^\s*(?:n(?:o)?)?\s*$/i){
+            print "Installation cancelled.\n";return;
+        }
+        print "Unrecognized answer. Try again.\n";
+    }
+    open STDIN,'<&',$tty or die "Cannot attach APT terminal: $!";
+    print "Updating Debian package lists...\n";
+    if(system('sudo','-n','apt-get','update')!=0){
+        print "APT update failed. Check Network access and the messages above.\n";return;
+    }
+    print "Installing @packages. Review disk usage and confirm Y if prompted.\n";
+    if(system('sudo','-n','apt-get','install','--no-install-recommends',@packages)!=0){
+        print "Installation stopped. Check the APT output above.\n";return;
+    }
+    print "Installation complete. Reopen Desktop to launch supported apps.\n";
+}
+my (@folders,@items);
+my ($offset,$notice)=(0,'');
+sub folder {return join('/', $ENV{HOME},@folders)}
+sub listing {
+    my $dir=folder();
+    @items=();
+    my $path=$ENV{HOME};
+    for(@folders){
+        $path.="/$_";
+        return ('Folder unavailable') if -l $path || !-d $path;
+    }
+    opendir my $dh,$dir or return ('Cannot read folder');
+    @items=sort grep {!/^\./ && !/[^ -~]/ && !-l "$dir/$_" && (-d "$dir/$_" || -f "$dir/$_")} readdir $dh;
+    $offset=0 if $offset>=@items;
+    my @rows=($notice || (1+int($offset/6)).'/'.(int((@items+5)/6)||1).'  ~/'.join('/',@folders));
+    $notice='';
+    for my $i($offset..$offset+5){
+        last if $i>=@items;
+        push @rows,(-d "$dir/$items[$i]" ? '+  ':'   ').$items[$i];
+    }
+    push @rows,'No visible items' unless @items;
+    return @rows;
+}
+sub browse {
+    my ($x,$y)=@_;
+    if($y>=535 && $y<=592){
+        if(abs($x-94)<=65){pop @folders;$offset=0}
+        elsif(abs($x-240)<=65 && $offset>=6){$offset-=6}
+        elsif(abs($x-386)<=65 && $offset+6<@items){$offset+=6}
+    }elsif($y>=272 && $y<542 && $x>=30 && $x<=450){
+        my $item=$items[$offset+int(($y-272)/45)];
+        return unless defined $item;
+        my $path=folder()."/$item";
+        if(-l $path){$notice='Link unavailable'}
+        elsif(-d $path){push @folders,$item;$offset=0}
+        elsif(!-f $path || !-r $path || -s $path>1048576 || !(-z $path || -T $path)){$notice='Readable text up to 1 MiB only'}
+        elsif(!$xready || !-x '/usr/bin/mousepad'){$notice='Install Mousepad from Apps'}
+        else{eval{launch_x('mousepad',$path)};$notice='See Terminal for details' if $@ || $xerror}
+    }
+}
 my $online=-e '/sys/class/net/eth0';
 my $current=0;
 my $frame;
@@ -115,7 +183,7 @@ sub draw {
     }elsif($page==4 && supported()){
         @rows=($pkg[$selected],$installed[$selected]?'Installed':'Not installed',
             $xready?'X11 available':'Includes X11 setup',
-            'Keyboard: US English',
+            editor()?'Runs inside XTerm':'Keyboard: US English',
             $xerror?'Launch failed - see Terminal':'',
             runnable()?'Save work before closing.':'Confirm installation in shell.','',
             runnable()?'Open in X11':$online?'Install in Terminal':'Enable network before boot');
@@ -128,10 +196,7 @@ sub draw {
                 $online?'Install in Terminal':'Enable network before boot';
         }
     }elsif($page==2){
-        opendir my $dh,$ENV{HOME} or die "$!";
-        @rows=sort grep {!/^\./} readdir $dh;
-        @rows=map {(-d "$ENV{HOME}/$_" ? '+  ':'   ').$_} @rows;
-        @rows=('No visible files') unless @rows;
+        @rows=listing();
     }else{
         setpwent();
         while(my @u=getpwent()){
@@ -164,37 +229,25 @@ while(1){
     if($current==0 && $y>=532 && $y<=592 && $x>=43 && $x<=437){
         if($xready){eval{launch_x("xcalc")};if($@){warn $@;$xerror=1}draw(0)}
         elsif($online){
-            close $fb;close $pad;
-            open STDIN,'<','/dev/tty' or die "No interactive terminal";
-            print "Install @xpkgs from Debian? Type yes to update APT and install: ";
-            my $answer=<STDIN>;
-            if(defined $answer && $answer eq "yes\n"){
-                system('sudo','-n','apt-get','update')==0 or die "APT update failed";
-                system('sudo','-n','apt-get','install','--no-install-recommends',@xpkgs)==0 or die "Installation stopped";
-                print "Reopen Desktop and tap Open X11 Calculator.\n";
-            }
+            install(@xpkgs);
             last;
         }
     }elsif($y>=674 && $y<=782){
         my $tab=int($x/96);
         last if $tab==4;
         draw($tab);
+    }elsif($current==2){
+        browse($x,$y);draw(2);
     }elsif($current==1 && $x>=32 && $x<448 && $y>=212 && $y<602){
         $selected=int(($y-212)/130)*4+int(($x-32)/104);
         draw(4);
     }elsif($current==4 && runnable() && $y>=530 && $y<602 && $x>=43 && $x<438){
         eval{launch_x($exe[$selected])};if($@){warn $@;$xerror=1}draw(1);
     }elsif($current==4 && needs_setup() && $online && $y>=530 && $y<602 && $x>=43 && $x<438){
-        close $fb; close $pad;
-        open STDIN,'<','/dev/tty' or die "No interactive terminal";
         my @install=($pkg[$selected]);
+        push @install,'xterm' if editor() && !-x '/usr/bin/xterm';
         push @install,@xpkgs if supported() && !$xready;
-        print "Install @install? Type yes to update APT and install: ";
-        my $answer=<STDIN>;
-        if(defined $answer && $answer eq "yes\n"){
-            system('sudo','-n','apt-get','update')==0 or die "APT update failed";
-            system('sudo','-n','apt-get','install','--no-install-recommends',@install)==0 or die "Installation stopped";
-        }
+        install(@install);
         last;
     }
 }
