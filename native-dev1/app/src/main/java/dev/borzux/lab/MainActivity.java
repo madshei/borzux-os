@@ -162,6 +162,11 @@ public final class MainActivity extends Activity {
     private NativeTerminal terminal;
     private DesktopHome home;
     private Button start,stop;
+    private LinearLayout bootBar;
+    private boolean full=true;
+    private String pendingAction="",queuedAction="",queuedArg="";
+    private int queuedPage;
+    private final StringBuilder reply=new StringBuilder();
     private volatile boolean shellReady,atPrompt;
     private int columns,rows;
     private void type(String s){
@@ -186,36 +191,29 @@ public final class MainActivity extends Activity {
         lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(b,lp);return b;
     }
     private void controls(boolean running){
-        deskButton.setEnabled(running);resources.setEnabled(!running);tools.setEnabled(running);start.setEnabled(!running);stop.setEnabled(running);terminal.setEnabled(running);
+        deskButton.setEnabled(running);resources.setEnabled(!running);tools.setEnabled(true);start.setEnabled(!running);stop.setEnabled(running);bootBar.setVisibility(running?View.GONE:View.VISIBLE);status.setVisibility(running?View.GONE:View.VISIBLE);terminal.setEnabled(running);
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
-        Glass.wallpaper(layout);layout.setPadding(dp(14),dp(12),dp(14),dp(10));
-        layout.setOnApplyWindowInsetsListener((v,i)->{
-            v.setPadding(dp(14),dp(12)+i.getSystemWindowInsetTop(),dp(14),dp(10)+i.getSystemWindowInsetBottom());return i;
-        });
+        layout.setBackgroundColor(0xff0a1222);
         LinearLayout heading=new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(line("Borzux",20,0xffeeeaff),new LinearLayout.LayoutParams(0,-2,1f));
-        deskButton=button(heading,"Desktop",this::desktopMenu);
-        tools=button(heading,"Tools",this::toolsMenu);layout.addView(heading);
-        resources=new Button(this);Glass.button(resources,false);resources.setTextSize(13);
-        resources.setOnClickListener(v->settings());layout.addView(resources);
+        heading.setPadding(dp(6),0,dp(6),0);heading.setGravity(Gravity.CENTER_VERTICAL);
+        deskButton=button(heading,"‹  Home",this::desktopMenu);
+        TextView headingText=line("Terminal",17,0xffeeeaff);headingText.setGravity(Gravity.CENTER);
+        heading.addView(headingText,new LinearLayout.LayoutParams(0,-2,2f));
+        tools=button(heading,"⋮",this::quick);
+        layout.addView(heading,new LinearLayout.LayoutParams(-1,dp(48)));
+        resources=new Button(this);
         int selected=getPreferences(MODE_PRIVATE).getInt("ramIndex",2);
         memory=sizes[selected>=0 && selected<sizes.length?selected:2];
         int preferred=getPreferences(MODE_PRIVATE).getInt("cpus",1);
         for(int n:cpuChoices)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         online=getPreferences(MODE_PRIVATE).getBoolean("directNetwork",true);
         resourceSummary();
-        usage=line("DEV 6.8   •   Private EXT4",12,0xffdeedff);usage.setPadding(dp(6),dp(7),dp(4),0);layout.addView(usage);
-        status=line((online?"Online":"Offline")+" • Persistent Linux storage",14,0xffabf6ff);
-        status.setPadding(0,dp(9),0,dp(9));LinearLayout row=new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(status,new LinearLayout.LayoutParams(0,-2,1.65f));
-        Button diag=button(row,"Diagnostics",this::diagnostics);
-        diag.setPadding(0,0,0,0);diag.setTextSize(13);layout.addView(row);
-
+        usage=line("",12,0xffdeedff);
+        status=line("Boot Debian to open a terminal",16,0xffabf6ff);
+        status.setGravity(Gravity.CENTER);layout.addView(status);
         terminal=new NativeTerminal(this,this::type);
         layout.addView(terminal,new LinearLayout.LayoutParams(-1,0,1));
         HorizontalScrollView keyScroll=new HorizontalScrollView(this);
@@ -228,7 +226,19 @@ public final class MainActivity extends Activity {
             b.setOnClickListener(v->{if(k==2)terminal.sendControlKey();else if(k==3)type("\033");else type(codes[k]);});
             keys.addView(b,new LinearLayout.LayoutParams(dp(54),dp(40)));
         }
-        LinearLayout buttons=new LinearLayout(this);layout.addView(buttons);
+        keyScroll.setVisibility(View.GONE);
+        layout.setOnApplyWindowInsetsListener((v,insets)->{
+            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(),insets.getStableInsetBottom());
+            if(android.os.Build.VERSION.SDK_INT>=30)
+                keyScroll.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.VISIBLE:View.GONE);
+            return insets;
+        });
+        if(android.os.Build.VERSION.SDK_INT<30)layout.getViewTreeObserver().addOnGlobalLayoutListener(()->{
+            android.graphics.Rect area=new android.graphics.Rect();layout.getWindowVisibleDisplayFrame(area);
+            keyScroll.setVisibility(layout.getRootView().getHeight()-area.bottom>dp(120)?View.VISIBLE:View.GONE);
+        });
+        LinearLayout buttons=new LinearLayout(this);bootBar=buttons;layout.addView(buttons);
         start=button(buttons,"Boot",this::boot);
         stop=button(buttons,"Power",this::power);
         FrameLayout root=new FrameLayout(this);
@@ -260,7 +270,13 @@ public final class MainActivity extends Activity {
             return true;
         });
         root.addView(desktop,new FrameLayout.LayoutParams(-1,-1));
-        home=new DesktopHome(this,this::openTab);
+        home=new DesktopHome(this,new DesktopHome.Actions(){
+            public void request(String op,String arg,int page){requestGuest(op,arg,page);}
+            public void terminal(String cmd){openTab(4);if(!cmd.isEmpty()&&idle())type(cmd+"\r");}
+            public void window(String app,String path){if(idle()){openTab(4);
+                type("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+" open "+app+(path.isEmpty()?"":" "+path)+"\r");}}
+            public void quick(){MainActivity.this.quick();}
+        });
         root.addView(home,new FrameLayout.LayoutParams(-1,-1));
         home.setVisibility(View.GONE);
         floatingDiag=new Button(this);Glass.button(floatingDiag,false);
@@ -274,6 +290,9 @@ public final class MainActivity extends Activity {
         });
         root.addView(floatingDiag,lp);
         controls(false);setContentView(root);
+        root.post(new Runnable(){public void run(){
+            if(isDestroyed())return;dispatchRequest();root.postDelayed(this,250);
+        }});
     }
     private void showDesktop(){
         getSystemService(android.view.inputmethod.InputMethodManager.class)
@@ -294,14 +313,84 @@ public final class MainActivity extends Activity {
     }
     private void showHome(){
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(terminal.getWindowToken(),0);
-        home.machine(cpuCount,memory);immersive(true);home.setVisibility(View.VISIBLE);
-        floatingDiag.setVisibility(View.VISIBLE);
+        immersive(full);home.machine(cpuCount,memory);home.setVisibility(View.VISIBLE);
+        floatingDiag.setVisibility(View.GONE);
     }
     private void openTab(int tab){
-        if(tab==4){home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
+        if(tab==4){queuedAction="";home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
         if(!idle())return;
         type("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+" "+tab+"\r");
         home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);
+    }
+    private void quick(){
+        String[] options={"Desktop","Terminal tools","Machine settings","Diagnostics","Switch wallpaper",
+            full?"Leave full screen":"Full screen","System overview","Linux accounts","Power"};
+        Glass.show(new AlertDialog.Builder(this).setTitle("Quick settings").setItems(options,(dialog,i)->{
+            switch(i){
+            case 0:desktopMenu();break;
+            case 1:openTab(4);if(shellReady)toolsMenu();break;
+            case 2:if(worker==null)settings();else Toast.makeText(this,config()+" · change before boot",Toast.LENGTH_LONG).show();break;
+            case 3:diagnostics();break;
+            case 4:Glass.show(new AlertDialog.Builder(this).setTitle("Wallpaper").setItems(new String[]{"Switch built-in wallpaper","Choose photo"},(d,n)->{
+                if(n==0){home.toggleWallpaper();return;}
+                android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);pick.setType("image/*");startActivityForResult(pick,731);
+            }));break;
+            case 5:full=!full;immersive(full);break;
+            case 6:case 7:if(idle())openTab(i==6?0:3);break;
+            default:if(worker!=null)power();break;
+            }
+        }));
+    }
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==731&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            try{
+                android.net.Uri uri=data.getData();
+                getContentResolver().takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getPreferences(MODE_PRIVATE).edit().putString("photo",uri.toString()).apply();home.wallpaper();
+            }catch(SecurityException ex){Toast.makeText(this,"Photo access unavailable",Toast.LENGTH_SHORT).show();}
+        }
+    }
+    private void requestGuest(String op,String arg,int page){
+        if(!op.matches("apps|files|plan|install")||!arg.matches("[0-9a-f]*"))return;
+        if(!pendingAction.isEmpty()&&(op.equals("install")||op.equals("plan"))){
+            Toast.makeText(this,"Wait for the current operation",Toast.LENGTH_SHORT).show();return;
+        }
+        queuedAction=op;queuedArg=arg;queuedPage=page;
+        dispatchRequest();
+    }
+    private void dispatchRequest(){
+        if(queuedAction.isEmpty()||!pendingAction.isEmpty()||!shellReady||!atPrompt||activeFrame||!input.isEmpty())return;
+        String action=queuedAction;queuedAction="";
+        pendingAction=action;reply.setLength(0);
+        type("sudo -n cat /dev/wdc | /usr/bin/perl - launcher "+action+" '"+queuedArg+"' "+queuedPage+"\r");
+    }
+    private void receive(String chunk){
+        if(pendingAction.isEmpty()){terminal.display(chunk);return;}
+        reply.append(chunk);
+        if(reply.length()>240000)reply.delete(0,reply.length()-160000);
+        String data=reply.toString();
+        int start=data.lastIndexOf("\nBXDESK ");
+        if(start>=0){
+            int end=data.indexOf('\n',start+8);
+            if(end<0)return;
+            String value=data.substring(start+8,end).trim(),action=pendingAction;
+            pendingAction="";reply.setLength(0);
+            if(end+1<data.length())terminal.display(data.substring(end+1));
+            try{
+                byte[] json=new byte[value.length()/2];
+                for(int i=0;i<json.length;i++)json[i]=(byte)Integer.parseInt(value.substring(i*2,i*2+2),16);
+                home.response(action,new JSONObject(new String(json,java.nio.charset.StandardCharsets.UTF_8)));
+            }catch(Exception e){home.status("Could not read Debian response");}
+        }else if(pendingAction.equals("install")||pendingAction.equals("plan")){
+            String[] lines=chunk.split("[\\r\\n]+");
+            for(String l:lines)if(l.startsWith("Get:")||l.startsWith("Setting up ")||l.startsWith("Unpacking "))
+                home.status(l.substring(0,Math.min(l.length(),55)));
+        }
+        if(!pendingAction.isEmpty()&&atPrompt&&data.contains("❯")){
+            pendingAction="";home.status("Operation stopped • see Terminal");
+        }
     }
     private void frame(String data){
         if(data.equals("-")){
@@ -394,9 +483,9 @@ public final class MainActivity extends Activity {
             }));
     }
     @Override public void onBackPressed(){
-        if(home.getVisibility()==View.VISIBLE){openTab(4);return;}
+        if(home.getVisibility()==View.VISIBLE){if(!home.goUp())openTab(4);return;}
         if(desktop.getVisibility()==View.VISIBLE){immersive(false);desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);return;}
-        if(worker!=null){power();return;}
+        if(worker!=null){desktopMenu();return;}
         super.onBackPressed();
     }
     @Override protected void onPause(){keyBatches.clear();foreground=false;syncRequested=true;super.onPause();}
@@ -518,7 +607,7 @@ public final class MainActivity extends Activity {
                             if(!chunk.isEmpty()){
                                 painting.set(true);
                                 runOnUiThread(()->{
-                                    try{terminal.display(chunk);}
+                                    try{receive(chunk);dispatchRequest();}
                                     finally{painting.set(false);}
                                 });
                             }
@@ -554,7 +643,7 @@ public final class MainActivity extends Activity {
                 end="Boot failed";String msg=e.toString();runOnUiThread(()->terminal.display("\n"+msg+"\n"));}
         }finally{
             stoppedAt=nowMs();String result=end;
-            runOnUiThread(()->{worker=null;shellReady=false;home.setVisibility(View.GONE);frame("-");resourceSummary();controls(false);status.setText(result);});
+            runOnUiThread(()->{worker=null;pendingAction=queuedAction="";shellReady=false;home.setVisibility(View.GONE);frame("-");resourceSummary();controls(false);status.setText(result);});
         }
     }
     @Override protected void onDestroy(){stopping=true;terminal.finish();super.onDestroy();}

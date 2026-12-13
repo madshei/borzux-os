@@ -2,6 +2,7 @@ use strict;
 use warnings;
 die "Run as your Linux account\n" unless $>;
 if(($ARGV[0]//'') eq 'shell'){setup_shell();exit}
+if(($ARGV[0]//'') eq 'launcher'){shift @ARGV;launcher(@ARGV);exit}
 # kwfb is exclusive. Pass the original descriptors to the bridge rather
 # than opening a second framebuffer and racing the desktop for its tablet.
 my ($fb,$pad);
@@ -57,6 +58,17 @@ sub launch_x {
     my $rc=system('/usr/bin/perl',"$dir/bridge.pl",$dir,$app,fileno($fb),fileno($pad),$height,@args);
     $xerror=$rc!=0;
     print "X11 closed status=$rc\n";
+}
+if(($ARGV[1]//'') eq 'open'){
+    my $app=$ARGV[2]//'';
+    die "Unsupported window" unless $app=~/^(mousepad|xterm|xcalc)$/;
+    my @files;
+    if(defined $ARGV[3]){
+        my $file=home_target($ARGV[3]);
+        die "Select a readable text file up to 1 MiB" unless -f $file && -r $file && -s $file<=1048576 && (-z $file || -T $file);
+        push @files,$file;
+    }
+    launch_x($app,@files);exit($xerror?1:0);
 }
 my @pkg=qw(PACKAGES);
 my @exe=qw(BINARIES);

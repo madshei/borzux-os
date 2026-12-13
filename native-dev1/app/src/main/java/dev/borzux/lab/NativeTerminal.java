@@ -1,6 +1,9 @@
 package dev.borzux.lab;
 
 import android.content.Context;
+import android.graphics.*;
+import android.content.Intent;
+import android.util.Patterns;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.view.*;
@@ -66,17 +69,89 @@ final class NativeTerminal extends EmulatorView {
         return super.onSingleTapUp(e);
     }
     @Override public boolean onTouchEvent(MotionEvent e){
+        if(mode!=null){
+            int action=e.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN){
+                float hit=radius()*3;
+                Rect a=cellRect(left,top),b=cellRect(right,bottom);
+                if(Math.hypot(e.getX()-a.left,e.getY()-a.bottom)<hit)drag=1;
+                else if(Math.hypot(e.getX()-b.right,e.getY()-b.bottom)<hit)drag=2;
+                else {mode.finish();return true;}
+            }else if(action==MotionEvent.ACTION_MOVE&&drag!=0){
+                int x=cellX(e.getX()),y=cellY(e.getY()-radius());
+                if(drag==1&&(y<bottom||y==bottom&&x<=right)){left=x;top=y;}
+                if(drag==2&&(y>top||y==top&&x>=left)){right=x;bottom=y;}
+                selectCells(left,top,right,bottom);mode.invalidateContentRect();
+            }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)drag=0;
+            return true;
+        }
         scale.onTouchEvent(e);
         return e.getPointerCount()>1||super.onTouchEvent(e);
     }
+    private int left,right,top,bottom,drag;
+    private ActionMode mode;
+    private final Paint handle=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float radius(){return 7*getResources().getDisplayMetrics().density;}
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);
+        if(mode==null)return;
+        handle.setColor(0xff74ded6);
+        Rect a=cellRect(left,top),b=cellRect(right,bottom);
+        c.drawCircle(a.left,a.bottom+radius(),radius(),handle);
+        c.drawCircle(b.right,b.bottom+radius(),radius(),handle);
+    }
     @Override public void onLongPress(MotionEvent e){
-        PopupMenu menu=new PopupMenu(getContext(),this);
-        menu.getMenu().add("Select & copy").setOnMenuItemClickListener(i->{
-            if(!getSelectingText())toggleSelectingText();
-            Toast.makeText(getContext(),"Drag across text to copy",Toast.LENGTH_SHORT).show();return true;
-        });
-        menu.getMenu().add("Paste").setOnMenuItemClickListener(i->{paste();return true;});
-        menu.show();
+        if(!session.isRunning())return;
+        left=right=cellX(e.getX());top=bottom=cellY(e.getY());
+        if(!cellText(left,top).trim().isEmpty()){
+            while(left>0&&!cellText(left-1,top).trim().isEmpty())left--;
+            while(right+1<getVisibleColumns()&&!cellText(right+1,top).trim().isEmpty())right++;
+        }
+        selectCells(left,top,right,bottom);
+        mode=startActionMode(new ActionMode.Callback2(){
+            public boolean onCreateActionMode(ActionMode m,Menu menu){
+                for(String label:new String[]{"Copy","Paste","More…"})
+                    menu.add(label).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                return true;
+            }
+            public void onGetContentRect(ActionMode m,View v,Rect out){
+                out.set(cellRect(drag==2?right:left,drag==2?bottom:top));
+                if(drag==0&&top==bottom)out.union(cellRect(right,bottom));
+            }
+            public boolean onPrepareActionMode(ActionMode m,Menu menu){return false;}
+            public boolean onActionItemClicked(ActionMode m,MenuItem item){
+                String label=item.getTitle().toString();
+                if(label.equals("Copy")){
+                    String text=getSelectedText();
+                    if(!text.isEmpty())getContext().getSystemService(ClipboardManager.class)
+                        .setPrimaryClip(ClipData.newPlainText("Terminal",text));
+                }
+                m.finish();
+                if(label.equals("Paste"))paste();
+                if(label.equals("More…"))more();
+                return true;
+            }
+            public void onDestroyActionMode(ActionMode m){mode=null;drag=0;selectCells(-1,-1,-1,-1);}
+        },ActionMode.TYPE_FLOATING);
+    }
+    private void more(){
+        String[] items={"Select URL","Share transcript","Smaller text","Larger text",getKeepScreenOn()?"Allow screen sleep":"Keep screen on"};
+        Glass.show(new android.app.AlertDialog.Builder(getContext()).setTitle("Terminal").setItems(items,(d,i)->{
+            if(i==0){
+                java.util.LinkedHashSet<String> urls=new java.util.LinkedHashSet<>();
+                java.util.regex.Matcher m=Patterns.WEB_URL.matcher(session.getTranscriptText());
+                while(m.find())urls.add(m.group());
+                String[] list=urls.toArray(new String[0]);
+                if(list.length==0){Toast.makeText(getContext(),"No links in transcript",Toast.LENGTH_SHORT).show();return;}
+                Glass.show(new android.app.AlertDialog.Builder(getContext()).setTitle("Copy link").setItems(list,(dlg,n)->
+                    getContext().getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("URL",list[n]))));
+            }else if(i==1){
+                String text=session.getTranscriptText();
+                if(text.length()>64000)text=text.substring(text.length()-64000);
+                getContext().startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"Share transcript"));
+            }else if(i==4)setKeepScreenOn(!getKeepScreenOn());
+            else{font=Math.max(9,Math.min(23,font+(i==3?1:-1)));setTextSize(font);}
+        }));
     }
     private void paste(){
         ClipboardManager cb=getContext().getSystemService(ClipboardManager.class);

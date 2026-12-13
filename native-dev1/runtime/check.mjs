@@ -230,7 +230,7 @@ try{
    bootBorzux(dir,512,2,true,4,1067,48,18);
    let output='';
    const waitFor=async(done)=>{
-    for(let i=0;i<1600;i++){
+    for(let i=0;i<6000;i++){
      output=(output+bx.drain()).slice(-8000);
      if(done())return;
      if(bx.ended)break;
@@ -241,6 +241,21 @@ try{
    await waitFor(()=>bx.idle);
    bx.send("whence -w omz; stty size; print -r -- SHELL_'PASS'\r");
    await waitFor(()=>output.includes('omz: function')&&output.includes('18 48')&&output.includes('\r\nSHELL_PASS')&&bx.idle);
+   async function launcher(op,arg='',page=0){
+    output='';
+    bx.send("sudo -n cat /dev/wdc | /usr/bin/perl - launcher "+op+" '"+arg+"' "+page+"\r");
+    await waitFor(()=>/\nBXDESK [0-9a-f]+\r?\n/.test(output)&&bx.idle);
+    return JSON.parse(Buffer.from(output.match(/\nBXDESK ([0-9a-f]+)/)[1],'hex'));
+   }
+   const apps=await launcher('apps');assert.equal(apps.installed.length,12);
+   const files=await launcher('files');assert.ok(files.items.some(([name])=>Buffer.from(name,'hex').toString()==='README'));
+   assert.ok((await launcher('files','2e2e')).error);
+   if(turn===0){
+    assert.ok((await launcher('plan','0')).plan);
+    assert.ok((await launcher('install','0')).done);
+   }
+   assert.equal((await launcher('apps')).installed[0],1);
+   console.log('PASS native launcher Home, live inventory and direct Nano install');
    bx.send('echo xy');await wait(300);bx.send('\x1b[D0\r');
    await waitFor(()=>output.includes('\r\nx0y')&&bx.idle);
    bx.send('sync && sudo -n poweroff\r');await waitFor(()=>bx.ended);

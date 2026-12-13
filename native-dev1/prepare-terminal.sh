@@ -14,3 +14,11 @@ for src in $(grep -rlE "\\bR\\.(drawable|styleable|string|id|attr|raw)" "$dst/ja
 sed -i "s/FloatMath.ceil(/Math.ceil(/g" "$dst/java/jackpal/androidterm/emulatorview/PaintRenderer.java"
 mkdir -p app/src/main/assets
 cp "$repo/NOTICE" app/src/main/assets/Android-Terminal-NOTICE.txt
+python3 - "$dst/java/jackpal/androidterm/emulatorview/EmulatorView.java" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+s=p.read_text()
+pos=s.index('    public String getSelectedText() {')
+p.write_text(s[:pos]+Path('selection-api.java.inc').read_text()+s[pos:])
+PY

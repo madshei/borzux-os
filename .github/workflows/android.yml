@@ -1,7 +1,7 @@
-name: Borzux Native Dev6.7 + 6.8
+name: Borzux Native Dev6.9 + 6.10
 on:
   push:
-    branches: [native-dev6-7-8]
+    branches: [native-dev6-9-10]
   workflow_dispatch:
 permissions:
   contents: read
@@ -86,21 +86,21 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-7-8.apk
-          python3 runtime/verify.py Borzux-Native-dev6-7-8.apk
-          sha256sum Borzux-Native-dev6-7-8.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-9-10.apk
+          python3 runtime/verify.py Borzux-Native-dev6-9-10.apk
+          sha256sum Borzux-Native-dev6-9-10.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev6-7-8
-          path: native-dev1/Borzux-Native-dev6-7-8.apk
+          name: Borzux-Native-dev6-9-10
+          path: native-dev1/Borzux-Native-dev6-9-10.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |
           gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-68-Test.apk
-          python3 runtime/verify.py Borzux-68-Test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-610-Test.apk
+          python3 runtime/verify.py Borzux-610-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-68-Test
-          path: native-dev1/Borzux-68-Test.apk
+          name: Borzux-610-Test
+          path: native-dev1/Borzux-610-Test.apk
           if-no-files-found: error
