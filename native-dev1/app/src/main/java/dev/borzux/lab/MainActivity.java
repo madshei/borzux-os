@@ -65,7 +65,7 @@ public final class MainActivity extends Activity {
         body.setPadding(dp(18),dp(10),dp(18),dp(12));body.setTypeface(Typeface.MONOSPACE);
         body.setTextIsSelectable(true);body.setSaveEnabled(false);
         ScrollView view=new ScrollView(this);view.addView(body);
-        new AlertDialog.Builder(this).setTitle("Diagnostics").setView(view)
+        Glass.show(new AlertDialog.Builder(this).setTitle("Diagnostics").setView(view)
             .setNegativeButton("Close",null).setNeutralButton("Refresh",(d,w)->diagnostics())
             .setPositiveButton("Copy",(d,w)->{
                 try{
@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
                 }catch(RuntimeException denied){
                     Toast.makeText(this,"Clipboard unavailable",Toast.LENGTH_LONG).show();
                 }
-            }).show();
+            }));
     }
     private Button resources, tools, deskButton;
     private ImageView desktop;
@@ -99,7 +99,10 @@ public final class MainActivity extends Activity {
     }
     private Button button(LinearLayout row,String label,Runnable action){
         Button b=new Button(this);b.setText(label);b.setAllCaps(false);
-        b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));return b;
+        Glass.button(b,label.equals("Boot")||label.equals("Send")||label.equals("Desktop"));
+        b.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);
+        lp.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(b,lp);return b;
     }
     private void controls(boolean running){
         deskButton.setEnabled(running);resources.setEnabled(!running);tools.setEnabled(running);start.setEnabled(!running);stop.setEnabled(running);send.setEnabled(running);command.setEnabled(running);
@@ -107,7 +110,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setBackgroundColor(0xff090b14);layout.setPadding(dp(14),dp(12),dp(14),dp(10));
+        Glass.wallpaper(layout);layout.setPadding(dp(14),dp(12),dp(14),dp(10));
         layout.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(dp(14),dp(12)+i.getSystemWindowInsetTop(),dp(14),dp(10)+i.getSystemWindowInsetBottom());return i;
         });
@@ -116,15 +119,15 @@ public final class MainActivity extends Activity {
         heading.addView(line("Borzux",20,0xffeeeaff),new LinearLayout.LayoutParams(0,-2,1f));
         deskButton=button(heading,"Desktop",this::desktopMenu);
         tools=button(heading,"Tools",this::toolsMenu);layout.addView(heading);
-        resources=new Button(this);resources.setAllCaps(false);
+        resources=new Button(this);Glass.button(resources,false);resources.setTextSize(13);
         resources.setOnClickListener(v->settings());layout.addView(resources);
         int selected=getPreferences(MODE_PRIVATE).getInt("ramIndex",2);
         memory=sizes[selected>=0 && selected<sizes.length?selected:2];
         int preferred=getPreferences(MODE_PRIVATE).getInt("cpus",1);
         for(int n:cpuChoices)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         resourceSummary();
-        usage=line("DEV 6 + 5   •   Private EXT4",12,0xffc7badf);layout.addView(usage);
-        status=line("Offline • Persistent Linux storage",14,0xff4ccbff);
+        usage=line("DEV 6 + 5   •   Private EXT4",12,0xffdeedff);usage.setPadding(dp(6),dp(7),dp(4),0);layout.addView(usage);
+        status=line("Offline • Persistent Linux storage",14,0xffabf6ff);
         status.setPadding(0,dp(9),0,dp(9));LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(status,new LinearLayout.LayoutParams(0,-2,1.65f));
@@ -136,16 +139,17 @@ public final class MainActivity extends Activity {
         output.setPadding(dp(10),dp(10),dp(10),dp(10)); 
         FrameLayout viewport=new FrameLayout(this);
         Button latest=new Button(this);
-        latest.setText("↓ Latest");latest.setAllCaps(false);
-        scroll=new TerminalScroll(this,output,latest);scroll.setBackgroundColor(0xff121627);
+        latest.setText("↓ Latest");Glass.button(latest,true);
+        scroll=new TerminalScroll(this,output,latest);Glass.console(scroll);
         viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         viewport.addView(latest,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END));
         layout.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
-        command=new EditText(this);command.setHint("Linux command");command.setSingleLine();
+        command=new EditText(this);command.setHint("Linux command");command.setSingleLine();Glass.field(command);
         command.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         command.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
         command.setOnEditorActionListener((v,a,e)->{submit();return true;});
-        command.setSaveEnabled(false);command.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);layout.addView(command);
+        command.setSaveEnabled(false);command.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);LinearLayout.LayoutParams inputRow=new LinearLayout.LayoutParams(-1,-2);
+        inputRow.setMargins(0,dp(7),0,dp(4));layout.addView(command,inputRow);
         LinearLayout buttons=new LinearLayout(this);layout.addView(buttons);
         start=button(buttons,"Boot",this::boot);
         send=button(buttons,"Send",this::submit);
@@ -153,7 +157,7 @@ public final class MainActivity extends Activity {
         stop=button(buttons,"Power",this::power);
         FrameLayout root=new FrameLayout(this);
         root.addView(layout);
-        desktop=new ImageView(this);
+        desktop=new Glass.Display(this);
         desktop.setContentDescription("Linux desktop. Back returns to console.");
         desktop.setBackgroundColor(0xff081023);
         desktop.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -176,7 +180,7 @@ public final class MainActivity extends Activity {
             return true;
         });
         root.addView(desktop,new FrameLayout.LayoutParams(-1,-1));
-        floatingDiag=new Button(this);
+        floatingDiag=new Button(this);Glass.button(floatingDiag,false);
         floatingDiag.setText("Diag");floatingDiag.setAllCaps(false);floatingDiag.setTextSize(12);
         floatingDiag.setContentDescription("Diagnostics");floatingDiag.setPadding(0,0,0,0);
         floatingDiag.setVisibility(View.GONE);floatingDiag.setOnClickListener(v->diagnostics());
@@ -195,13 +199,13 @@ public final class MainActivity extends Activity {
     }
     private void desktopMenu(){
         if(activeFrame){showDesktop();return;}
-        new AlertDialog.Builder(this).setTitle("Start Linux desktop?")
+        Glass.show(new AlertDialog.Builder(this).setTitle("Start Linux desktop?")
             .setMessage("Use the primary account at an idle Debian prompt. Terminal in the dock ends this preview. Back shows the console while the desktop runs.")
             .setPositiveButton("Start",(d,w)->{
                 if(worker!=null && command.length()==0 && input.isEmpty() && !activeFrame)
                     input.offer("sudo -n cat /dev/wdc | /usr/bin/perl\r");
                 else Toast.makeText(this,"Clear input and wait for an idle prompt",Toast.LENGTH_SHORT).show();
-            }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Cancel",null));
     }
     private void frame(String data){
         if(data.equals("-")){
@@ -219,8 +223,8 @@ public final class MainActivity extends Activity {
     }
     private void account(boolean create){
         EditText name=new EditText(this);
-        name.setSingleLine();name.setHint("Linux username");
-        new AlertDialog.Builder(this).setTitle(create?"New local user":"Open secondary shell")
+        name.setSingleLine();Glass.field(name);name.setHint("Linux username");
+        Glass.show(new AlertDialog.Builder(this).setTitle(create?"New local user":"Open secondary shell")
             .setMessage(create?"Creates a home and a locked account without sudo. Review in the console and press Send.":"Uses primary sudo access. Type exit to return. This is not a password login.")
             .setView(name).setNegativeButton("Cancel",null).setPositiveButton("Prepare",(d,w)->{
                 String user=name.getText().toString();
@@ -230,7 +234,7 @@ public final class MainActivity extends Activity {
                 String cmd=create?"sudo -n /usr/sbin/adduser --disabled-password --gecos '' "+user:
                     "borzux-users --list | awk '$1 == \""+user+"\" && $2 > 1000 {ok=1} END {exit !ok}' && sudo -n -iu "+user;
                 command.setText(cmd);command.setSelection(cmd.length());command.requestFocus();
-            }).show();
+            }));
     }
     private File image(){return new File(getNoBackupFilesDir(),"data.ext4");}
     private void resourceSummary(){
@@ -238,11 +242,11 @@ public final class MainActivity extends Activity {
         resources.setText(cpuCount+" CPU  ·  "+memory+" MiB  ·  "+diskGiB+" GiB  ·  "+(online?"Online":"Offline")+"  ▾");
     }
     private Spinner pick(LinearLayout panel,String label,Integer[] choices,int value){
-        panel.addView(line(label,14,0xffb48cff));
+        panel.addView(line(label,14,0xffb8eaff));
         Spinner spinner=new Spinner(this);
         spinner.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,choices));
         spinner.setSelection(Math.max(0,java.util.Arrays.asList(choices).indexOf(value)));
-        panel.addView(spinner);return spinner;
+        Glass.field(spinner);panel.addView(spinner);return spinner;
     }
     private void settings(){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
@@ -251,41 +255,44 @@ public final class MainActivity extends Activity {
         int max=Runtime.getRuntime().availableProcessors(),count=1;
         while(count<cpuChoices.length && cpuChoices[count]<=max)count++;
         Spinner processors=pick(panel,"Virtual CPUs",java.util.Arrays.copyOf(cpuChoices,count),cpuCount);
-        Spinner ram=pick(panel,"Memory (MiB)",sizes,memory);
+        TextView amount=line("Memory   ·   "+memory+" MiB",15,0xffb8eaff);
+        amount.setPadding(0,dp(9),0,0);panel.addView(amount);
+        Glass.Slider ram=new Glass.Slider(this,sizes,memory,amount);
+        panel.addView(ram,new LinearLayout.LayoutParams(-1,dp(58)));
         boolean existing=image().exists();
         Spinner capacity=pick(panel,existing?"Existing EXT4 disk (GiB)":"New sparse EXT4 disk (GiB)",disks,diskGiB);
         capacity.setEnabled(!existing);
-        Switch network=new Switch(this);network.setText("Direct network access");network.setChecked(online);
+        Switch network=new Switch(this);network.setText("Direct network access");network.setMinimumHeight(dp(52));network.setChecked(online);
         panel.addView(network);
-        panel.addView(line("Linux apps can use Android network routes, including reachable LAN devices. Enable only for trusted workloads. Off on each app launch.",13,0xffc7badf));
-        new AlertDialog.Builder(this).setTitle("Machine settings").setView(container)
+        panel.addView(line("Linux apps can use Android network routes, including reachable LAN devices. Enable only for trusted workloads. Off on each app launch.",13,0xffdeedff));
+        Glass.show(new AlertDialog.Builder(this).setTitle("Machine settings").setView(container)
             .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,w)->{
-                memory=(Integer)ram.getSelectedItem();cpuCount=(Integer)processors.getSelectedItem();
+                memory=sizes[ram.getProgress()];cpuCount=(Integer)processors.getSelectedItem();
                 if(!existing)diskGiB=(Integer)capacity.getSelectedItem();
                 online=network.isChecked();resourceSummary();status.setText("Settings ready for next boot");
-            }).show();
+            }));
     }
     private void toolsMenu(){
         String[] titles={"CPU and memory","Disk usage","Network and DNS","HTTPS check","Update APT lists","Install hello","Check APT sources","List Linux users","Create locked account","Open secondary shell"};
         String[] commands={"nproc; cat /sys/devices/system/cpu/online; free -h","df -h /data /","cat /proc/net/route; getent ahostsv4 deb.debian.org","curl -fsSI --max-time 20 https://deb.debian.org/debian/","sudo -n apt-get update","sudo -n apt-get install hello","cat /etc/apt/sources.list","borzux-users --list"};
-        new AlertDialog.Builder(this).setTitle("Prepare command • review before Send")
+        Glass.show(new AlertDialog.Builder(this).setTitle("Prepare command • review before Send")
             .setItems(titles,(d,i)->{
                 if(!online && i>=2 && i<=5){Toast.makeText(this,"Enable network before boot",Toast.LENGTH_LONG).show();return;}
                 if(command.length()!=0){Toast.makeText(this,"Clear the input first",Toast.LENGTH_SHORT).show();return;}
                 if(i>=8){account(i==8);return;}
                 command.setText(commands[i]);command.setSelection(command.length());command.requestFocus();
-            }).show();
+            }));
     }
     private void power(){
         if(activeFrame){showDesktop();Toast.makeText(this,"Tap Terminal in the dock first",Toast.LENGTH_LONG).show();return;}
-        new AlertDialog.Builder(this).setTitle("Shut down Debian?")
+        Glass.show(new AlertDialog.Builder(this).setTitle("Shut down Debian?")
             .setMessage("Return to an idle shell first. Power off sends sync && sudo -n poweroff. Wait for clean shutdown before leaving. Sync alone keeps Linux running.")
             .setNegativeButton("Cancel",null)
             .setNeutralButton("Sync",(d,w)->syncRequested=true)
             .setPositiveButton("Power off",(d,w)->{
                 if(worker!=null && input.isEmpty())input.offer("sync && sudo -n poweroff\r");
                 else Toast.makeText(this,"Wait for the console",Toast.LENGTH_SHORT).show();
-            }).show();
+            }));
     }
     @Override public void onBackPressed(){
         if(desktop.getVisibility()==View.VISIBLE){desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);return;}

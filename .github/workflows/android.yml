@@ -1,7 +1,7 @@
-name: Borzux Native Dev6 + Dev5 Diagnostics
+name: Borzux Native Dev6 Glass
 on:
   push:
-    branches: [native-dev6-5-diag]
+    branches: [native-dev6-glass]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
           java -ea -cp "$RUNNER_TEMP" dev.borzux.lab.FollowStateTest
       - name: Prepare desktop artwork tools
         run: |
-          python3 -m pip install Pillow==11.3.0
+          python3 -m pip install Pillow==11.3.0 numpy==2.2.6
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || sudo apt-get install -y fonts-dejavu-core
       - name: Fetch pinned System ZIP
         env:
@@ -62,21 +62,21 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-5-diag.apk
-          python3 runtime/verify.py Borzux-Native-dev6-5-diag.apk
-          sha256sum Borzux-Native-dev6-5-diag.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-glass.apk
+          python3 runtime/verify.py Borzux-Native-dev6-glass.apk
+          sha256sum Borzux-Native-dev6-glass.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev6-5-diag
-          path: native-dev1/Borzux-Native-dev6-5-diag.apk
+          name: Borzux-Native-dev6-glass
+          path: native-dev1/Borzux-Native-dev6-glass.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |
           gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Diag-Test.apk
-          python3 runtime/verify.py Borzux-Diag-Test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Glass-Test.apk
+          python3 runtime/verify.py Borzux-Glass-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Diag-Test
-          path: native-dev1/Borzux-Diag-Test.apk
+          name: Borzux-Glass-Test
+          path: native-dev1/Borzux-Glass-Test.apk
           if-no-files-found: error

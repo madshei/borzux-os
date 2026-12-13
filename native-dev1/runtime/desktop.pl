@@ -8,8 +8,8 @@ sub block {
     while(length($s)<$n){ read(DATA,$s,$n-length($s),length($s)) or die "Incomplete desktop image" }
     return $s;
 }
-my $font=block(95*12*25*4);
-my @pages=map {block(480*800*4)} 1..5;
+my $font=block(95*12*25);
+my @pages=map {block(480*800*4)} 1..6;
 my @badges=(block(2704),block(2704));
 my @pkg=qw(PACKAGES);
 my @exe=qw(BINARIES);
@@ -23,8 +23,16 @@ sub label {
     $s=substr($s,0,29).'...' if length($s)>32;
     $s=~s/[^ -~]/?/g;
     for my $ch(split //,$s){
-        my $glyph=(ord($ch)-32)*1200;
-        for my $i(0..24){substr($frame,(($y+$i)*480+$x)*4,48)=substr($font,$glyph+48*$i,48)}
+        my $glyph=(ord($ch)-32)*300;
+        # Blend the glyph mask over the pane without an opaque text rectangle.
+        for my $i(0..24){
+            for my $j(0..11){
+                my $a=ord(substr($font,$glyph+$i*12+$j,1));
+                next unless $a;
+                my $k=(($y+$i)*480+$x+$j)*4;
+                substr($frame,$k,3)=pack('C3',map {$_+int((255-$_)*$a/255)} unpack('C3',substr($frame,$k,3)));
+            }
+        }
         $x+=12;
     }
 }
@@ -35,6 +43,7 @@ sub firstline {
 sub draw {
     my ($page)=@_;
     $current=$page; $frame=$pages[$page];
+    $frame=$pages[5] if $page==4 && !$installed[$selected] && $online;
     my @rows;
     if(!$page){
         my $ram=firstline('/proc/meminfo'); $ram=~s/\D//g;
@@ -49,7 +58,10 @@ sub draw {
             my $x=100+104*($i%4);
             my $y=226+130*int($i/4);
             for my $r(0..25){
-                substr($frame,(($y+$r)*480+$x)*4,104)=substr($badges[$installed[$i]],104*$r,104);
+                for my $j(0..25){
+                    my $pixel=substr($badges[$installed[$i]],104*$r+4*$j,4);
+                    substr($frame,(($y+$r)*480+$x+$j)*4,4)=$pixel if ord(substr($pixel,3,1));
+                }
             }
         }
     }elsif($page==4){
@@ -57,8 +69,8 @@ sub draw {
             $selected<2?'Needs a full terminal':'Needs a window server',
             'Launch support pending');
         unless($installed[$selected]){
-            push @rows,'sudo apt-get update &&','sudo apt-get install '.$pkg[$selected],'',
-                $online?'[ Install in Terminal ]':'Enable network before boot';
+            push @rows,'','Confirm in Terminal to install.','',
+                $online?'Install in Terminal':'Enable network before boot';
         }
     }elsif($page==2){
         opendir my $dh,$ENV{HOME} or die "$!";
@@ -74,7 +86,7 @@ sub draw {
         endpwent();
     }
     @rows=(@rows[0..6],'+ '.(@rows-7).' more in Terminal') if @rows>8;
-    for my $i(0..$#rows){label(48,237+45*$i,$rows[$i])}
+    for my $i(0..$#rows){label($page==4 && $i==7 && $online ? 126:48,237+45*$i,$rows[$i])}
     sysseek($fb,0,0) or die "seek: $!";
     for(my $i=0;$i<length $frame;){
         $i+=syswrite($fb,$frame,length($frame)-$i,$i) || die "draw: $!";
@@ -97,7 +109,7 @@ while(1){
     }elsif($current==1 && $x>=32 && $x<448 && $y>=212 && $y<602){
         $selected=int(($y-212)/130)*4+int(($x-32)/104);
         draw(4);
-    }elsif($current==4 && !$installed[$selected] && $online && $y>=530 && $y<602 && $x>=36 && $x<350){
+    }elsif($current==4 && !$installed[$selected] && $online && $y>=530 && $y<602 && $x>=43 && $x<438){
         close $fb; close $pad;
         open STDIN,'<','/dev/tty' or die "No interactive terminal";
         print "Install $pkg[$selected]? Type yes to update APT and install: ";
