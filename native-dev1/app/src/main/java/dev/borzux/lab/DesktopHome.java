@@ -33,28 +33,46 @@ final class DesktopHome extends FrameLayout {
     private LinearLayout results;
     private static final String[] names={"Nano","Vim","Mousepad","Terminator","XTerm","Firefox","Chromium","Audacious","VLC","mpv","Thunar","Xarchiver"};
     private static final String[] binary={"nano","vim","mousepad","terminator","xterm","firefox-esr","chromium","audacious","vlc","mpv","thunar","xarchiver"};
-    private static final String[] marks={"N","V","✎",">_","$_","F","◎","♫","▶","▷","▣","Z"};
+    private static final int[] icons = {R.drawable.bx_nano, R.drawable.bx_vim, R.drawable.bx_mousepad,
+        R.drawable.bx_terminator, R.drawable.bx_xterm, R.drawable.bx_firefox, R.drawable.bx_chromium,
+        R.drawable.bx_audacious, R.drawable.bx_vlc, R.drawable.bx_mpv, R.drawable.bx_files, R.drawable.bx_xarchiver};
     private static final int[] group={0,0,0,1,1,2,2,3,3,3,1,1};
     private static final String[] groups={"Editors","Tools","Browsers","Media"};
-    private static final int[] colors={0xff755fbd,0xff397f86,0xff536ca4,0xffa65e7e};
+    private static final int[] colors={0xff497787,0xff40765a,0xff8069ac,0xff994e62,0xff42617e,0xffbd653d,
+        0xff3f72a9,0xff925484,0xffb87533,0xff675c9c,0xff56868b,0xff8a6944};
+    private static final int[] navIcons={R.drawable.bx_home,R.drawable.bx_apps,R.drawable.bx_files,R.drawable.bx_terminal};
+    private boolean searchAll;
     DesktopHome(MainActivity c,Actions cb){
         super(c);ctx=c;actions=cb;prefs=c.getPreferences(Context.MODE_PRIVATE);
         addView(new Sky(c),new LayoutParams(-1,-1));
         backdrop=new ImageView(c);backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);addView(backdrop,new LayoutParams(-1,-1));wallpaper();
+        View shade=new View(c);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0x77152232,0x33111e28,0x77101b23}));
+        addView(shade,new LayoutParams(-1,-1));
         LinearLayout stack=column();stack.setPadding(dp(16),dp(10),dp(16),dp(12));addView(stack,new LayoutParams(-1,-1));
         header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
         title=text("Borzux",18);header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         TextClock panelClock=new TextClock(ctx);panelClock.setFormat24Hour("HH:mm");panelClock.setFormat12Hour("h:mm");
         panelClock.setTextSize(15);panelClock.setTextColor(-1);panelClock.setPadding(0,0,dp(12),0);header.addView(panelClock);
-        chip(header,"☷  Controls",actions::quick);
+        TextView controls=text("  Controls",14);
+        controls.setCompoundDrawablesWithIntrinsicBounds(R.drawable.bx_controls,0,0,0);
+        controls.setPadding(dp(12),0,dp(12),0);controls.setBackground(pane(0xaf192b3c,24));
+        controls.setOnClickListener(v->actions.quick());header.addView(controls,new LinearLayout.LayoutParams(-2,dp(44)));
         taskLine=text("",14);taskLine.setPadding(dp(12),dp(5),dp(12),dp(5));taskLine.setBackground(pane(0xd23e5455,14));
         stack.addView(taskLine);taskLine.setVisibility(GONE);
         scroll=new ScrollView(c);body=column();scroll.addView(body);stack.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         dock=new LinearLayout(c);dock.setGravity(Gravity.CENTER);dock.setBackground(pane(0xd21c2940,28));stack.addView(dock);
         for(String name:new String[]{"Home","Apps","Files","Terminal"}){
             int id=dock.getChildCount();
-            TextView t=text(name,14);t.setGravity(Gravity.CENTER);t.setOnClickListener(v->{if(id==3)actions.terminal("");else page(id);});
-            dock.addView(t,new LinearLayout.LayoutParams(0,dp(48),1));
+            LinearLayout button=column();button.setGravity(Gravity.CENTER);button.setContentDescription(name);
+            button.addView(glyph(navIcons[id]),new LinearLayout.LayoutParams(dp(23),dp(23)));
+            TextView caption=text(name,11);caption.setGravity(Gravity.CENTER);button.addView(caption);
+            button.setOnClickListener(v->{
+                if(id==3)actions.terminal("");
+                else {if(id==1){query="";folder=-1;available=false;searchAll=false;}page(id);}
+            });
+            dock.addView(button,new LinearLayout.LayoutParams(0,dp(54),1));
         }
         setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
             i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
@@ -69,33 +87,91 @@ final class DesktopHome extends FrameLayout {
         v.setOnClickListener(view->action.run());row.addView(v,new LinearLayout.LayoutParams(-2,dp(40)));
     }
     private void line(LinearLayout layout,String s,int size){TextView t=text(s,size);t.setPadding(0,dp(10),0,dp(8));layout.addView(t);}
-    private int cols(){return Math.max(3,Math.min(7,(int)(getResources().getConfiguration().screenWidthDp/91)));}
-    private void grid(LinearLayout parent,List<Integer> list,boolean folders){
-        for(int pos=0;pos<list.size();){
-            LinearLayout row=new LinearLayout(ctx);parent.addView(row);
-            for(int col=0;col<cols();col++){
-                LinearLayout item=column();item.setGravity(Gravity.CENTER);row.addView(item,new LinearLayout.LayoutParams(0,dp(88),1));
-                if(pos==list.size())continue;
-                int id=list.get(pos++);String name=folders?groups[id]:names[id];
-                TextView icon=text(folders?new String[]{"✎","⌘","◎","♫"}[id]:marks[id],23);
-                icon.setGravity(Gravity.CENTER);icon.setBackground(pane(colors[folders?id:group[id]],30));
-                if(folders){
-                    LinearLayout preview=column();preview.setGravity(Gravity.CENTER);preview.setBackground(pane(0xf948405a,28));
-                    List<Integer> members=new ArrayList<>();for(int k=0;k<group.length;k++)if(group[k]==id)members.add(k);
-                    for(int r=0;r<2;r++){
-                        LinearLayout mini=new LinearLayout(ctx);mini.setGravity(Gravity.CENTER);preview.addView(mini);
-                        for(int k=0;k<2;k++){
-                            int j=r*2+k;TextView glyph=text(j<members.size()?marks[members.get(j)]:"",11);glyph.setGravity(Gravity.CENTER);
-                            if(j<members.size())glyph.setBackground(pane(colors[(id+k+r)%4],10));
-                            mini.addView(glyph,new LinearLayout.LayoutParams(dp(19),dp(19)));
-                        }
-                    }
-                    item.addView(preview,new LinearLayout.LayoutParams(dp(54),dp(54)));
-                }else item.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));
-                item.addView(text(name,12));
-                item.setContentDescription(name);item.setOnClickListener(v->{if(folders){folder=id;available=true;page(1);}else details(id);});
+    private ImageView glyph(int resource){
+        ImageView icon=new ImageView(ctx);
+        icon.setImageResource(resource);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return icon;
+    }
+    private ImageView badge(int id,boolean small){
+        ImageView icon=glyph(icons[id]);int pad=dp(small?3:12);
+        icon.setPadding(pad,pad,pad,pad);icon.setBackground(pane(colors[id],30));
+        return icon;
+    }
+    // A non-scrolling grid sizes itself from its actual viewport, including split-screen.
+    private final class Tiles extends android.view.ViewGroup {
+        private int columns;
+        Tiles(){super(DesktopHome.this.ctx);}
+        @Override protected void onMeasure(int ws,int hs){
+            int width=MeasureSpec.getSize(ws);
+            columns=Math.max(1,Math.min(8,width/dp(75)));
+            int rows=(getChildCount()+columns-1)/columns;
+            for(int i=0;i<getChildCount();i++){
+                int col=i%columns,cell=(col+1)*width/columns-col*width/columns;
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cell,MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(dp(84),MeasureSpec.EXACTLY));
+            }
+            setMeasuredDimension(width,rows*dp(84));
+        }
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+            for(int i=0;i<getChildCount();i++){
+                int col=i%columns,y=i/columns*dp(84);
+                getChildAt(i).layout(col*getWidth()/columns,y,(col+1)*getWidth()/columns,y+dp(84));
             }
         }
+    }
+    private void grid(LinearLayout parent,List<Integer> list,boolean folders){
+        Tiles tiles=new Tiles();parent.addView(tiles);
+        for(int id:list){
+            String name=folders?groups[id]:names[id];
+            LinearLayout item=column();item.setGravity(Gravity.CENTER);tiles.addView(item);
+            if(folders){
+                GridLayout preview=new GridLayout(ctx);preview.setColumnCount(2);
+                preview.setPadding(dp(7),dp(7),0,0);preview.setBackground(pane(0xe3333541,30));
+                for(int k=0;k<group.length;k++)if(group[k]==id){
+                    GridLayout.LayoutParams cell=new GridLayout.LayoutParams();
+                    cell.width=dp(18);cell.height=dp(18);cell.setMargins(0,0,dp(1),dp(1));
+                    preview.addView(badge(k,true),cell);
+                }
+                item.addView(preview,new LinearLayout.LayoutParams(dp(54),dp(54)));
+            }else {
+                FrameLayout face=new FrameLayout(ctx);
+                face.addView(badge(id,false),new FrameLayout.LayoutParams(-1,-1));
+                if(!installed[id]){
+                    TextView download=text("↓",12);download.setGravity(Gravity.CENTER);
+                    download.setBackground(pane(0xff3f5975,12));face.addView(download,
+                        new FrameLayout.LayoutParams(dp(19),dp(19),Gravity.TOP|Gravity.END));
+                }
+                item.addView(face,new LinearLayout.LayoutParams(dp(54),dp(54)));
+            }
+            TextView caption=text(name,12);caption.setGravity(Gravity.CENTER);
+            caption.setShadowLayer(dp(2),0,1,0xff101920);item.addView(caption);
+            item.setContentDescription(folders||installed[id]?name:name+", available to install");item.setOnClickListener(v->{
+                if(folders){folder=id;query="";searchAll=false;page(1);}else details(id);
+            });
+        }
+    }
+    private final class HomeSections extends LinearLayout {
+        final LinearLayout intro,library;
+        HomeSections(){
+            super(DesktopHome.this.ctx);
+            intro=column();library=column();addView(intro);addView(library);
+        }
+        @Override protected void onMeasure(int ws,int hs){
+            boolean wide=MeasureSpec.getSize(ws)>=dp(590);
+            setOrientation(wide?HORIZONTAL:VERTICAL);
+            LinearLayout.LayoutParams left=(LinearLayout.LayoutParams)intro.getLayoutParams();
+            LinearLayout.LayoutParams right=(LinearLayout.LayoutParams)library.getLayoutParams();
+            left.width=wide?0:-1;left.height=-2;left.weight=wide?2:0;
+            right.width=wide?0:-1;right.height=-2;right.weight=wide?3:0;
+            left.rightMargin=wide?dp(24):0;
+            super.onMeasure(ws,hs);
+        }
+    }
+    private void openSearch(){
+        query="";folder=-1;searchAll=true;page(1);search.requestFocus();
+        search.post(()->ctx.getSystemService(android.view.inputmethod.InputMethodManager.class)
+            .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
     }
     void wallpaper(){
         String photo=prefs.getString("photo","");
@@ -112,7 +188,7 @@ final class DesktopHome extends FrameLayout {
         if(prefs.getBoolean("aurora",false)){
             try(java.io.InputStream in=ctx.getAssets().open("aurora.png")){backdrop.setImageBitmap(BitmapFactory.decodeStream(in));}
             catch(java.io.IOException e){backdrop.setImageDrawable(null);}
-        }else backdrop.setImageDrawable(null);
+        }else backdrop.setImageResource(R.drawable.borzux_coast);
     }
     void toggleWallpaper(){prefs.edit().remove("photo").putBoolean("aurora",!prefs.getBoolean("aurora",false)).apply();wallpaper();}
     void activity(String task){
@@ -121,23 +197,34 @@ final class DesktopHome extends FrameLayout {
     }
     void machine(int cpu,int mem){session=cpu+" CPU   ·   "+mem+" MiB";folder=-1;page(0);}
     void page(int id){
+        if(tab==1&&id!=1&&search!=null&&search.hasFocus()){
+            ctx.getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .hideSoftInputFromWindow(search.getWindowToken(),0);
+            search.clearFocus();
+        }
         tab=id;body.removeAllViews();body.setPadding(dp(12),dp(12),dp(12),dp(12));body.setBackground(id==0?null:pane(0xdc222c39,22));scroll.scrollTo(0,0);
         title.setText(id==0?"B O R Z U X":id==1?"Applications":"Home files");
-        for(int i=0;i<dock.getChildCount();i++)((TextView)dock.getChildAt(i)).setTextColor(i==id?0xff94fff1:0xffe6e5f2);
+        for(int i=0;i<dock.getChildCount();i++){
+            View button=dock.getChildAt(i);button.setSelected(i==id);
+            button.setBackground(i==id?pane(0xb55a697e,26):null);
+        }
         if(id==0){
+            HomeSections sections=new HomeSections();body.addView(sections);
             TextClock date=new TextClock(ctx);date.setFormat24Hour("EEE, MMM d");date.setFormat12Hour("EEE, MMM d");
-            date.setTextColor(-1);date.setTextSize(34);body.addView(date);line(body,"Running   ·   "+session,15);
-            LinearLayout launch=new LinearLayout(ctx);body.addView(launch);
-            chip(launch,"❯  Terminal",()->actions.terminal(""));chip(launch,"⌂  Home files",()->page(2));
-            line(body,"Applications",16);grid(body,Arrays.asList(0,1,2,3),true);
-            line(body,"Installed",16);results=column();body.addView(results);if(loaded)renderApps();
+            date.setTextColor(-1);date.setTextSize(34);sections.intro.addView(date);line(sections.intro,"Running   ·   "+session,15);
+            TextView find=text("   Search apps",16);
+            find.setCompoundDrawablesWithIntrinsicBounds(R.drawable.bx_search,0,0,0);
+            find.setPadding(dp(18),0,dp(12),0);find.setBackground(pane(0xc52c3649,25));
+            find.setOnClickListener(v->openSearch());sections.intro.addView(find,new LinearLayout.LayoutParams(-1,dp(48)));
+            line(sections.library,"Applications",16);grid(sections.library,Arrays.asList(0,1,2,3),true);
+            line(sections.library,"Installed",16);results=column();sections.library.addView(results);if(loaded)renderApps();
             actions.request("apps","",0);
         }else if(id==1){
             search=new EditText(ctx);search.setSingleLine(true);search.setTextColor(-1);search.setHintTextColor(0xffc7cfdf);
             search.setHint("Search apps");search.setBackground(pane(0xd643455e,22));search.setPadding(dp(16),0,dp(12),0);
             search.setText(query);body.setFocusableInTouchMode(true);body.requestFocus();body.addView(search,new LinearLayout.LayoutParams(-1,dp(46)));
             LinearLayout filters=new LinearLayout(ctx);body.addView(filters);
-            chip(filters,"Installed",()->{available=false;folder=-1;renderApps();});chip(filters,"Available",()->{available=true;folder=-1;renderApps();});
+            chip(filters,"Installed",()->{available=false;folder=-1;searchAll=false;renderApps();});chip(filters,"Available",()->{available=true;folder=-1;searchAll=false;renderApps();});
             results=column();body.addView(results);
             search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}
                 public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();renderApps();}public void afterTextChanged(Editable e){}});
@@ -148,10 +235,10 @@ final class DesktopHome extends FrameLayout {
         if(tab>1||results==null)return;results.removeAllViews();List<Integer> ids=new ArrayList<>();
         for(int i=0;i<names.length;i++){
             if(tab==0&&!installed[i])continue;
-            if(tab==1&&((available==installed[i]&&folder<0)||(folder>=0&&group[i]!=folder)||!names[i].toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))))continue;
+            if(tab==1&&((!searchAll&&available==installed[i]&&folder<0)||(folder>=0&&group[i]!=folder)||!names[i].toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))))continue;
             ids.add(i);
         }
-        if(tab==1)line(results,folder>=0?groups[folder]:available?"Available to install":"Installed",19);
+        if(tab==1)line(results,folder>=0?groups[folder]:searchAll?"All apps":available?"Available to install":"Installed",19);
         if(ids.isEmpty())line(results,tab==0?"Find Debian tools in Apps":"No matching apps",14);
         grid(results,ids,false);
     }

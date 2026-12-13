@@ -366,7 +366,24 @@ public final class MainActivity extends Activity {
     private void quick(){
         String[] options={"Desktop","Terminal tools","Machine settings","Diagnostics","Switch wallpaper",
             full?"Leave full screen":"Full screen","System overview","Linux accounts","Power"};
-        Glass.show(new AlertDialog.Builder(this).setTitle("Quick settings").setItems(options,(dialog,i)->{
+        LinearLayout summary=new LinearLayout(this);
+        summary.setOrientation(LinearLayout.VERTICAL);summary.setPadding(dp(24),dp(16),dp(16),dp(8));
+        TextView heading=new TextView(this);heading.setText("Quick settings");heading.setTextSize(21);
+        heading.setTextColor(-1);summary.addView(heading);
+        TextView state=new TextView(this);state.setText(phase+"  ·  "+config());
+        state.setTextSize(13);state.setTextColor(0xffcfdeed);summary.addView(state);
+        int[] icons={R.drawable.bx_home,R.drawable.bx_terminal,R.drawable.bx_controls,
+            R.drawable.bx_status,R.drawable.bx_photo,R.drawable.bx_expand,
+            R.drawable.bx_apps,R.drawable.bx_user,R.drawable.bx_power};
+        ArrayAdapter<String> rows=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,options){
+            @Override public View getView(int position,View convertView,ViewGroup parent){
+                TextView row=(TextView)super.getView(position,convertView,parent);
+                row.setTextColor(-1);row.setCompoundDrawablePadding(dp(16));
+                row.setCompoundDrawablesWithIntrinsicBounds(icons[position],0,0,0);
+                return row;
+            }
+        };
+        Glass.show(new AlertDialog.Builder(this).setCustomTitle(summary).setAdapter(rows,(dialog,i)->{
             switch(i){
             case 0:desktopMenu();break;
             case 1:openTab(4);if(shellReady)toolsMenu();break;
