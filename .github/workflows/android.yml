@@ -27,6 +27,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Compile Android controls before guest setup
+        run: gradle --no-daemon :app:compileDebugJavaWithJavac
       - name: Check terminal follow and pause
         run: |
           javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/FollowState.java tests/FollowStateTest.java

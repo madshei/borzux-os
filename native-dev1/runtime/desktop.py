@@ -89,7 +89,7 @@ for title in ['Calculator','XTerm','Mousepad']:
     glass(bar,(334,10,470,70),28,'#192956',.73,5)
     if title!='Calculator':glass(bar,(166,10,322,70),28,'#155ab0',.67,4)
     d=ImageDraw.Draw(bar)
-    d.text((16,40),title,font=font(19,'-Bold'),fill='white',anchor='lm')
+    d.text((16 if title=='Calculator' else 88,40),title,font=font(19 if title=='Calculator' else 13,'-Bold'),fill='white',anchor='lm')
     if title!='Calculator':d.text((244,40),'Keyboard',font=font(18,'-Bold'),fill='white',anchor='mm')
     d.text((402,40),'Close   ×',font=font(19,'-Bold'),fill='white',anchor='mm')
     disk.extend(bar.tobytes('raw','BGRX'))

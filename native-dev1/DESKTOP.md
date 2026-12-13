@@ -1,24 +1,32 @@
-# Native dev6 + dev5 preview
+# Native dev6.2 + dev6.3
 
-Install Borzux-Desktop-Test alongside older builds. It owns a new EXT4 disk.
-Select networking before Boot if you plan to use APT. Wait for the primary
-shell prompt, then choose Desktop and Start. The read-only third disk carries
-a Perl program and graphics. Only the disk reader runs via sudo. Debian draws
-480 × 800 XRGB pixels on fb0 and reads taps from event2. The Android surface
-fits the picture to the screen. Back hides it and Terminal ends the preview.
+Install the parallel Borzux-623-Test APK to keep an existing lab instance intact.
+Each package owns its own disk. The previous debug signing key is not included.
+Choose RAM and CPU before boot. Direct networking is opt-in. Enable it for the
+first installation. At the primary Debian prompt select Desktop, then Start.
 
-Apps offers 12 curated Debian commands. A check means an executable exists in
-/usr/bin. A down arrow opens package details. With networking, Install in
-Terminal closes the display. Enter yes to update APT lists and install or no
-to cancel. Some packages have large dependencies. Installation does not add
-a window server or a full terminal emulator. The icons do not launch apps yet.
+* System starts the X11 calculator or offers setup.
+* Apps offers 12 tools. Mousepad and XTerm support local X11 launch.
+  Select either icon, then Install in Terminal. Type yes if you approve
+  the package list. Review APT's size and confirmation prompt. Open Desktop
+  again, select the icon and choose Open in X11. The server runs one client
+  at a time. Other shortcuts remain package installers.
+* In XTerm and Mousepad tap Keyboard in the bottom bar. Type sends a buffer
+  without a newline. Enter also sends Return. The supported layout is US ASCII
+  with a few control keys. Shortcuts act immediately and dismiss the dialog.
+  Avoid secrets. XTerm uses Bash. Type exit and press Enter to end cleanly.
+  Close terminates XTerm and its running session. In Mousepad Close requests
+  quit so you can respond to the save dialog. Save before leaving the app.
+* Back hides the framebuffer without stopping the guest. Terminal on the
+  desktop dock exits the desktop. Shut down from the primary console with Power.
+* Portrait mode computes a 480 pixel wide surface with 800–1120 rows at boot.
+  The X11 client occupies all but the last 80 rows. Rotation scales the same
+  surface. A single tap maps to a left click. Dragging is not supported.
+* Accounts created with Tools are locked secondary accounts accessed via sudo.
+  Password login is not implemented.
 
-Files lists the first visible items using an ASCII font. Users lists ordinary
-interactive accounts. From the primary console use Tools to prepare and inspect
-commands for a locked secondary account, a list, or a secondary shell via sudo.
-Press Send to execute. Use exit to return before poweroff. No password gate,
-isolation between app users or credential entry is provided. Use test data only.
-
-For local builds install Pillow and DejaVu Sans (regular, bold, mono).
-Run the existing runtime/build.sh with the pinned System ZIP. The guest tests
-exercise offline and SMP boots, touch, frame changes, shell identity and persistence.
+The guest launches a local Xvfb with a private authority file and TCP disabled.
+Only the reader of the bundled desktop disk requires sudo during launch.
+Keyboard input travels through Linux evdev and XTEST. Console input is separate.
+The host diagnostic summary omits typed strings. The build tests actual X11
+clients on Debian ARM64 and saves test-only screenshots from the CI machine.

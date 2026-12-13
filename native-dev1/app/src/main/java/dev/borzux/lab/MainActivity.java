@@ -33,7 +33,12 @@ public final class MainActivity extends Activity {
         if(!keyboardReady||!activeFrame){
             Toast.makeText(this,"Wait for the X11 window",Toast.LENGTH_SHORT).show();return;
         }
-        if(text.length()>192 || !text.matches("[ -~\\n\\t\\x08\\u0001\\u0003\\u0013\\u001a\\u001b]+")){
+        boolean valid=!text.isEmpty() && text.length()<=192;
+        for(int i=0;valid && i<text.length();i++){
+            char ch=text.charAt(i);
+            valid=(ch>=32&&ch<=126)||"\n\t\b\001\003\023\032\033".indexOf(ch)>=0;
+        }
+        if(!valid){
             Toast.makeText(this,"Use English keys, up to 192 characters",Toast.LENGTH_SHORT).show();return;
         }
         if(keyBatches.remainingCapacity()*6<text.length()){
@@ -56,7 +61,7 @@ public final class MainActivity extends Activity {
         LinearLayout line1=new LinearLayout(this);form.addView(line1);
         button(line1,"Type",()->postKeys(text.getText().toString()));
         button(line1,"Enter",()->postKeys(text.getText().toString()+"\n"));
-        button(line1,"⌫",()->postKeys("\x08"));
+        button(line1,"⌫",()->postKeys("\b"));
         LinearLayout line2=new LinearLayout(this);form.addView(line2);
         button(line2,"Tab",()->postKeys("\t"));
         button(line2,"Esc",()->postKeys("\033"));
@@ -69,7 +74,7 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancel",null).create();
         keyDialog.setOnDismissListener(d->{text.setText("");keyDialog=null;});
         keyDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        text.requestFocus();Glass.show(keyDialog);
+        Glass.show(keyDialog);text.requestFocus();
     }
     private void immersive(boolean enabled){
         if(android.os.Build.VERSION.SDK_INT<30){
@@ -250,7 +255,8 @@ public final class MainActivity extends Activity {
         floatingDiag.setVisibility(View.GONE);floatingDiag.setOnClickListener(v->diagnostics());
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(62),dp(48),Gravity.TOP|Gravity.END);
         floatingDiag.setOnApplyWindowInsetsListener((v,i)->{
-            v.setTranslationY(i.getSystemWindowInsetTop());return i;
+            boolean bottom=(((FrameLayout.LayoutParams)v.getLayoutParams()).gravity&Gravity.VERTICAL_GRAVITY_MASK)==Gravity.BOTTOM;
+            v.setTranslationY(bottom?-i.getSystemWindowInsetBottom():i.getSystemWindowInsetTop());return i;
         });
         root.addView(floatingDiag,lp);
         controls(false);setContentView(root);
@@ -441,6 +447,12 @@ public final class MainActivity extends Activity {
                                 keyBatches.clear();
                                 runOnUiThread(()->{if(keyDialog!=null)keyDialog.dismiss();});
                             }
+                            if(keyboardReady!=open)runOnUiThread(()->{
+                                FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)floatingDiag.getLayoutParams();
+                                lp.gravity=open?Gravity.BOTTOM|Gravity.START:Gravity.TOP|Gravity.END;
+                                floatingDiag.setLayoutParams(lp);
+                                floatingDiag.requestApplyInsets();
+                            });
                             keyboardReady=open;
                             next=now+65;
                             if(foreground&&!drawing.get()){
