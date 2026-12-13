@@ -15,12 +15,12 @@ final class DesktopHome extends FrameLayout {
     DesktopHome(Context c,IntConsumer open){
         super(c);ctx=c;
         addView(new Sky(c),new LayoutParams(-1,-1));
-        LinearLayout stack=new LinearLayout(c);stack.setOrientation(1);
+        LinearLayout stack=new LinearLayout(c);stack.setOrientation(LinearLayout.VERTICAL);
         stack.setPadding(dp(24),dp(40),dp(24),dp(24));addView(stack,new LayoutParams(-1,-1));
         TextView brand=text("B O R Z U X",16);brand.setLetterSpacing(.15f);stack.addView(brand);
         stack.addView(new View(c),new LinearLayout.LayoutParams(1,0,1.3f));
         TextClock clock=new TextClock(c);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm");
-        clock.setTextColor(-1);clock.setTextSize(68);clock.setTypeface(Typeface.create("sans-serif-light",0));stack.addView(clock);
+        clock.setTextColor(-1);clock.setTextSize(68);clock.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));stack.addView(clock);
         TextClock date=new TextClock(c);date.setFormat24Hour("EEEE, MMMM d");date.setFormat12Hour("EEEE, MMMM d");
         date.setTextColor(0xffd5efff);date.setTextSize(18);stack.addView(date);
         stack.addView(new View(c),new LinearLayout.LayoutParams(1,0,2));
@@ -31,7 +31,7 @@ final class DesktopHome extends FrameLayout {
         LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,-2);bar.topMargin=dp(12);stack.addView(dock,bar);
         String[] names={"System","Apps","Files","Users","Terminal"};
         for(int i=0;i<names.length;i++){
-            int tab=i;LinearLayout item=new LinearLayout(c);item.setOrientation(1);item.setGravity(Gravity.CENTER);
+            int tab=i;LinearLayout item=new LinearLayout(c);item.setOrientation(LinearLayout.VERTICAL);item.setGravity(Gravity.CENTER);
             item.setContentDescription(names[i]);item.setFocusable(true);
             item.addView(new Icon(c,i),new LinearLayout.LayoutParams(dp(31),dp(34)));
             item.addView(text(names[i],12));item.setOnClickListener(v->open.accept(tab));

@@ -29,7 +29,11 @@ jobs:
           gradle-version: '8.9'
       - run: bash prepare-terminal.sh
       - name: Compile Android controls before guest setup
-        run: gradle --no-daemon :app:compileDebugJavaWithJavac
+        run: |
+          gradle --no-daemon :app:compileDebugJavaWithJavac :app:lintDebug || {
+            grep -E "Error:|^  *Explanation" app/build/reports/lint-results-debug.txt || true
+            exit 1
+          }
       - name: Check terminal follow and pause
         run: |
           javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/FollowState.java tests/FollowStateTest.java
