@@ -24,6 +24,59 @@ public final class MainActivity extends Activity {
     private volatile boolean stopping;
     private Thread worker;
     private TextView output, status, usage;
+    private Button floatingDiag;
+    private long bootAt, lastFrame, painted, droppedTaps;
+    private volatile long sampledAt, stoppedAt;
+    private volatile String runtimeReport="No sample yet", phase="Idle", failure="none";
+    private String bootConfig="Not booted";
+    private static long nowMs(){return android.os.SystemClock.elapsedRealtime();}
+    private String config(){
+        return cpuCount+" CPUs / "+memory+" MiB / "+diskGiB+" GiB / "+(online?"direct":"offline");
+    }
+    private void diagnostics(){
+        ActivityManager.MemoryInfo ram=new ActivityManager.MemoryInfo();
+        getSystemService(ActivityManager.class).getMemoryInfo(ram);
+        long now=nowMs(), sample=sampledAt, stopTime=stoppedAt;
+        String version="unknown";
+        try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        String report="Borzux OS diagnostics / "+java.time.Instant.now()
+            +"\n"+version+" / "+getString(R.string.diag_build)
+            +"\n"+getPackageName()
+            +"\n\n== Android\n"+android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL
+            +" / Android "+android.os.Build.VERSION.RELEASE+" API "+android.os.Build.VERSION.SDK_INT
+            +" / "+android.os.Build.SUPPORTED_ABIS[0]
+            +"\nHost CPUs "+Runtime.getRuntime().availableProcessors()
+            +" / available RAM "+(ram.availMem>>20)+" of "+(ram.totalMem>>20)+" MiB / low="+ram.lowMemory
+            +"\nStorage available "+(getNoBackupFilesDir().getUsableSpace()>>20)+" MiB"
+            +"\nWindow "+getWindow().getDecorView().getWidth()+"x"+getWindow().getDecorView().getHeight()
+            +" / density "+getResources().getDisplayMetrics().densityDpi+" dpi"
+            +"\n\n== Session\nState "+status.getText()+" / phase "+phase
+            +"\nSelected "+config()+"\nLast boot "+bootConfig
+            +"\nElapsed "+(bootAt==0?"n/a":((stopTime==0?now:stopTime)-bootAt)+" ms")
+            +" / last sample "+(sample==0?"none":Math.max(0,now-sample)+" ms ago")
+            +"\nError "+failure+"\n"+runtimeReport
+            +"\n\n== Android renderer\nDesktop visible="+(desktop.getVisibility()==View.VISIBLE)
+            +" / attached="+activeFrame+" / paints="+painted
+            +"\nLast paint "+(lastFrame==0?"none":(now-lastFrame)+" ms ago")
+            +" / queued taps="+taps.size()+" / dropped="+droppedTaps
+            +"\nConsole pending="+painting.get()+" / frame pending="+drawing.get();
+        TextView body=line(report,13,0xffe6f4ff);
+        body.setPadding(dp(18),dp(10),dp(18),dp(12));body.setTypeface(Typeface.MONOSPACE);
+        body.setTextIsSelectable(true);body.setSaveEnabled(false);
+        ScrollView view=new ScrollView(this);view.addView(body);
+        new AlertDialog.Builder(this).setTitle("Diagnostics").setView(view)
+            .setNegativeButton("Close",null).setNeutralButton("Refresh",(d,w)->diagnostics())
+            .setPositiveButton("Copy",(d,w)->{
+                try{
+                    getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                        android.content.ClipData.newPlainText("Borzux diagnostics",report));
+                    Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();
+                }catch(RuntimeException denied){
+                    Toast.makeText(this,"Clipboard unavailable",Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
     private Button resources, tools, deskButton;
     private ImageView desktop;
     private final ArrayBlockingQueue<Integer> taps=new ArrayBlockingQueue<>(8);
@@ -72,7 +125,11 @@ public final class MainActivity extends Activity {
         resourceSummary();
         usage=line("DEV 6 + 5   •   Private EXT4",12,0xffc7badf);layout.addView(usage);
         status=line("Offline • Persistent Linux storage",14,0xff4ccbff);
-        status.setPadding(0,dp(9),0,dp(9));layout.addView(status);
+        status.setPadding(0,dp(9),0,dp(9));LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(status,new LinearLayout.LayoutParams(0,-2,1.65f));
+        Button diag=button(row,"Diagnostics",this::diagnostics);
+        diag.setPadding(0,0,0,0);diag.setTextSize(13);layout.addView(row);
 
         output=line("Boot Debian to open the console. Use Power at an idle shell and wait for clean shutdown.\n\nLine console only. Avoid passwords and private data.",13,0xffdae2ff);
         output.setSaveEnabled(false);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);
@@ -112,20 +169,29 @@ public final class MainActivity extends Activity {
                 if(desktop.getImageMatrix().invert(inverse)){
                     inverse.mapPoints(xy);
                     if(xy[0]>=0&&xy[0]<480&&xy[1]>=0&&xy[1]<800)
-                        taps.offer((int)xy[1]*480+(int)xy[0]);
+                        if(!taps.offer((int)xy[1]*480+(int)xy[0]))droppedTaps++;
                 }
                 v.performClick();
             }
             return true;
         });
         root.addView(desktop,new FrameLayout.LayoutParams(-1,-1));
+        floatingDiag=new Button(this);
+        floatingDiag.setText("Diag");floatingDiag.setAllCaps(false);floatingDiag.setTextSize(12);
+        floatingDiag.setContentDescription("Diagnostics");floatingDiag.setPadding(0,0,0,0);
+        floatingDiag.setVisibility(View.GONE);floatingDiag.setOnClickListener(v->diagnostics());
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(62),dp(48),Gravity.TOP|Gravity.END);
+        floatingDiag.setOnApplyWindowInsetsListener((v,i)->{
+            v.setTranslationY(i.getSystemWindowInsetTop());return i;
+        });
+        root.addView(floatingDiag,lp);
         controls(false);setContentView(root);
     }
     private void showDesktop(){
         getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(command.getWindowToken(),0);
         command.clearFocus();
-        desktop.setVisibility(View.VISIBLE);
+        desktop.setVisibility(View.VISIBLE);floatingDiag.setVisibility(View.VISIBLE);
     }
     private void desktopMenu(){
         if(activeFrame){showDesktop();return;}
@@ -139,7 +205,7 @@ public final class MainActivity extends Activity {
     }
     private void frame(String data){
         if(data.equals("-")){
-            desktop.setVisibility(View.GONE);activeFrame=false;taps.clear();return;
+            desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);activeFrame=false;taps.clear();return;
         }
         byte[] rgba=android.util.Base64.decode(data,android.util.Base64.NO_WRAP);
         if(rgba.length!=480*800*4)return;
@@ -148,7 +214,7 @@ public final class MainActivity extends Activity {
             frameBitmap.setDensity(android.graphics.Bitmap.DENSITY_NONE);
         }
         frameBitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba));
-        desktop.setImageBitmap(frameBitmap);
+        painted++;lastFrame=nowMs();desktop.setImageBitmap(frameBitmap);
         if(!activeFrame){activeFrame=true;showDesktop();}
     }
     private void account(boolean create){
@@ -222,7 +288,7 @@ public final class MainActivity extends Activity {
             }).show();
     }
     @Override public void onBackPressed(){
-        if(desktop.getVisibility()==View.VISIBLE){desktop.setVisibility(View.GONE);return;}
+        if(desktop.getVisibility()==View.VISIBLE){desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);return;}
         if(worker!=null){power();return;}
         super.onBackPressed();
     }
@@ -257,6 +323,8 @@ public final class MainActivity extends Activity {
             status.setText("Low Android memory • Choose a smaller preset");return;
         }
         getPreferences(MODE_PRIVATE).edit().putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("cpus",cpuCount).apply();
+        bootAt=nowMs();bootConfig=config();sampledAt=stoppedAt=lastFrame=painted=droppedTaps=0;
+        runtimeReport="No sample yet";phase="stage assets";failure="none";
         syncRequested=false;stopping=false;input.clear();command.setText("");controls(true);scroll.reset();status.setText("Preparing local image…");
         worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
     }
@@ -271,9 +339,11 @@ public final class MainActivity extends Activity {
             if(!image().exists() && diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
             unpack(dir,"debian.erofs");unpack(dir,"desktop.bin");
             runOnUiThread(()->status.setText("Starting Node / V8…"));
+            phase="Node startup";
             try(NodeRuntime node=V8Host.getNodeInstance().createV8Runtime()){
                 try{
                     node.getExecutor(script()).executeVoid();
+                    phase="Kernel startup";
                     node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+")").executeVoid();
                     long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;
                     while(!stopping){
@@ -295,10 +365,11 @@ public final class MainActivity extends Activity {
                             }
                             String chunk=node.getExecutor("bx.drain()").executeString();
                             if(!shown && node.getExecutor("bx.ready").executeBoolean()){
-                                shown=true;
+                                phase="Session ready";shown=true;
                                 runOnUiThread(()->status.setText("Debian session • "+memory+" MiB"));
                             }
-                            if(now>=measure){
+                            boolean ended=node.getExecutor("bx.ended").executeBoolean();
+                            if(now>=measure||ended){
                                 measure=now+2000;
                                 long cpu=android.os.Process.getElapsedCpuTime();
                                 long pct=100*(cpu-lastCpu)/Math.max(1,now-lastWall);
@@ -307,6 +378,12 @@ public final class MainActivity extends Activity {
                                 long blocks=android.system.Os.stat(image().getAbsolutePath()).st_blocks;
                                 long pss=Debug.getPss()/1024;
                                 boolean failed=node.getExecutor("bx.failed").executeBoolean();
+                                try{
+                                    runtimeReport=node.getExecutor("bx.diagnostics()").executeString()
+                                        +"\nApp CPU "+pct+"% / PSS "+pss+" MiB / disk allocated "+(blocks/2048)+" MiB";
+                                    sampledAt=nowMs();
+                                }catch(Exception err){failure="Sampling "+err.getClass().getSimpleName();}
+                                if(failed)failure="Disk I/O";
                                 runOnUiThread(()->{
                                     usage.setText(details+"\nApp CPU "+pct+"% · PSS "+pss+" MiB · Disk "+(blocks/2048)+" MiB");
                                     if(failed)status.setText("Disk error • Check free space");
@@ -319,7 +396,8 @@ public final class MainActivity extends Activity {
                                     finally{painting.set(false);}
                                 });
                             }
-                            if(node.getExecutor("bx.ended").executeBoolean()){
+                            if(ended){
+                                phase="Exited";
                                 end=node.getExecutor("bx.clean").executeBoolean()?"Clean shutdown":"Guest ended • Check disk";
                                 break;
                             }
@@ -340,9 +418,16 @@ public final class MainActivity extends Activity {
                 }finally{node.setStopping(true);}
             }
         }catch(Throwable e){
-            if(!stopping){end="Boot failed";String msg=e.toString();runOnUiThread(()->output.append("\n"+msg+"\n"));}
+            if(!stopping){
+                failure=e.getClass().getSimpleName()+" during "+phase;
+                for(StackTraceElement f:e.getStackTrace()){
+                    if(f.getClassName().equals(MainActivity.class.getName())){
+                        failure+=" at "+f.getMethodName()+" line "+f.getLineNumber();break;
+                    }
+                }
+                end="Boot failed";String msg=e.toString();runOnUiThread(()->output.append("\n"+msg+"\n"));}
         }finally{
-            String result=end;
+            stoppedAt=nowMs();String result=end;
             runOnUiThread(()->{worker=null;frame("-");resourceSummary();controls(false);status.setText(result);});
         }
     }

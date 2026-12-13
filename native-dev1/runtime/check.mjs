@@ -28,6 +28,10 @@ async function boot(cpus,online,gb,previous,apt=false){
  }
  const send=s=>bx.send(s+'\r');
  await until('borzux% ');
+ send("echo private_'fixture_729'");
+ await until('\nprivate_fixture_729\n');
+ assert.doesNotMatch(bx.diagnostics(),/private_|fixture_729|borzux%|\/home\//);
+ assert.match(bx.diagnostics(),/Session ready=true/);
  send('uname -sr; uname -m; id -u; cat /etc/debian_version');
  await until('\n13.7\n');
  assert.match(screen,/Linux 7\.3\.8\+\n(?:aarch64\n1000\n13\.7)/);
@@ -57,6 +61,7 @@ async function boot(cpus,online,gb,previous,apt=false){
   await until('\nbxguest\n');
   send("sudo -n cat /dev/wdc | /usr/bin/perl");
   await until('Borzux desktop page 0');
+  assert.match(bx.diagnostics(),/fb0 480x800/);
   let frame=bx.frame();
   assert.equal(Buffer.from(frame,'base64').length,480*800*4);
   assert.equal(bx.frame(),'');
@@ -68,6 +73,8 @@ async function boot(cpus,online,gb,previous,apt=false){
   bx.tap(432,720);await until('Desktop closed');
   for(let retry=0;retry<100&&bx.frame()!=='-';retry++)await wait(20);
   assert.equal(bx.frame(),'-');
+  assert.match(bx.diagnostics(),/fb0 detached/);
+  assert.match(bx.diagnostics(),/taps accepted=5\/5/);
   console.log('PASS desktop pixels, tablet, drawer, details, files, users, exit and secondary shell');
  }
  if(apt){
@@ -81,6 +88,9 @@ async function boot(cpus,online,gb,previous,apt=false){
  }
  bx.sync();await until('Disk sync acknowledged');
  send('sync && sudo -n poweroff');await until(null);
+ assert.match(bx.diagnostics(),/sync=acknowledged/);
+ assert.match(bx.diagnostics(),/clean=true/);
+ console.log('PASS structured diagnostics, console exclusion, sync and shutdown');
  assert.ok(bx.clean&&!bx.failed,screen.slice(-850));
  assert.equal(statSync(image).size,gb*2**30);
 }
