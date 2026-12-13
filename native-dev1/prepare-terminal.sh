@@ -11,5 +11,6 @@ mkdir -p "$dst"
 cp -R "$repo/emulatorview/src/main/"{java,res} "$dst/"
 find "$dst/java" -name "*.java" -exec sed -i "s/jackpal.androidterm.emulatorview.R\\b/dev.borzux.lab.R/g" {} +
 for src in $(grep -rlE "\\bR\\.(drawable|styleable|string|id|attr|raw)" "$dst/java"); do if ! grep -q "import dev.borzux.lab.R;" "$src"; then sed -i "/^package /a import dev.borzux.lab.R;" "$src"; fi; done
+sed -i "s/FloatMath.ceil(/Math.ceil(/g" "$dst/java/jackpal/androidterm/emulatorview/PaintRenderer.java"
 mkdir -p app/src/main/assets
 cp "$repo/NOTICE" app/src/main/assets/Android-Terminal-NOTICE.txt
