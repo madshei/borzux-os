@@ -1,3 +1,4 @@
+import {desktopTasks} from './tasks.mjs';
 import {shellChannel} from './interactive.mjs';
 import {typeKeys} from './keyboard.mjs';
 import {platform} from './platform.mjs';
@@ -49,9 +50,10 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
   const desktop={size:bytes.length,flags:1,readOnly:true,
    read(offset,views){for(const v of views){v.set(bytes.subarray(offset,offset+v.length));offset+=v.length}},
    write(){throw Error('Read-only desktop')}};
+  const tasks=desktopTasks();
   let previous=null,rgba;
   vm=new Kernel({display:{width:480,height},onDisplay:m=>{if(m)attachments++},module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
-   disks:[base,data,desktop],log,onStage:(stage,detail)=>{
+   disks:cols?[base,data,desktop,tasks.disk]:[base,data,desktop],log,onStage:(stage,detail)=>{
     if(stage==='memory')allocated=detail.mib;
     if(['memory','instantiate','start','exit'].includes(stage))mark(stage);
     log(stage);
@@ -65,6 +67,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     }
    }});
   globalThis.bx={
+   task:tasks.request,taskReply:tasks.poll,
    // Never collect console text, commands, frame contents or network endpoints.
    diagnostics(){
     const n=io.net?.stats,m=vm.display.mode;

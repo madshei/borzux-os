@@ -17,7 +17,7 @@ git -C "$work/omz" fetch -q --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$r
 git -C "$work/omz" archive --format=tar.gz "$rev" > "$work/omz.tar.gz"
 python3 runtime/desktop.py "$assets/desktop.bin" "$work/omz.tar.gz" 
 python3 runtime/seeds.py "$assets"
-cp runtime/{host,interactive,console,disk,platform,keyboard}.mjs "$work/up/"
+cp runtime/{host,tasks,interactive,console,disk,platform,keyboard}.mjs "$work/up/"
 npx --yes esbuild@0.25.12 "$work/up/host.mjs" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/host.cjs"
 npx --yes esbuild@0.25.12 "$work/up/js/node/cpu-entry.ts" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/cpu.cjs"
 node runtime/check.mjs "$assets/host.cjs" "$assets"

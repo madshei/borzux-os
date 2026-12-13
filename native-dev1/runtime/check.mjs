@@ -241,17 +241,28 @@ try{
    await waitFor(()=>bx.idle);
    bx.send("whence -w omz; stty size; print -r -- SHELL_'PASS'\r");
    await waitFor(()=>output.includes('omz: function')&&output.includes('18 48')&&output.includes('\r\nSHELL_PASS')&&bx.idle);
+   const results=new Map();
+   async function reply(op){
+    for(let i=0;i<6000;i++){
+     const event=bx.taskReply();
+     if(event){const e=JSON.parse(event);results.set(e.op,e.data);}
+     if(results.has(op)){const data=results.get(op);results.delete(op);return data;}
+     assert.ok(!bx.ended);await wait(50);
+    }
+    throw Error("Desktop worker timeout: "+op);
+   }
    async function launcher(op,arg='',page=0){
-    output='';
-    bx.send("sudo -n cat /dev/wdc | /usr/bin/perl - launcher "+op+" '"+arg+"' "+page+"\r");
-    await waitFor(()=>/\nBXDESK [0-9a-f]+\r?\n/.test(output)&&bx.idle);
-    return JSON.parse(Buffer.from(output.match(/\nBXDESK ([0-9a-f]+)/)[1],'hex'));
+    assert.ok(bx.task(op,arg,page));return reply(op);
    }
    const apps=await launcher('apps');assert.equal(apps.installed.length,12);
    const files=await launcher('files');assert.ok(files.items.some(([name])=>Buffer.from(name,'hex').toString()==='README'));
    assert.ok((await launcher('files','2e2e')).error);
    if(turn===0){
-    assert.ok((await launcher('plan','0')).plan);
+    assert.ok(bx.task('plan','0'));
+    bx.send("echo TTY_'DURING_APT'\r");
+    await waitFor(()=>output.includes('\r\nTTY_DURING_APT')&&bx.idle);
+    assert.ok((await launcher('files')).items);
+    assert.ok((await reply('plan')).plan);
     assert.ok((await launcher('install','0')).done);
    }
    assert.equal((await launcher('apps')).installed[0],1);

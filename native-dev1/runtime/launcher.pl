@@ -10,7 +10,7 @@ sub home_target {
     }
     return $path;
 }
-sub launcher {
+sub launcher_result {
     require JSON::PP;
     my ($action,$arg,$page)=@_;
     my @pkg=qw(PACKAGES); my @exe=qw(BINARIES);
@@ -49,5 +49,54 @@ sub launcher {
         }else{die "Unknown action"}
         1;
     }or $result={error=>substr("$@",0,400)};
+    return $result;
+}
+sub launcher {
+    my $result=launcher_result(@_);
     print "\nBXDESK ",unpack('H*',JSON::PP->new->ascii->encode($result)),"\n";
 }
+
+# Read commands from the volatile guest control disk. Neither worker inherits
+# the console's stdin, output, or foreground process group.
+sub desktop_worker {
+    my ($disk,$slot)=@_;
+    my $base=32*$slot;
+    my $last=0;
+    require JSON::PP;
+    while(1){
+        select undef,undef,undef,0.65;
+        open my $reader,'-|','dd',"if=$disk",'iflag=direct','bs=4096',"skip=$base",'count=1','status=none' or die "control disk: $!";
+        my $line=<$reader>//'';close $reader;
+        next unless $line=~/^(\d+) (apps|files|plan|install) ([a-f0-9]+|-) (\d+)\n/;
+        my ($id,$op,$arg,$page)=($1,$2,$3,$4);
+        next if $id==$last || ($op=~/^(plan|install)$/?1:0)!=$slot;
+        $last=$id;
+        my $result=eval{launcher_result($op,$arg eq '-'?'':$arg,$page)};
+        $result={error=>'Desktop operation failed'} unless ref $result eq 'HASH';
+        my $bytes=JSON::PP->new->ascii->encode($result);
+        $bytes='{"error":"Reply exceeds desktop limit"}' if length($bytes)>30*4096;
+        for my $record ([$base+2,$bytes],[$base+1,"$id ".length($bytes)."\n"]){
+            my ($at,$buf)=@$record;
+            open my $out,'|-','dd',"of=$disk",'oflag=direct','iflag=fullblock','bs=4096',"seek=$at",'conv=notrunc','status=none' or die "control output: $!";
+            print $out $buf, "\0"x((-length($buf))%4096);
+            close $out or die "control write failed";
+        }
+    }
+}
+sub start_desktop_workers {
+    my $disk='/dev/wdd';
+    return unless -b $disk;
+    system('sudo','-n','chown',"$>",$disk)==0 or die "Desktop device unavailable";
+    for my $slot(0,1){
+        my $pid=fork();die "Desktop fork: $!" unless defined $pid;
+        next if $pid;
+        require POSIX;POSIX::setsid();
+        close DATA;
+        open STDIN,'<','/dev/null' or POSIX::_exit(1);
+        open STDOUT,'>','/dev/null' or POSIX::_exit(1);
+        open STDERR,'>&',\*STDOUT or POSIX::_exit(1);
+        desktop_worker($disk,$slot);POSIX::_exit(0);
+    }
+}
+
+1;

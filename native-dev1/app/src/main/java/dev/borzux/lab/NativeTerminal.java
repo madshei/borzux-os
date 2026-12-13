@@ -28,7 +28,7 @@ final class NativeTerminal extends EmulatorView {
         super(ctx,session,ctx.getResources().getDisplayMetrics());
         this.session=session;
         this.send=send;
-        setColorScheme(new ColorScheme(0xffe6f4ff,0xff0a1222));
+        setColorScheme(new ColorScheme(0xffe6f4ff,0xff000000));
         setTextSize(font);
         setTermType("xterm-256color");
         setUseCookedIME(true);
@@ -48,13 +48,26 @@ final class NativeTerminal extends EmulatorView {
     }
     static final class Session extends TermSession {
         private final Consumer<String> send;
+        private boolean ctrl,alt;
+        private Runnable changed;
+        private void input(String value){
+            if(value.isEmpty())return;
+            if(ctrl&&value.charAt(0)>=32&&value.charAt(0)<127){
+                char c=Character.toUpperCase(value.charAt(0));
+                if(c=='?'||c==' '||(c>='@'&&c<='_'))
+                    value=(char)(c=='?'?127:c&31)+value.substring(1);
+            }
+            if(alt)value="\033"+value;
+            boolean consumed=ctrl||alt;ctrl=alt=false;
+            send.accept(value);if(consumed&&changed!=null)changed.run();
+        }
         Session(Consumer<String> send){
             this.send=send;setDefaultUTF8Mode(true);
             setTermIn(new ByteArrayInputStream(new byte[0]));
             setTermOut(new ByteArrayOutputStream());
         }
         @Override public void write(byte[] bytes,int off,int len){
-            send.accept(new String(bytes,off,len,StandardCharsets.UTF_8));
+            input(new String(bytes,off,len,StandardCharsets.UTF_8));
         }
         void display(String chunk){
             if(!isRunning())return;
@@ -62,6 +75,15 @@ final class NativeTerminal extends EmulatorView {
             appendToEmulator(data,0,data.length);notifyUpdate();
         }
     }
+    Runnable modifierChanged;
+    boolean ctrl(){return session.ctrl;}
+    boolean alt(){return session.alt;}
+    void modifier(boolean control){
+        if(control)session.ctrl=!session.ctrl;else session.alt=!session.alt;
+        session.changed=modifierChanged;if(modifierChanged!=null)modifierChanged.run();
+    }
+    void clearModifiers(){session.ctrl=session.alt=false;if(modifierChanged!=null)modifierChanged.run();}
+    void extra(String code){session.input(code);}
     void display(String chunk){session.display(chunk);}
     void finish(){session.finish();}
     @Override public boolean onSingleTapUp(MotionEvent e){

@@ -164,9 +164,11 @@ public final class MainActivity extends Activity {
     private Button start,stop;
     private LinearLayout bootBar;
     private boolean full=true;
-    private String pendingAction="",queuedAction="",queuedArg="";
+    private JSONObject deferredPlan;
+    private String pendingAction="",packageAction="",queuedAction="",queuedArg="";
+    private final ArrayBlockingQueue<String> desktopRequests=new ArrayBlockingQueue<>(4);
     private int queuedPage;
-    private final StringBuilder reply=new StringBuilder();
+
     private volatile boolean shellReady,atPrompt;
     private int columns,rows;
     private void type(String s){
@@ -196,7 +198,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setBackgroundColor(0xff0a1222);
+        layout.setBackgroundColor(0xff000000);
         LinearLayout heading=new LinearLayout(this);
         heading.setPadding(dp(6),0,dp(6),0);heading.setGravity(Gravity.CENTER_VERTICAL);
         deskButton=button(heading,"‹  Home",this::desktopMenu);
@@ -216,28 +218,37 @@ public final class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER);layout.addView(status);
         terminal=new NativeTerminal(this,this::type);
         layout.addView(terminal,new LinearLayout.LayoutParams(-1,0,1));
-        HorizontalScrollView keyScroll=new HorizontalScrollView(this);
-        keyScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout keys=new LinearLayout(this);keyScroll.addView(keys);layout.addView(keyScroll);
-        String[] labels={"Esc","Tab","Ctrl","Alt","←","↓","↑","→"};
-        String[] codes={"\033","\t","","","\033[D","\033[B","\033[A","\033[C"};
-        for(int i=0;i<labels.length;i++){
-            int k=i;Button b=new Button(this);b.setText(labels[i]);Glass.button(b,false);
-            b.setOnClickListener(v->{if(k==2)terminal.sendControlKey();else if(k==3)type("\033");else type(codes[k]);});
-            keys.addView(b,new LinearLayout.LayoutParams(dp(54),dp(40)));
+        LinearLayout keys=new LinearLayout(this);
+        keys.setOrientation(LinearLayout.VERTICAL);
+        keys.setBackgroundColor(0xff000000);
+        layout.addView(keys,new LinearLayout.LayoutParams(-1,-2));
+        String[][] labels={{"ESC","/","−","HOME","↑","END","PGUP"},{"⇥","CTRL","ALT","←","↓","→","PGDN"}};
+        String[][] codes={{"\033","/","-","\033[H","\033[A","\033[F","\033[5~"},{"\t","","","\033[D","\033[B","\033[C","\033[6~"}};
+        TextView[] modifiers=new TextView[2];
+        for(int r=0;r<labels.length;r++){
+            LinearLayout rowKeys=new LinearLayout(this);
+            keys.addView(rowKeys,new LinearLayout.LayoutParams(-1,dp(38)));
+            for(int i=0;i<labels[r].length;i++){
+                String label=labels[r][i],code=codes[r][i];
+                TextView key=line(label,14,0xffeeeeee);
+                key.setGravity(Gravity.CENTER);key.setFocusable(false);
+                key.setContentDescription(label.equals("⇥")?"Tab":label);
+                if(label.equals("CTRL")||label.equals("ALT")){
+                    boolean ctrl=label.equals("CTRL");modifiers[ctrl?0:1]=key;
+                    key.setOnClickListener(v->terminal.modifier(ctrl));
+                }else key.setOnClickListener(v->terminal.extra(code));
+                rowKeys.addView(key,new LinearLayout.LayoutParams(0,-1,1));
+            }
         }
-        keyScroll.setVisibility(View.GONE);
+        terminal.modifierChanged=()->{
+            modifiers[0].setTextColor(terminal.ctrl()?0xff74ded6:0xffeeeeee);
+            modifiers[1].setTextColor(terminal.alt()?0xff74ded6:0xffeeeeee);
+        };
+        keys.setVisibility(View.GONE);
         layout.setOnApplyWindowInsetsListener((v,insets)->{
-            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                insets.getSystemWindowInsetRight(),insets.getStableInsetBottom());
-            if(android.os.Build.VERSION.SDK_INT>=30)
-                keyScroll.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.VISIBLE:View.GONE);
-            return insets;
+            v.post(()->placeKeys(layout,keys));return insets;
         });
-        if(android.os.Build.VERSION.SDK_INT<30)layout.getViewTreeObserver().addOnGlobalLayoutListener(()->{
-            android.graphics.Rect area=new android.graphics.Rect();layout.getWindowVisibleDisplayFrame(area);
-            keyScroll.setVisibility(layout.getRootView().getHeight()-area.bottom>dp(120)?View.VISIBLE:View.GONE);
-        });
+        layout.getViewTreeObserver().addOnGlobalLayoutListener(()->placeKeys(layout,keys));
         LinearLayout buttons=new LinearLayout(this);bootBar=buttons;layout.addView(buttons);
         start=button(buttons,"Boot",this::boot);
         stop=button(buttons,"Power",this::power);
@@ -294,6 +305,32 @@ public final class MainActivity extends Activity {
             if(isDestroyed())return;dispatchRequest();root.postDelayed(this,250);
         }});
     }
+    private void placeKeys(View layout,View keys){
+        WindowInsets in=layout.getRootWindowInsets();
+        if(in==null)return;
+        android.graphics.Rect visible=new android.graphics.Rect();layout.getWindowVisibleDisplayFrame(visible);
+        int[] location=new int[2];layout.getLocationOnScreen(location);
+        int rootBottom=location[1]+layout.getHeight();
+        int obscured=Math.max(0,rootBottom-visible.bottom);
+        int full=getWindow().getDecorView().getHeight();
+        if(android.os.Build.VERSION.SDK_INT>=30)
+            full=getWindowManager().getCurrentWindowMetrics().getBounds().height();
+        int nav=in.getStableInsetBottom();
+        boolean keyboard=full-visible.bottom-nav>dp(90);
+        int bottom=keyboard?obscured:Math.min(nav,obscured);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            keyboard|=in.isVisible(WindowInsets.Type.ime());
+            int inset=in.getInsets(WindowInsets.Type.ime()).bottom;
+            // adjustResize can have already removed part or all of the IME.
+            if(keyboard)bottom=Math.max(bottom,Math.max(0,rootBottom-(full-inset)));
+        }
+        int show=keyboard&&worker!=null?View.VISIBLE:View.GONE;
+        if(keys.getVisibility()!=show){keys.setVisibility(show);if(show==View.GONE)terminal.clearModifiers();}
+        int top=Math.max(0,in.getSystemWindowInsetTop()-location[1]);
+        if(layout.getPaddingTop()!=top||layout.getPaddingBottom()!=bottom||
+           layout.getPaddingLeft()!=in.getSystemWindowInsetLeft()||layout.getPaddingRight()!=in.getSystemWindowInsetRight())
+            layout.setPadding(in.getSystemWindowInsetLeft(),top,in.getSystemWindowInsetRight(),bottom);
+    }
     private void showDesktop(){
         getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(terminal.getWindowToken(),0);
@@ -302,7 +339,7 @@ public final class MainActivity extends Activity {
     }
     private void desktopMenu(){
         if(activeFrame){showDesktop();return;}
-        if(!idle())return;
+        if(!shellReady)return;
         if(getPreferences(MODE_PRIVATE).getBoolean("desktopStarted",false)){showHome();return;}
         Glass.show(new AlertDialog.Builder(this).setTitle("Start Linux desktop?")
             .setMessage("Open the desktop for this Debian account.")
@@ -313,11 +350,15 @@ public final class MainActivity extends Activity {
     }
     private void showHome(){
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(terminal.getWindowToken(),0);
-        immersive(full);home.machine(cpuCount,memory);home.setVisibility(View.VISIBLE);
+        immersive(full);home.setVisibility(View.VISIBLE);home.machine(cpuCount,memory);
+        if(deferredPlan!=null){
+            try{home.response("plan",deferredPlan);}catch(org.json.JSONException e){home.status("Invalid install plan");}
+            deferredPlan=null;home.activity("");
+        }
         floatingDiag.setVisibility(View.GONE);
     }
     private void openTab(int tab){
-        if(tab==4){queuedAction="";home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
+        if(tab==4){home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
         if(!idle())return;
         type("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+" "+tab+"\r");
         home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);
@@ -354,43 +395,37 @@ public final class MainActivity extends Activity {
     }
     private void requestGuest(String op,String arg,int page){
         if(!op.matches("apps|files|plan|install")||!arg.matches("[0-9a-f]*"))return;
-        if(!pendingAction.isEmpty()&&(op.equals("install")||op.equals("plan"))){
-            Toast.makeText(this,"Wait for the current operation",Toast.LENGTH_SHORT).show();return;
+        if(op.equals("plan")||op.equals("install")){
+            if(!packageAction.isEmpty()){home.status("Package operation in progress");return;}
+            if(dispatchDesktop(op,arg,page)){
+                packageAction=op;home.activity(op.equals("plan")?"Checking Debian package lists":"Installing Debian package");
+            }
+            return;
         }
-        queuedAction=op;queuedArg=arg;queuedPage=page;
-        dispatchRequest();
+        queuedAction=op;queuedArg=arg;queuedPage=page;dispatchRequest();
+    }
+    private boolean dispatchDesktop(String op,String arg,int page){
+        String cmd="bx.task("+JSONObject.quote(op)+","+JSONObject.quote(arg)+","+page+")";
+        return shellReady&&desktopRequests.offer(cmd);
     }
     private void dispatchRequest(){
-        if(queuedAction.isEmpty()||!pendingAction.isEmpty()||!shellReady||!atPrompt||activeFrame||!input.isEmpty())return;
-        String action=queuedAction;queuedAction="";
-        pendingAction=action;reply.setLength(0);
-        type("sudo -n cat /dev/wdc | /usr/bin/perl - launcher "+action+" '"+queuedArg+"' "+queuedPage+"\r");
+        if(!queuedAction.isEmpty()&&pendingAction.isEmpty()&&dispatchDesktop(queuedAction,queuedArg,queuedPage)){
+            pendingAction=queuedAction;queuedAction="";
+        }
     }
-    private void receive(String chunk){
-        if(pendingAction.isEmpty()){terminal.display(chunk);return;}
-        reply.append(chunk);
-        if(reply.length()>240000)reply.delete(0,reply.length()-160000);
-        String data=reply.toString();
-        int start=data.lastIndexOf("\nBXDESK ");
-        if(start>=0){
-            int end=data.indexOf('\n',start+8);
-            if(end<0)return;
-            String value=data.substring(start+8,end).trim(),action=pendingAction;
-            pendingAction="";reply.setLength(0);
-            if(end+1<data.length())terminal.display(data.substring(end+1));
-            try{
-                byte[] json=new byte[value.length()/2];
-                for(int i=0;i<json.length;i++)json[i]=(byte)Integer.parseInt(value.substring(i*2,i*2+2),16);
-                home.response(action,new JSONObject(new String(json,java.nio.charset.StandardCharsets.UTF_8)));
-            }catch(Exception e){home.status("Could not read Debian response");}
-        }else if(pendingAction.equals("install")||pendingAction.equals("plan")){
-            String[] lines=chunk.split("[\\r\\n]+");
-            for(String l:lines)if(l.startsWith("Get:")||l.startsWith("Setting up ")||l.startsWith("Unpacking "))
-                home.status(l.substring(0,Math.min(l.length(),55)));
-        }
-        if(!pendingAction.isEmpty()&&atPrompt&&data.contains("❯")){
-            pendingAction="";home.status("Operation stopped • see Terminal");
-        }
+    private void desktopReply(String value){
+        try{
+            JSONObject message=new JSONObject(value);
+            String action=message.getString("op");
+            if(action.equals(packageAction)){packageAction="";home.activity("");}
+            else if(action.equals(pendingAction)){pendingAction="";}
+            else return;
+            if(action.equals("plan")&&home.getVisibility()!=View.VISIBLE){
+                deferredPlan=message.getJSONObject("data");home.activity("Review install on Desktop");return;
+            }
+            if(!(action.equals("files")&&queuedAction.equals("files")))home.response(action,message.getJSONObject("data"));
+        }catch(Exception e){home.status("Could not read desktop reply");}
+        dispatchRequest();
     }
     private void frame(String data){
         if(data.equals("-")){
@@ -478,7 +513,8 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancel",null)
             .setNeutralButton("Sync",(d,w)->syncRequested=true)
             .setPositiveButton("Power off",(d,w)->{
-                if(worker!=null && input.isEmpty())input.offer("sync && sudo -n poweroff\r");
+                if(!packageAction.isEmpty()){Toast.makeText(this,"Finish the package operation before shutdown",Toast.LENGTH_SHORT).show();return;}
+                if(worker!=null && input.isEmpty()&&atPrompt)input.offer("sync && sudo -n poweroff\r");
                 else Toast.makeText(this,"Wait for the console",Toast.LENGTH_SHORT).show();
             }));
     }
@@ -546,6 +582,9 @@ public final class MainActivity extends Activity {
                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}
                         Integer point=taps.poll();
                         if(point!=null&&activeFrame)node.getExecutor("bx.tap("+(point%480)+","+(point/480)+")").executeVoid();
+                        String task=desktopRequests.poll();
+                        if(task!=null && !node.getExecutor(task).executeBoolean())
+                            runOnUiThread(()->home.status("Desktop request unavailable"));
                         String s=input.poll();
                         if(s!=null)node.getExecutor("bx.send("+JSONObject.quote(s)+")").executeVoid();
                         node.await(V8AwaitMode.RunNoWait);
@@ -576,6 +615,8 @@ public final class MainActivity extends Activity {
                                     runOnUiThread(()->{try{frame(pixels);}finally{drawing.set(false);}});
                                 }
                             }
+                            String resultJson=node.getExecutor("bx.taskReply()").executeString();
+                            if(!resultJson.isEmpty())runOnUiThread(()->desktopReply(resultJson));
                             String chunk=node.getExecutor("bx.drain()").executeString();
                             shellReady=node.getExecutor("bx.ttyReady").executeBoolean();
                             atPrompt=shellReady && input.isEmpty() && node.getExecutor("bx.idle").executeBoolean();
@@ -607,7 +648,7 @@ public final class MainActivity extends Activity {
                             if(!chunk.isEmpty()){
                                 painting.set(true);
                                 runOnUiThread(()->{
-                                    try{receive(chunk);dispatchRequest();}
+                                    try{terminal.display(chunk);}
                                     finally{painting.set(false);}
                                 });
                             }

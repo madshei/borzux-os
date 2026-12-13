@@ -1,0 +1,666 @@
+diff --git a/.github/workflows/android.yml b/.github/workflows/android.yml
+index 091c006..7c42145 100644
+--- a/.github/workflows/android.yml
++++ b/.github/workflows/android.yml
+@@ -1,7 +1,7 @@
+-name: Borzux Native Dev6.9 + 6.10
++name: Borzux Native Dev6.10.1
+ on:
+   push:
+-    branches: [native-dev6-9-10]
++    branches: [native-dev6-10-1]
+   workflow_dispatch:
+ permissions:
+   contents: read
+@@ -86,21 +86,21 @@ jobs:
+           gradle --no-daemon :app:assembleDebug :app:lintDebug
+       - name: Check APK and runtime separation
+         run: |
+-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-9-10.apk
+-          python3 runtime/verify.py Borzux-Native-dev6-9-10.apk
+-          sha256sum Borzux-Native-dev6-9-10.apk
++          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-10-1.apk
++          python3 runtime/verify.py Borzux-Native-dev6-10-1.apk
++          sha256sum Borzux-Native-dev6-10-1.apk
+       - uses: actions/upload-artifact@v4
+         with:
+-          name: Borzux-Native-dev6-9-10
+-          path: native-dev1/Borzux-Native-dev6-9-10.apk
++          name: Borzux-Native-dev6-10-1
++          path: native-dev1/Borzux-Native-dev6-10-1.apk
+           if-no-files-found: error
+       - name: Build separate preview to preserve existing installations
+         run: |
+           gradle --no-daemon -PparallelInstall :app:assembleDebug
+-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-610-Test.apk
+-          python3 runtime/verify.py Borzux-610-Test.apk
++          cp app/build/outputs/apk/debug/app-debug.apk Borzux-6101-Test.apk
++          python3 runtime/verify.py Borzux-6101-Test.apk
+       - uses: actions/upload-artifact@v4
+         with:
+-          name: Borzux-610-Test
+-          path: native-dev1/Borzux-610-Test.apk
++          name: Borzux-6101-Test
++          path: native-dev1/Borzux-6101-Test.apk
+           if-no-files-found: error
+diff --git a/native-dev1/app/build.gradle b/native-dev1/app/build.gradle
+index 916740b..515f0be 100644
+--- a/native-dev1/app/build.gradle
++++ b/native-dev1/app/build.gradle
+@@ -3,13 +3,13 @@ android {
+     namespace 'dev.borzux.lab'
+     compileSdk 35
+     defaultConfig {
+-        applicationId (project.hasProperty('parallelInstall') ? 'dev.borzux.lab.preview610' : 'dev.borzux.lab')
+-        resValue 'string', 'app_name', (project.hasProperty('parallelInstall') ? 'Borzux 6.10 Test' : 'Borzux Native')
++        applicationId (project.hasProperty('parallelInstall') ? 'dev.borzux.lab.preview6101' : 'dev.borzux.lab')
++        resValue 'string', 'app_name', (project.hasProperty('parallelInstall') ? 'Borzux 6.10.1 Test' : 'Borzux Native')
+         resValue 'string', 'diag_build', "Build " + (System.getenv('GITHUB_RUN_NUMBER') ?: 'local') + " / " + (System.getenv('GITHUB_SHA') ?: 'local').take(10)
+         minSdk 29
+         targetSdk 35
+-        versionCode 13
+-        versionName '0.3.0-native-dev6.9-6.10'
++        versionCode 14
++        versionName '0.3.0-native-dev6.10.1'
+         ndk { abiFilters 'arm64-v8a' }
+     }
+     if (System.getenv('BX_SIGN_FILE')) {
+diff --git a/native-dev1/app/src/main/java/dev/borzux/lab/DesktopHome.java b/native-dev1/app/src/main/java/dev/borzux/lab/DesktopHome.java
+index 1fe7e3d..1a1574c 100644
+--- a/native-dev1/app/src/main/java/dev/borzux/lab/DesktopHome.java
++++ b/native-dev1/app/src/main/java/dev/borzux/lab/DesktopHome.java
+@@ -20,7 +20,8 @@ final class DesktopHome extends FrameLayout {
+     private final MainActivity ctx;
+     private final Actions actions;
+     private final LinearLayout body,dock,header;
+-    private final TextView title;
++    private final TextView title,taskLine;
++    private String job="";
+     private final ScrollView scroll;
+     private final ImageView backdrop;
+     private final SharedPreferences prefs;
+@@ -43,7 +44,11 @@ final class DesktopHome extends FrameLayout {
+         LinearLayout stack=column();stack.setPadding(dp(16),dp(10),dp(16),dp(12));addView(stack,new LayoutParams(-1,-1));
+         header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
+         title=text("Borzux",18);header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
++        TextClock panelClock=new TextClock(ctx);panelClock.setFormat24Hour("HH:mm");panelClock.setFormat12Hour("h:mm");
++        panelClock.setTextSize(15);panelClock.setTextColor(-1);panelClock.setPadding(0,0,dp(12),0);header.addView(panelClock);
+         chip(header,"☷  Controls",actions::quick);
++        taskLine=text("",14);taskLine.setPadding(dp(12),dp(5),dp(12),dp(5));taskLine.setBackground(pane(0xd23e5455,14));
++        stack.addView(taskLine);taskLine.setVisibility(GONE);
+         scroll=new ScrollView(c);body=column();scroll.addView(body);stack.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+         dock=new LinearLayout(c);dock.setGravity(Gravity.CENTER);dock.setBackground(pane(0xd21c2940,28));stack.addView(dock);
+         for(String name:new String[]{"Home","Apps","Files","Terminal"}){
+@@ -110,15 +115,21 @@ final class DesktopHome extends FrameLayout {
+         }else backdrop.setImageDrawable(null);
+     }
+     void toggleWallpaper(){prefs.edit().remove("photo").putBoolean("aurora",!prefs.getBoolean("aurora",false)).apply();wallpaper();}
++    void activity(String task){
++        job=task;taskLine.setText(task.isEmpty()?"":"●   "+task+"…");
++        taskLine.setVisibility(task.isEmpty()?GONE:VISIBLE);
++    }
+     void machine(int cpu,int mem){session=cpu+" CPU   ·   "+mem+" MiB";folder=-1;page(0);}
+     void page(int id){
+-        tab=id;body.removeAllViews();scroll.scrollTo(0,0);
++        tab=id;body.removeAllViews();body.setPadding(dp(12),dp(12),dp(12),dp(12));body.setBackground(id==0?null:pane(0xdc222c39,22));scroll.scrollTo(0,0);
+         title.setText(id==0?"B O R Z U X":id==1?"Applications":"Home files");
+         for(int i=0;i<dock.getChildCount();i++)((TextView)dock.getChildAt(i)).setTextColor(i==id?0xff94fff1:0xffe6e5f2);
+         if(id==0){
+             TextClock date=new TextClock(ctx);date.setFormat24Hour("EEE, MMM d");date.setFormat12Hour("EEE, MMM d");
+             date.setTextColor(-1);date.setTextSize(34);body.addView(date);line(body,"Running   ·   "+session,15);
+-            line(body,"Folders",16);grid(body,Arrays.asList(0,1,2,3),true);
++            LinearLayout launch=new LinearLayout(ctx);body.addView(launch);
++            chip(launch,"❯  Terminal",()->actions.terminal(""));chip(launch,"⌂  Home files",()->page(2));
++            line(body,"Applications",16);grid(body,Arrays.asList(0,1,2,3),true);
+             line(body,"Installed",16);results=column();body.addView(results);if(loaded)renderApps();
+             actions.request("apps","",0);
+         }else if(id==1){
+@@ -147,6 +158,7 @@ final class DesktopHome extends FrameLayout {
+     void details(int i){
+         android.app.AlertDialog.Builder d=new android.app.AlertDialog.Builder(ctx).setTitle(names[i]);
+         boolean window=i==2||i==4;
++        if(!job.isEmpty()&&(!installed[i]||window&&!xready)){status(job+"…");return;}
+         if(!installed[i]||window&&!xready)d.setMessage("Review the Debian package download and disk usage.").setPositiveButton("Review install",(a,b)->{
+             installer=i;status("Updating APT lists…");actions.request("plan",String.valueOf(i),0);});
+         else if(i<2)d.setMessage("Open in the interactive Debian terminal.").setPositiveButton("Open",(a,b)->actions.terminal(binary[i]));
+@@ -196,15 +208,21 @@ final class DesktopHome extends FrameLayout {
+         Sky(Context c){super(c);}
+         protected void onDraw(Canvas c){
+             int w=getWidth(),h=getHeight();
+-            paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff091326,0xff192748,0xff302c56},null,Shader.TileMode.CLAMP));
++            paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff111c33,0xff56687d,0xffb18075},null,Shader.TileMode.CLAMP));
+             c.drawRect(0,0,w,h,paint);c.save();c.scale(w/400f,h/800f);
+-            int[][] colors={{0xff10315a,0xff76d2d7,0xff204466},{0xff283a74,0xff97a4e7,0xff373965},{0xff173148,0xff599eaa,0xff1d2541}};
+-            for(int i=0;i<3;i++){
+-                c.save();c.translate(-30*i,58*i);path.reset();path.moveTo(-110,640);
+-                path.cubicTo(95,645,120,350,253,307);path.cubicTo(320,278,385,385,510,146);
+-                path.cubicTo(410,398,350,316,281,347);path.cubicTo(149,400,149,690,-110,710);path.close();
+-                paint.setShader(new LinearGradient(85,580,358,308,colors[i],null,Shader.TileMode.CLAMP));c.drawPath(path,paint);c.restore();
++            // Layered ridgelines sit below the icons, leaving the sky clear for text.
++            paint.setShader(new RadialGradient(308,425,126,0x88ffdca4,0x00ffdca4,Shader.TileMode.CLAMP));
++            c.drawCircle(308,425,126,paint);paint.setShader(null);paint.setColor(0xffefd8ad);c.drawCircle(308,425,16,paint);
++            int[] ridges={0xff657180,0xff405766,0xff293f4c,0xff162a35};
++            for(int i=0;i<ridges.length;i++){
++                path.reset();path.moveTo(0,800);
++                for(int x=0;x<=400;x+=2){
++                    double depth=24*Math.sin(x*.022+i*1.7)+14*Math.cos(x*.047-i)+6*Math.sin(x*.095+i);
++                    path.lineTo(x,470+57*i+(float)depth);
++                }
++                path.lineTo(400,800);path.close();paint.setColor(ridges[i]);c.drawPath(path,paint);
+             }
++            paint.setColor(0xffffffff);
+             c.restore();paint.setShader(null);
+         }
+     }
+diff --git a/native-dev1/app/src/main/java/dev/borzux/lab/MainActivity.java b/native-dev1/app/src/main/java/dev/borzux/lab/MainActivity.java
+index 223e95d..8e0d70c 100644
+--- a/native-dev1/app/src/main/java/dev/borzux/lab/MainActivity.java
++++ b/native-dev1/app/src/main/java/dev/borzux/lab/MainActivity.java
+@@ -164,9 +164,11 @@ public final class MainActivity extends Activity {
+     private Button start,stop;
+     private LinearLayout bootBar;
+     private boolean full=true;
+-    private String pendingAction="",queuedAction="",queuedArg="";
++    private JSONObject deferredPlan;
++    private String pendingAction="",packageAction="",queuedAction="",queuedArg="";
++    private final ArrayBlockingQueue<String> desktopRequests=new ArrayBlockingQueue<>(4);
+     private int queuedPage;
+-    private final StringBuilder reply=new StringBuilder();
++
+     private volatile boolean shellReady,atPrompt;
+     private int columns,rows;
+     private void type(String s){
+@@ -196,7 +198,7 @@ public final class MainActivity extends Activity {
+     @Override public void onCreate(Bundle state){
+         super.onCreate(state);
+         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
+-        layout.setBackgroundColor(0xff0a1222);
++        layout.setBackgroundColor(0xff000000);
+         LinearLayout heading=new LinearLayout(this);
+         heading.setPadding(dp(6),0,dp(6),0);heading.setGravity(Gravity.CENTER_VERTICAL);
+         deskButton=button(heading,"‹  Home",this::desktopMenu);
+@@ -216,28 +218,37 @@ public final class MainActivity extends Activity {
+         status.setGravity(Gravity.CENTER);layout.addView(status);
+         terminal=new NativeTerminal(this,this::type);
+         layout.addView(terminal,new LinearLayout.LayoutParams(-1,0,1));
+-        HorizontalScrollView keyScroll=new HorizontalScrollView(this);
+-        keyScroll.setHorizontalScrollBarEnabled(false);
+-        LinearLayout keys=new LinearLayout(this);keyScroll.addView(keys);layout.addView(keyScroll);
+-        String[] labels={"Esc","Tab","Ctrl","Alt","←","↓","↑","→"};
+-        String[] codes={"\033","\t","","","\033[D","\033[B","\033[A","\033[C"};
+-        for(int i=0;i<labels.length;i++){
+-            int k=i;Button b=new Button(this);b.setText(labels[i]);Glass.button(b,false);
+-            b.setOnClickListener(v->{if(k==2)terminal.sendControlKey();else if(k==3)type("\033");else type(codes[k]);});
+-            keys.addView(b,new LinearLayout.LayoutParams(dp(54),dp(40)));
++        LinearLayout keys=new LinearLayout(this);
++        keys.setOrientation(LinearLayout.VERTICAL);
++        keys.setBackgroundColor(0xff000000);
++        layout.addView(keys,new LinearLayout.LayoutParams(-1,-2));
++        String[][] labels={{"ESC","/","−","HOME","↑","END","PGUP"},{"⇥","CTRL","ALT","←","↓","→","PGDN"}};
++        String[][] codes={{"\033","/","-","\033[H","\033[A","\033[F","\033[5~"},{"\t","","","\033[D","\033[B","\033[C","\033[6~"}};
++        TextView[] modifiers=new TextView[2];
++        for(int r=0;r<labels.length;r++){
++            LinearLayout rowKeys=new LinearLayout(this);
++            keys.addView(rowKeys,new LinearLayout.LayoutParams(-1,dp(38)));
++            for(int i=0;i<labels[r].length;i++){
++                String label=labels[r][i],code=codes[r][i];
++                TextView key=line(label,14,0xffeeeeee);
++                key.setGravity(Gravity.CENTER);key.setFocusable(false);
++                key.setContentDescription(label.equals("⇥")?"Tab":label);
++                if(label.equals("CTRL")||label.equals("ALT")){
++                    boolean ctrl=label.equals("CTRL");modifiers[ctrl?0:1]=key;
++                    key.setOnClickListener(v->terminal.modifier(ctrl));
++                }else key.setOnClickListener(v->terminal.extra(code));
++                rowKeys.addView(key,new LinearLayout.LayoutParams(0,-1,1));
++            }
+         }
+-        keyScroll.setVisibility(View.GONE);
++        terminal.modifierChanged=()->{
++            modifiers[0].setTextColor(terminal.ctrl()?0xff74ded6:0xffeeeeee);
++            modifiers[1].setTextColor(terminal.alt()?0xff74ded6:0xffeeeeee);
++        };
++        keys.setVisibility(View.GONE);
+         layout.setOnApplyWindowInsetsListener((v,insets)->{
+-            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+-                insets.getSystemWindowInsetRight(),insets.getStableInsetBottom());
+-            if(android.os.Build.VERSION.SDK_INT>=30)
+-                keyScroll.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.VISIBLE:View.GONE);
+-            return insets;
+-        });
+-        if(android.os.Build.VERSION.SDK_INT<30)layout.getViewTreeObserver().addOnGlobalLayoutListener(()->{
+-            android.graphics.Rect area=new android.graphics.Rect();layout.getWindowVisibleDisplayFrame(area);
+-            keyScroll.setVisibility(layout.getRootView().getHeight()-area.bottom>dp(120)?View.VISIBLE:View.GONE);
++            v.post(()->placeKeys(layout,keys));return insets;
+         });
++        layout.getViewTreeObserver().addOnGlobalLayoutListener(()->placeKeys(layout,keys));
+         LinearLayout buttons=new LinearLayout(this);bootBar=buttons;layout.addView(buttons);
+         start=button(buttons,"Boot",this::boot);
+         stop=button(buttons,"Power",this::power);
+@@ -294,6 +305,32 @@ public final class MainActivity extends Activity {
+             if(isDestroyed())return;dispatchRequest();root.postDelayed(this,250);
+         }});
+     }
++    private void placeKeys(View layout,View keys){
++        WindowInsets in=layout.getRootWindowInsets();
++        if(in==null)return;
++        android.graphics.Rect visible=new android.graphics.Rect();layout.getWindowVisibleDisplayFrame(visible);
++        int[] location=new int[2];layout.getLocationOnScreen(location);
++        int rootBottom=location[1]+layout.getHeight();
++        int obscured=Math.max(0,rootBottom-visible.bottom);
++        int full=getWindow().getDecorView().getHeight();
++        if(android.os.Build.VERSION.SDK_INT>=30)
++            full=getWindowManager().getCurrentWindowMetrics().getBounds().height();
++        int nav=in.getStableInsetBottom();
++        boolean keyboard=full-visible.bottom-nav>dp(90);
++        int bottom=keyboard?obscured:Math.min(nav,obscured);
++        if(android.os.Build.VERSION.SDK_INT>=30){
++            keyboard|=in.isVisible(WindowInsets.Type.ime());
++            int inset=in.getInsets(WindowInsets.Type.ime()).bottom;
++            // adjustResize can have already removed part or all of the IME.
++            if(keyboard)bottom=Math.max(bottom,Math.max(0,rootBottom-(full-inset)));
++        }
++        int show=keyboard&&worker!=null?View.VISIBLE:View.GONE;
++        if(keys.getVisibility()!=show){keys.setVisibility(show);if(show==View.GONE)terminal.clearModifiers();}
++        int top=Math.max(0,in.getSystemWindowInsetTop()-location[1]);
++        if(layout.getPaddingTop()!=top||layout.getPaddingBottom()!=bottom||
++           layout.getPaddingLeft()!=in.getSystemWindowInsetLeft()||layout.getPaddingRight()!=in.getSystemWindowInsetRight())
++            layout.setPadding(in.getSystemWindowInsetLeft(),top,in.getSystemWindowInsetRight(),bottom);
++    }
+     private void showDesktop(){
+         getSystemService(android.view.inputmethod.InputMethodManager.class)
+             .hideSoftInputFromWindow(terminal.getWindowToken(),0);
+@@ -302,7 +339,7 @@ public final class MainActivity extends Activity {
+     }
+     private void desktopMenu(){
+         if(activeFrame){showDesktop();return;}
+-        if(!idle())return;
++        if(!shellReady)return;
+         if(getPreferences(MODE_PRIVATE).getBoolean("desktopStarted",false)){showHome();return;}
+         Glass.show(new AlertDialog.Builder(this).setTitle("Start Linux desktop?")
+             .setMessage("Open the desktop for this Debian account.")
+@@ -313,11 +350,15 @@ public final class MainActivity extends Activity {
+     }
+     private void showHome(){
+         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(terminal.getWindowToken(),0);
+-        immersive(full);home.machine(cpuCount,memory);home.setVisibility(View.VISIBLE);
++        immersive(full);home.setVisibility(View.VISIBLE);home.machine(cpuCount,memory);
++        if(deferredPlan!=null){
++            try{home.response("plan",deferredPlan);}catch(org.json.JSONException e){home.status("Invalid install plan");}
++            deferredPlan=null;home.activity("");
++        }
+         floatingDiag.setVisibility(View.GONE);
+     }
+     private void openTab(int tab){
+-        if(tab==4){queuedAction="";home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
++        if(tab==4){home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
+         if(!idle())return;
+         type("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+" "+tab+"\r");
+         home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);
+@@ -354,44 +395,38 @@ public final class MainActivity extends Activity {
+     }
+     private void requestGuest(String op,String arg,int page){
+         if(!op.matches("apps|files|plan|install")||!arg.matches("[0-9a-f]*"))return;
+-        if(!pendingAction.isEmpty()&&(op.equals("install")||op.equals("plan"))){
+-            Toast.makeText(this,"Wait for the current operation",Toast.LENGTH_SHORT).show();return;
++        if(op.equals("plan")||op.equals("install")){
++            if(!packageAction.isEmpty()){home.status("Package operation in progress");return;}
++            if(dispatchDesktop(op,arg,page)){
++                packageAction=op;home.activity(op.equals("plan")?"Checking Debian package lists":"Installing Debian package");
++            }
++            return;
+         }
+-        queuedAction=op;queuedArg=arg;queuedPage=page;
+-        dispatchRequest();
++        queuedAction=op;queuedArg=arg;queuedPage=page;dispatchRequest();
++    }
++    private boolean dispatchDesktop(String op,String arg,int page){
++        String cmd="bx.task("+JSONObject.quote(op)+","+JSONObject.quote(arg)+","+page+")";
++        return shellReady&&desktopRequests.offer(cmd);
+     }
+     private void dispatchRequest(){
+-        if(queuedAction.isEmpty()||!pendingAction.isEmpty()||!shellReady||!atPrompt||activeFrame||!input.isEmpty())return;
+-        String action=queuedAction;queuedAction="";
+-        pendingAction=action;reply.setLength(0);
+-        type("sudo -n cat /dev/wdc | /usr/bin/perl - launcher "+action+" '"+queuedArg+"' "+queuedPage+"\r");
+-    }
+-    private void receive(String chunk){
+-        if(pendingAction.isEmpty()){terminal.display(chunk);return;}
+-        reply.append(chunk);
+-        if(reply.length()>240000)reply.delete(0,reply.length()-160000);
+-        String data=reply.toString();
+-        int start=data.lastIndexOf("\nBXDESK ");
+-        if(start>=0){
+-            int end=data.indexOf('\n',start+8);
+-            if(end<0)return;
+-            String value=data.substring(start+8,end).trim(),action=pendingAction;
+-            pendingAction="";reply.setLength(0);
+-            if(end+1<data.length())terminal.display(data.substring(end+1));
+-            try{
+-                byte[] json=new byte[value.length()/2];
+-                for(int i=0;i<json.length;i++)json[i]=(byte)Integer.parseInt(value.substring(i*2,i*2+2),16);
+-                home.response(action,new JSONObject(new String(json,java.nio.charset.StandardCharsets.UTF_8)));
+-            }catch(Exception e){home.status("Could not read Debian response");}
+-        }else if(pendingAction.equals("install")||pendingAction.equals("plan")){
+-            String[] lines=chunk.split("[\\r\\n]+");
+-            for(String l:lines)if(l.startsWith("Get:")||l.startsWith("Setting up ")||l.startsWith("Unpacking "))
+-                home.status(l.substring(0,Math.min(l.length(),55)));
+-        }
+-        if(!pendingAction.isEmpty()&&atPrompt&&data.contains("❯")){
+-            pendingAction="";home.status("Operation stopped • see Terminal");
++        if(!queuedAction.isEmpty()&&pendingAction.isEmpty()&&dispatchDesktop(queuedAction,queuedArg,queuedPage)){
++            pendingAction=queuedAction;queuedAction="";
+         }
+     }
++    private void desktopReply(String value){
++        try{
++            JSONObject message=new JSONObject(value);
++            String action=message.getString("op");
++            if(action.equals(packageAction)){packageAction="";home.activity("");}
++            else if(action.equals(pendingAction)){pendingAction="";}
++            else return;
++            if(action.equals("plan")&&home.getVisibility()!=View.VISIBLE){
++                deferredPlan=message.getJSONObject("data");home.activity("Review install on Desktop");return;
++            }
++            if(!(action.equals("files")&&queuedAction.equals("files")))home.response(action,message.getJSONObject("data"));
++        }catch(Exception e){home.status("Could not read desktop reply");}
++        dispatchRequest();
++    }
+     private void frame(String data){
+         if(data.equals("-")){
+             immersive(false);desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);activeFrame=false;taps.clear();keyBatches.clear();keyboardReady=false;if(keyDialog!=null)keyDialog.dismiss();return;
+@@ -478,7 +513,8 @@ public final class MainActivity extends Activity {
+             .setNegativeButton("Cancel",null)
+             .setNeutralButton("Sync",(d,w)->syncRequested=true)
+             .setPositiveButton("Power off",(d,w)->{
+-                if(worker!=null && input.isEmpty())input.offer("sync && sudo -n poweroff\r");
++                if(!packageAction.isEmpty()){Toast.makeText(this,"Finish the package operation before shutdown",Toast.LENGTH_SHORT).show();return;}
++                if(worker!=null && input.isEmpty()&&atPrompt)input.offer("sync && sudo -n poweroff\r");
+                 else Toast.makeText(this,"Wait for the console",Toast.LENGTH_SHORT).show();
+             }));
+     }
+@@ -546,6 +582,9 @@ public final class MainActivity extends Activity {
+                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}
+                         Integer point=taps.poll();
+                         if(point!=null&&activeFrame)node.getExecutor("bx.tap("+(point%480)+","+(point/480)+")").executeVoid();
++                        String task=desktopRequests.poll();
++                        if(task!=null && !node.getExecutor(task).executeBoolean())
++                            runOnUiThread(()->home.status("Desktop request unavailable"));
+                         String s=input.poll();
+                         if(s!=null)node.getExecutor("bx.send("+JSONObject.quote(s)+")").executeVoid();
+                         node.await(V8AwaitMode.RunNoWait);
+@@ -576,6 +615,8 @@ public final class MainActivity extends Activity {
+                                     runOnUiThread(()->{try{frame(pixels);}finally{drawing.set(false);}});
+                                 }
+                             }
++                            String resultJson=node.getExecutor("bx.taskReply()").executeString();
++                            if(!resultJson.isEmpty())runOnUiThread(()->desktopReply(resultJson));
+                             String chunk=node.getExecutor("bx.drain()").executeString();
+                             shellReady=node.getExecutor("bx.ttyReady").executeBoolean();
+                             atPrompt=shellReady && input.isEmpty() && node.getExecutor("bx.idle").executeBoolean();
+@@ -607,7 +648,7 @@ public final class MainActivity extends Activity {
+                             if(!chunk.isEmpty()){
+                                 painting.set(true);
+                                 runOnUiThread(()->{
+-                                    try{receive(chunk);dispatchRequest();}
++                                    try{terminal.display(chunk);}
+                                     finally{painting.set(false);}
+                                 });
+                             }
+diff --git a/native-dev1/app/src/main/java/dev/borzux/lab/NativeTerminal.java b/native-dev1/app/src/main/java/dev/borzux/lab/NativeTerminal.java
+index 04c1314..dffb1c3 100644
+--- a/native-dev1/app/src/main/java/dev/borzux/lab/NativeTerminal.java
++++ b/native-dev1/app/src/main/java/dev/borzux/lab/NativeTerminal.java
+@@ -28,7 +28,7 @@ final class NativeTerminal extends EmulatorView {
+         super(ctx,session,ctx.getResources().getDisplayMetrics());
+         this.session=session;
+         this.send=send;
+-        setColorScheme(new ColorScheme(0xffe6f4ff,0xff0a1222));
++        setColorScheme(new ColorScheme(0xffe6f4ff,0xff000000));
+         setTextSize(font);
+         setTermType("xterm-256color");
+         setUseCookedIME(true);
+@@ -48,13 +48,26 @@ final class NativeTerminal extends EmulatorView {
+     }
+     static final class Session extends TermSession {
+         private final Consumer<String> send;
++        private boolean ctrl,alt;
++        private Runnable changed;
++        private void input(String value){
++            if(value.isEmpty())return;
++            if(ctrl&&value.charAt(0)>=32&&value.charAt(0)<127){
++                char c=Character.toUpperCase(value.charAt(0));
++                if(c=='?'||c==' '||(c>='@'&&c<='_'))
++                    value=(char)(c=='?'?127:c&31)+value.substring(1);
++            }
++            if(alt)value="\033"+value;
++            boolean consumed=ctrl||alt;ctrl=alt=false;
++            send.accept(value);if(consumed&&changed!=null)changed.run();
++        }
+         Session(Consumer<String> send){
+             this.send=send;setDefaultUTF8Mode(true);
+             setTermIn(new ByteArrayInputStream(new byte[0]));
+             setTermOut(new ByteArrayOutputStream());
+         }
+         @Override public void write(byte[] bytes,int off,int len){
+-            send.accept(new String(bytes,off,len,StandardCharsets.UTF_8));
++            input(new String(bytes,off,len,StandardCharsets.UTF_8));
+         }
+         void display(String chunk){
+             if(!isRunning())return;
+@@ -62,6 +75,15 @@ final class NativeTerminal extends EmulatorView {
+             appendToEmulator(data,0,data.length);notifyUpdate();
+         }
+     }
++    Runnable modifierChanged;
++    boolean ctrl(){return session.ctrl;}
++    boolean alt(){return session.alt;}
++    void modifier(boolean control){
++        if(control)session.ctrl=!session.ctrl;else session.alt=!session.alt;
++        session.changed=modifierChanged;if(modifierChanged!=null)modifierChanged.run();
++    }
++    void clearModifiers(){session.ctrl=session.alt=false;if(modifierChanged!=null)modifierChanged.run();}
++    void extra(String code){session.input(code);}
+     void display(String chunk){session.display(chunk);}
+     void finish(){session.finish();}
+     @Override public boolean onSingleTapUp(MotionEvent e){
+diff --git a/native-dev1/runtime/build.sh b/native-dev1/runtime/build.sh
+index 35d77b9..ab478a6 100644
+--- a/native-dev1/runtime/build.sh
++++ b/native-dev1/runtime/build.sh
+@@ -17,7 +17,7 @@ git -C "$work/omz" fetch -q --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$r
+ git -C "$work/omz" archive --format=tar.gz "$rev" > "$work/omz.tar.gz"
+ python3 runtime/desktop.py "$assets/desktop.bin" "$work/omz.tar.gz" 
+ python3 runtime/seeds.py "$assets"
+-cp runtime/{host,interactive,console,disk,platform,keyboard}.mjs "$work/up/"
++cp runtime/{host,tasks,interactive,console,disk,platform,keyboard}.mjs "$work/up/"
+ npx --yes esbuild@0.25.12 "$work/up/host.mjs" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/host.cjs"
+ npx --yes esbuild@0.25.12 "$work/up/js/node/cpu-entry.ts" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/cpu.cjs"
+ node runtime/check.mjs "$assets/host.cjs" "$assets"
+diff --git a/native-dev1/runtime/check.mjs b/native-dev1/runtime/check.mjs
+index 9b40b22..ceef089 100644
+--- a/native-dev1/runtime/check.mjs
++++ b/native-dev1/runtime/check.mjs
+@@ -241,17 +241,28 @@ try{
+    await waitFor(()=>bx.idle);
+    bx.send("whence -w omz; stty size; print -r -- SHELL_'PASS'\r");
+    await waitFor(()=>output.includes('omz: function')&&output.includes('18 48')&&output.includes('\r\nSHELL_PASS')&&bx.idle);
++   const results=new Map();
++   async function reply(op){
++    for(let i=0;i<6000;i++){
++     const event=bx.taskReply();
++     if(event){const e=JSON.parse(event);results.set(e.op,e.data);}
++     if(results.has(op)){const data=results.get(op);results.delete(op);return data;}
++     assert.ok(!bx.ended);await wait(50);
++    }
++    throw Error("Desktop worker timeout: "+op);
++   }
+    async function launcher(op,arg='',page=0){
+-    output='';
+-    bx.send("sudo -n cat /dev/wdc | /usr/bin/perl - launcher "+op+" '"+arg+"' "+page+"\r");
+-    await waitFor(()=>/\nBXDESK [0-9a-f]+\r?\n/.test(output)&&bx.idle);
+-    return JSON.parse(Buffer.from(output.match(/\nBXDESK ([0-9a-f]+)/)[1],'hex'));
++    assert.ok(bx.task(op,arg,page));return reply(op);
+    }
+    const apps=await launcher('apps');assert.equal(apps.installed.length,12);
+    const files=await launcher('files');assert.ok(files.items.some(([name])=>Buffer.from(name,'hex').toString()==='README'));
+    assert.ok((await launcher('files','2e2e')).error);
+    if(turn===0){
+-    assert.ok((await launcher('plan','0')).plan);
++    assert.ok(bx.task('plan','0'));
++    bx.send("echo TTY_'DURING_APT'\r");
++    await waitFor(()=>output.includes('\r\nTTY_DURING_APT')&&bx.idle);
++    assert.ok((await launcher('files')).items);
++    assert.ok((await reply('plan')).plan);
+     assert.ok((await launcher('install','0')).done);
+    }
+    assert.equal((await launcher('apps')).installed[0],1);
+diff --git a/native-dev1/runtime/host.mjs b/native-dev1/runtime/host.mjs
+index 24899b9..c2c36f2 100644
+--- a/native-dev1/runtime/host.mjs
++++ b/native-dev1/runtime/host.mjs
+@@ -1,3 +1,4 @@
++import {desktopTasks} from './tasks.mjs';
+ import {shellChannel} from './interactive.mjs';
+ import {typeKeys} from './keyboard.mjs';
+ import {platform} from './platform.mjs';
+@@ -49,9 +50,10 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
+   const desktop={size:bytes.length,flags:1,readOnly:true,
+    read(offset,views){for(const v of views){v.set(bytes.subarray(offset,offset+v.length));offset+=v.length}},
+    write(){throw Error('Read-only desktop')}};
++  const tasks=desktopTasks();
+   let previous=null,rgba;
+   vm=new Kernel({display:{width:480,height},onDisplay:m=>{if(m)attachments++},module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
+-   disks:[base,data,desktop],log,onStage:(stage,detail)=>{
++   disks:cols?[base,data,desktop,tasks.disk]:[base,data,desktop],log,onStage:(stage,detail)=>{
+     if(stage==='memory')allocated=detail.mib;
+     if(['memory','instantiate','start','exit'].includes(stage))mark(stage);
+     log(stage);
+@@ -65,6 +67,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
+     }
+    }});
+   globalThis.bx={
++   task:tasks.request,taskReply:tasks.poll,
+    // Never collect console text, commands, frame contents or network endpoints.
+    diagnostics(){
+     const n=io.net?.stats,m=vm.display.mode;
+diff --git a/native-dev1/runtime/launcher.pl b/native-dev1/runtime/launcher.pl
+index 6f665d1..8a3fe8a 100644
+--- a/native-dev1/runtime/launcher.pl
++++ b/native-dev1/runtime/launcher.pl
+@@ -10,7 +10,7 @@ sub home_target {
+     }
+     return $path;
+ }
+-sub launcher {
++sub launcher_result {
+     require JSON::PP;
+     my ($action,$arg,$page)=@_;
+     my @pkg=qw(PACKAGES); my @exe=qw(BINARIES);
+@@ -49,5 +49,54 @@ sub launcher {
+         }else{die "Unknown action"}
+         1;
+     }or $result={error=>substr("$@",0,400)};
++    return $result;
++}
++sub launcher {
++    my $result=launcher_result(@_);
+     print "\nBXDESK ",unpack('H*',JSON::PP->new->ascii->encode($result)),"\n";
+ }
++
++# Read commands from the volatile guest control disk. Neither worker inherits
++# the console's stdin, output, or foreground process group.
++sub desktop_worker {
++    my ($disk,$slot)=@_;
++    my $base=32*$slot;
++    my $last=0;
++    require JSON::PP;
++    while(1){
++        select undef,undef,undef,0.65;
++        open my $reader,'-|','dd',"if=$disk",'iflag=direct','bs=4096',"skip=$base",'count=1','status=none' or die "control disk: $!";
++        my $line=<$reader>//'';close $reader;
++        next unless $line=~/^(\d+) (apps|files|plan|install) ([a-f0-9]+|-) (\d+)\n/;
++        my ($id,$op,$arg,$page)=($1,$2,$3,$4);
++        next if $id==$last || ($op=~/^(plan|install)$/?1:0)!=$slot;
++        $last=$id;
++        my $result=eval{launcher_result($op,$arg eq '-'?'':$arg,$page)};
++        $result={error=>'Desktop operation failed'} unless ref $result eq 'HASH';
++        my $bytes=JSON::PP->new->ascii->encode($result);
++        $bytes='{"error":"Reply exceeds desktop limit"}' if length($bytes)>30*4096;
++        for my $record ([$base+2,$bytes],[$base+1,"$id ".length($bytes)."\n"]){
++            my ($at,$buf)=@$record;
++            open my $out,'|-','dd',"of=$disk",'oflag=direct','iflag=fullblock','bs=4096',"seek=$at",'conv=notrunc','status=none' or die "control output: $!";
++            print $out $buf, "\0"x((-length($buf))%4096);
++            close $out or die "control write failed";
++        }
++    }
++}
++sub start_desktop_workers {
++    my $disk='/dev/wdd';
++    return unless -b $disk;
++    system('sudo','-n','chown',"$>",$disk)==0 or die "Desktop device unavailable";
++    for my $slot(0,1){
++        my $pid=fork();die "Desktop fork: $!" unless defined $pid;
++        next if $pid;
++        require POSIX;POSIX::setsid();
++        close DATA;
++        open STDIN,'<','/dev/null' or POSIX::_exit(1);
++        open STDOUT,'>','/dev/null' or POSIX::_exit(1);
++        open STDERR,'>&',\*STDOUT or POSIX::_exit(1);
++        desktop_worker($disk,$slot);POSIX::_exit(0);
++    }
++}
++
++1;
+diff --git a/native-dev1/runtime/shell.pl b/native-dev1/runtime/shell.pl
+index 5050f88..2618c9b 100644
+--- a/native-dev1/runtime/shell.pl
++++ b/native-dev1/runtime/shell.pl
+@@ -1,4 +1,5 @@
+ sub setup_shell {
++    start_desktop_workers();
+     my $length=unpack('V',block(4));
+     die "Invalid shell archive" unless $length && $length<16000000;
+     my $home=$ENV{HOME};
+diff --git a/native-dev1/runtime/tasks.mjs b/native-dev1/runtime/tasks.mjs
+new file mode 100644
+index 0000000..0400c8c
+--- /dev/null
++++ b/native-dev1/runtime/tasks.mjs
+@@ -0,0 +1,37 @@
++// Two independent channels: package transactions and read-only desktop queries.
++// The guest publishes the completion header after it has written the payload.
++export function desktopTasks(){
++ const block=4096, span=32, memory=Buffer.alloc(block*span*2);
++ let serial=0;
++ const jobs=[null,null];
++ function request(op,arg='',page=0){
++  if(!['plan','install','apps','files'].includes(op)||!/^[a-f0-9]*$/.test(arg)||arg.length>3900||!Number.isSafeInteger(page)||page<0)return false;
++  const slot=+(op==='plan'||op==='install');
++  if(jobs[slot])return false;
++  const offset=slot*block*span;
++  jobs[slot]={id:++serial,op};
++  memory.fill(0,offset,offset+block*2);
++  memory.write([serial,op,arg||'-',page].join(' ')+'\n',offset);
++  return true;
++ }
++ function poll(){
++  for(let slot=0;slot<2;slot++){
++   const job=jobs[slot];if(!job)continue;
++   const offset=slot*block*span;
++   const header=memory.toString('ascii',offset+block,offset+block+64);
++   const match=/^(\d+) (\d+)\n/.exec(header);
++   if(!match||+match[1]!==job.id)continue;
++   const len=+match[2];
++   let data;
++   try{if(len>(span-2)*block)throw Error();data=JSON.parse(memory.toString('utf8',offset+block*2,offset+block*2+len));}
++   catch{data={error:'Invalid desktop reply'};}
++   jobs[slot]=null;return JSON.stringify({op:job.op,data});
++  }
++  return '';
++ }
++ const disk={size:memory.length,flags:0,readOnly:false,
++  read(offset,views){for(const v of views){v.set(memory.subarray(offset,offset+v.length));offset+=v.length}},
++  write(offset,views){for(const v of views){memory.set(v,offset);offset+=v.length}},
++  flush(){},discard(){}};
++ return {request,poll,disk};
++}

@@ -20,7 +20,8 @@ final class DesktopHome extends FrameLayout {
     private final MainActivity ctx;
     private final Actions actions;
     private final LinearLayout body,dock,header;
-    private final TextView title;
+    private final TextView title,taskLine;
+    private String job="";
     private final ScrollView scroll;
     private final ImageView backdrop;
     private final SharedPreferences prefs;
@@ -43,7 +44,11 @@ final class DesktopHome extends FrameLayout {
         LinearLayout stack=column();stack.setPadding(dp(16),dp(10),dp(16),dp(12));addView(stack,new LayoutParams(-1,-1));
         header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
         title=text("Borzux",18);header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        TextClock panelClock=new TextClock(ctx);panelClock.setFormat24Hour("HH:mm");panelClock.setFormat12Hour("h:mm");
+        panelClock.setTextSize(15);panelClock.setTextColor(-1);panelClock.setPadding(0,0,dp(12),0);header.addView(panelClock);
         chip(header,"☷  Controls",actions::quick);
+        taskLine=text("",14);taskLine.setPadding(dp(12),dp(5),dp(12),dp(5));taskLine.setBackground(pane(0xd23e5455,14));
+        stack.addView(taskLine);taskLine.setVisibility(GONE);
         scroll=new ScrollView(c);body=column();scroll.addView(body);stack.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         dock=new LinearLayout(c);dock.setGravity(Gravity.CENTER);dock.setBackground(pane(0xd21c2940,28));stack.addView(dock);
         for(String name:new String[]{"Home","Apps","Files","Terminal"}){
@@ -110,15 +115,21 @@ final class DesktopHome extends FrameLayout {
         }else backdrop.setImageDrawable(null);
     }
     void toggleWallpaper(){prefs.edit().remove("photo").putBoolean("aurora",!prefs.getBoolean("aurora",false)).apply();wallpaper();}
+    void activity(String task){
+        job=task;taskLine.setText(task.isEmpty()?"":"●   "+task+"…");
+        taskLine.setVisibility(task.isEmpty()?GONE:VISIBLE);
+    }
     void machine(int cpu,int mem){session=cpu+" CPU   ·   "+mem+" MiB";folder=-1;page(0);}
     void page(int id){
-        tab=id;body.removeAllViews();scroll.scrollTo(0,0);
+        tab=id;body.removeAllViews();body.setPadding(dp(12),dp(12),dp(12),dp(12));body.setBackground(id==0?null:pane(0xdc222c39,22));scroll.scrollTo(0,0);
         title.setText(id==0?"B O R Z U X":id==1?"Applications":"Home files");
         for(int i=0;i<dock.getChildCount();i++)((TextView)dock.getChildAt(i)).setTextColor(i==id?0xff94fff1:0xffe6e5f2);
         if(id==0){
             TextClock date=new TextClock(ctx);date.setFormat24Hour("EEE, MMM d");date.setFormat12Hour("EEE, MMM d");
             date.setTextColor(-1);date.setTextSize(34);body.addView(date);line(body,"Running   ·   "+session,15);
-            line(body,"Folders",16);grid(body,Arrays.asList(0,1,2,3),true);
+            LinearLayout launch=new LinearLayout(ctx);body.addView(launch);
+            chip(launch,"❯  Terminal",()->actions.terminal(""));chip(launch,"⌂  Home files",()->page(2));
+            line(body,"Applications",16);grid(body,Arrays.asList(0,1,2,3),true);
             line(body,"Installed",16);results=column();body.addView(results);if(loaded)renderApps();
             actions.request("apps","",0);
         }else if(id==1){
@@ -147,6 +158,7 @@ final class DesktopHome extends FrameLayout {
     void details(int i){
         android.app.AlertDialog.Builder d=new android.app.AlertDialog.Builder(ctx).setTitle(names[i]);
         boolean window=i==2||i==4;
+        if(!job.isEmpty()&&(!installed[i]||window&&!xready)){status(job+"…");return;}
         if(!installed[i]||window&&!xready)d.setMessage("Review the Debian package download and disk usage.").setPositiveButton("Review install",(a,b)->{
             installer=i;status("Updating APT lists…");actions.request("plan",String.valueOf(i),0);});
         else if(i<2)d.setMessage("Open in the interactive Debian terminal.").setPositiveButton("Open",(a,b)->actions.terminal(binary[i]));
@@ -196,15 +208,21 @@ final class DesktopHome extends FrameLayout {
         Sky(Context c){super(c);}
         protected void onDraw(Canvas c){
             int w=getWidth(),h=getHeight();
-            paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff091326,0xff192748,0xff302c56},null,Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(0,0,w,h,new int[]{0xff111c33,0xff56687d,0xffb18075},null,Shader.TileMode.CLAMP));
             c.drawRect(0,0,w,h,paint);c.save();c.scale(w/400f,h/800f);
-            int[][] colors={{0xff10315a,0xff76d2d7,0xff204466},{0xff283a74,0xff97a4e7,0xff373965},{0xff173148,0xff599eaa,0xff1d2541}};
-            for(int i=0;i<3;i++){
-                c.save();c.translate(-30*i,58*i);path.reset();path.moveTo(-110,640);
-                path.cubicTo(95,645,120,350,253,307);path.cubicTo(320,278,385,385,510,146);
-                path.cubicTo(410,398,350,316,281,347);path.cubicTo(149,400,149,690,-110,710);path.close();
-                paint.setShader(new LinearGradient(85,580,358,308,colors[i],null,Shader.TileMode.CLAMP));c.drawPath(path,paint);c.restore();
+            // Layered ridgelines sit below the icons, leaving the sky clear for text.
+            paint.setShader(new RadialGradient(308,425,126,0x88ffdca4,0x00ffdca4,Shader.TileMode.CLAMP));
+            c.drawCircle(308,425,126,paint);paint.setShader(null);paint.setColor(0xffefd8ad);c.drawCircle(308,425,16,paint);
+            int[] ridges={0xff657180,0xff405766,0xff293f4c,0xff162a35};
+            for(int i=0;i<ridges.length;i++){
+                path.reset();path.moveTo(0,800);
+                for(int x=0;x<=400;x+=2){
+                    double depth=24*Math.sin(x*.022+i*1.7)+14*Math.cos(x*.047-i)+6*Math.sin(x*.095+i);
+                    path.lineTo(x,470+57*i+(float)depth);
+                }
+                path.lineTo(400,800);path.close();paint.setColor(ridges[i]);c.drawPath(path,paint);
             }
+            paint.setColor(0xffffffff);
             c.restore();paint.setShader(null);
         }
     }
