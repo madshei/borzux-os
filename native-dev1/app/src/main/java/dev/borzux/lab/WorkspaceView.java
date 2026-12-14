@@ -16,6 +16,8 @@ final class WorkspaceView extends LinearLayout {
     interface Commands {
         void visit(String target);
         void fullscreen();
+        void finishSelection();
+        void meters(float net,float cpu,float ram,float disk);
         String summary();
         String version();
         String report();
@@ -54,7 +56,7 @@ final class WorkspaceView extends LinearLayout {
                 if(i>0)c.drawLine(oldX,oldY,x,y,pen);oldX=x;oldY=y;}
         }
     }
-    boolean wantsMetrics(){return isShown()&&metricPage(current);}
+    boolean wantsMetrics(){return isShown()&&(metricPage(current)||current.equals("Desktop")||current.equals("Apps"));}
     void metrics(org.json.JSONObject data){
         if(!data.has("cpuTotal"))return;
         long total=data.optLong("cpuTotal"),idle=data.optLong("cpuIdle"),delta=total-previousTotal;
@@ -74,6 +76,10 @@ final class WorkspaceView extends LinearLayout {
         history[1][pos]=m==null?0:100f*(m.optLong("MemTotal")-m.optLong("MemAvailable"))/Math.max(1,m.optLong("MemTotal"));
         history[2][pos]=netBytes<0?0:Math.max(0,n-netBytes)*1000f/dt;
         history[3][pos]=diskBytes<0?0:Math.max(0,b-diskBytes)*1000f/dt;
+        float peak=1024;
+        for(float rate:history[2])peak=Math.max(peak,rate);
+        cmd.meters(netBytes<0?-1:100*history[2][pos]/peak,percent.equals("Sampling")?-1:busy,
+                m==null?-1:history[1][pos],data.optInt("diskPercent",-1));
         previousTime=now;netBytes=n;diskBytes=b;samples++;
         if(chart!=null)chart.invalidate();tick();
     }
@@ -98,7 +104,7 @@ final class WorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(44),1);lp.setMargins(d(3),d(4),d(3),d(4));navigation.addView(t,lp);
         }
         addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-        sheet=new ScrollView(c);sheet.setFillViewport(true);sheet.setBackgroundColor(0xff15141f);
+        sheet=new ScrollView(c);sheet.setFillViewport(true);sheet.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff372e49,0xff1a2035,0xff101523}));
         panel=column();panel.setPadding(d(18),d(12),d(18),d(18));sheet.addView(panel);stage.addView(sheet);
         metric=label("",15);reportBody=label("",14);reportBody.setTypeface(Typeface.MONOSPACE);reportBody.setTextIsSelectable(true);
         carousel=new HorizontalScrollView(c);carousel.setFillViewport(true);carousel.setBackgroundColor(0xed171723);
@@ -123,7 +129,8 @@ final class WorkspaceView extends LinearLayout {
         });
     }
     private int d(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private GradientDrawable surface(int color,int r){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(d(r));return g;}
+    private GradientDrawable surface(int color,int r){GradientDrawable g=new GradientDrawable();if(r<=4)g.setColor(color);
+        else{g.setOrientation(GradientDrawable.Orientation.TL_BR);g.setColors(new int[]{0xbb494159,color&0xbfffffff,0xc41c2134});g.setStroke(d(1),0x637b709b);}g.setCornerRadius(d(r));return g;}
     private LinearLayout column(){LinearLayout box=new LinearLayout(getContext());box.setOrientation(VERTICAL);return box;}
     private TextView label(String name,int size){TextView t=new TextView(getContext());t.setText(name);t.setTextSize(size);t.setTextColor(0xffeeeafa);return t;}
     private TextView button(String name,Runnable action){TextView t=label(name,15);t.setGravity(Gravity.CENTER);t.setBackground(surface(0xff302a42,18));t.setOnClickListener(v->action.run());return t;}
@@ -144,14 +151,14 @@ final class WorkspaceView extends LinearLayout {
         stage.draw(canvas);recent.put(current,b);
     }
     void enter(String name,boolean overlay){
-        remember();chart=null;current=name;copyBar.setVisibility(name.equals("System")?VISIBLE:GONE);
+        cmd.finishSelection();remember();chart=null;current=name;copyBar.setVisibility(name.equals("System")?VISIBLE:GONE);
         if(!name.equals("Home")&&!name.equals("Desktop")&&!name.equals("Apps")&&!recent.containsKey(name))recent.put(name,null);
         carousel.setVisibility(GONE);sheet.setVisibility(overlay?VISIBLE:GONE);if(overlay){sheet.bringToFront();panel.removeAllViews();sheet.scrollTo(0,0);}
     }
     String current(){return current;}
     void track(String name){if(!recent.containsKey(name))recent.put(name,null);}
     void forget(String name){recent.remove(name);}
-    void clearWindows(){samples=0;netBytes=diskBytes=-1;for(float[] row:history)java.util.Arrays.fill(row,0);previousTotal=previousIdle=0;cpu=ram=disk=network="Offline";procs="";recent.clear();carousel.setVisibility(GONE);}
+    void clearWindows(){cmd.meters(-1,-1,-1,-1);samples=0;netBytes=diskBytes=-1;for(float[] row:history)java.util.Arrays.fill(row,0);previousTotal=previousIdle=0;cpu=ram=disk=network="Offline";procs="";recent.clear();carousel.setVisibility(GONE);}
     boolean closeRecents(){if(carousel.getVisibility()!=VISIBLE)return false;carousel.setVisibility(GONE);return true;}
     private void cycle(int dir){
         ArrayList<String> order=new ArrayList<>(recent.keySet());if(order.isEmpty())return;
@@ -159,7 +166,7 @@ final class WorkspaceView extends LinearLayout {
         cmd.visit(order.get(i<0?(dir>0?0:order.size()-1):Math.floorMod(i+dir,order.size())));
     }
     private void recents(){
-        remember();carousel.removeAllViews();LinearLayout cards=new LinearLayout(getContext());cards.setGravity(Gravity.CENTER);
+        cmd.finishSelection();remember();carousel.removeAllViews();LinearLayout cards=new LinearLayout(getContext());cards.setGravity(Gravity.CENTER);
         if(recent.isEmpty())cards.addView(label("No open windows",18));
         for(String name:recent.keySet()){
             LinearLayout card=column();card.setPadding(d(10),d(16),d(10),d(16));cards.addView(card,new LinearLayout.LayoutParams(Math.max(d(160),stage.getWidth()*2/3),-2));
@@ -196,6 +203,7 @@ final class WorkspaceView extends LinearLayout {
         for(int i=0;i<labels.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(60),1);
             lp.setMargins(d(2),d(4),d(2),0);row.addView(button(labels[i],actions[i]),lp);}
     }
+    private void guide(String title,String body){TextView text=label(body,16);text.setLineSpacing(d(3),1f);card(title).addView(text);}
     private void overview(){LinearLayout s=card("Session");s.addView(label(cmd.summary(),16));}
     void display(String name,boolean running){
         enter(name,true);
@@ -210,14 +218,18 @@ final class WorkspaceView extends LinearLayout {
             LinearLayout tools=card("Applications & diagnostics");action(tools,"App catalog",()->cmd.visit("Apps"));action(tools,"System overview",()->cmd.visit("System"));
             LinearLayout identity=card("Appearance & identity");action(identity,"Wallpaper",cmd::wallpaper);action(identity,"About Borzux OS",()->cmd.visit("About"));
         }else if(name.equals("About")){
-            brand(panel);LinearLayout b=card("About Borzux OS");
+            brand(panel);LinearLayout b=card("About Borzux OS");((TextView)b.getChildAt(0)).setGravity(Gravity.CENTER);
             for(String s:new String[]{cmd.version(),"Debian ARM64","In loving memory of my brother.","Created by Madshei","Powered by Unkernel"}){
                 TextView t=label(s,16);t.setGravity(Gravity.CENTER);t.setPadding(0,d(6),0,d(6));b.addView(t);}
             action(b,"Close",()->cmd.visit("Home"));
         }else if(name.equals("Docs")){
-            LinearLayout b=card("Borzux OS guide");b.addView(label("Desktop",19));b.addView(label("Open a folder to review a Debian package. Swipe up from the bottom handle to browse apps. Drag up slowly to see recent windows, or swipe sideways to switch.",16));
-            LinearLayout t=card("Terminal");t.addView(label("Tap the console to type. Hold text for Copy, Paste and More. Ctrl and Alt modify the next key. Use Ctrl then X to exit Nano.",16));
-            LinearLayout disk=card("Persistent disk");disk.addView(label("Files in your home directory use the Debian data disk. Use Clean shutdown Linux when you finish.",16));
+            guide("Start a session","Open Home to choose the machine settings, then boot Debian. The console shows startup progress. If your Linux account has a password, enter it at the login prompt. Classic console lets you continue in the shell.");
+            guide("Desktop and windows","Tap a folder to see related apps. Swipe up from the bottom handle to browse all apps. Swipe up slowly for recent windows, or swipe sideways along the handle to switch between them. Tap the exposed wallpaper to close the app drawer.");
+            guide("Find and install apps","Search by app name or use Installed and Available. Select an available app to review its Debian package and confirm installation. Keep guest networking enabled for downloads. If prompted, use your Debian account password.");
+            guide("Terminal and clipboard","Tap the terminal to type. Hold a word and drag the selection handles, then choose Copy. Paste inserts clipboard text at the cursor. In Nano, Ctrl+O followed by Enter saves the file and Ctrl+X exits.");
+            guide("CPU, memory and disk","Tap an indicator for a detailed reading. CPU shows busy time, memory shows the share in use, and disk shows how full /data is. Network activity is relative to recent traffic. Machine settings apply on the next boot.");
+            guide("Files and clean shutdown","Keep work in your Linux home directory. Run df -h /data to check available space. Save your documents before choosing Clean shutdown Linux from Home. Wait for Powered off before closing the app.");
+            guide("Troubleshooting","If a package download stalls, check Network and the install status. For a boot or display problem, open System and tap Copy diagnostics. Include what you tapped, what appeared and the time of the problem with the report.");
         }else if(name.equals("Install")){
             LinearLayout b=card("Debian package installer");b.addView(metric);refreshInstall();
         }else{

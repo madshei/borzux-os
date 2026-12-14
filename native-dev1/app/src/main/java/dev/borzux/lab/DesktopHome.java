@@ -46,6 +46,24 @@ final class DesktopHome extends FrameLayout {
     private LinearLayout foot,drawerHeader;
     private TextView searchButton;
     private float drawerDown;
+    private boolean outsideTap;
+    private float tapX,tapY;
+    private final View[] bars=new View[4];
+    void meters(float... levels){
+        for(int i=0;i<bars.length;i++){
+            View bar=bars[i];if(bar==null)continue;
+            float fraction=Math.max(0,Math.min(1,levels[i]/100f));
+            bar.setPivotY(dp(13));bar.setScaleY(levels[i]<0?0:Math.max(.09f,fraction));
+            bar.setBackgroundColor(fraction>=.7f?0xffffa34f:0xff7dd9a3);
+        }
+    }
+    private boolean outsideDrawer(MotionEvent e){
+        Rect rect=new Rect();
+        for(View part:new View[]{header,taskLine,drawerHeader,body}){
+            if(part.getGlobalVisibleRect(rect)&&rect.contains((int)e.getRawX(),(int)e.getRawY()))return false;
+        }
+        return true;
+    }
     private final Runnable rotate=new Runnable(){public void run(){
         if(isShown()&&hasWindowFocus()&&prefs.getBoolean("rotateWallpaper",true)&&prefs.getString("photo","").isEmpty()){
             alternate=!alternate;wallpaper();
@@ -73,6 +91,9 @@ final class DesktopHome extends FrameLayout {
     }
     void drawer(boolean focus){
         folder=-1;query="";available=false;searchAll=true;page(1);
+        for(View part:new View[]{drawerHeader,scroll}){
+            part.setTranslationY(dp(20));part.setAlpha(.65f);part.animate().translationY(0).alpha(1).setDuration(180).start();
+        }
         if(focus){search.requestFocus();search.post(()->ctx.getSystemService(android.view.inputmethod.InputMethodManager.class)
             .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));}
     }
@@ -95,7 +116,16 @@ final class DesktopHome extends FrameLayout {
             ImageView control=glyph(symbols[n]);control.setPadding(dp(6),dp(6),dp(6),dp(6));
             control.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);control.setContentDescription(name);
             control.setOnClickListener(v->{if(name.equals("Controls"))actions.quick();else actions.visit(name);});
-            header.addView(control,new LinearLayout.LayoutParams(dp(35),dp(44)));
+            FrameLayout target=new FrameLayout(c);
+            target.setContentDescription(name);target.setOnClickListener(v->control.performClick());
+            control.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            target.addView(control,new FrameLayout.LayoutParams(dp(28),dp(32),Gravity.CENTER_VERTICAL|Gravity.LEFT));
+            if(n<4){
+                FrameLayout track=new FrameLayout(c);track.setBackgroundColor(0x55ffffff);
+                FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(dp(3),dp(13),Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+                size.rightMargin=dp(3);target.addView(track,size);bars[n]=new View(c);track.addView(bars[n]);bars[n].setScaleY(0);
+            }
+            header.addView(target,new LinearLayout.LayoutParams(dp(36),dp(44)));
         }
         taskLine=text("",14);taskLine.setPadding(dp(12),dp(5),dp(12),dp(5));taskLine.setBackground(pane(0xd23e5455,14));
         stack.addView(taskLine);taskLine.setVisibility(GONE);
@@ -112,8 +142,8 @@ final class DesktopHome extends FrameLayout {
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(ctx);v.setOrientation(LinearLayout.VERTICAL);return v;}
-    private GradientDrawable pane(int color,int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,0xe91a2336});
-        g.setCornerRadius(dp(r));g.setStroke(dp(1),0x554fe0da);return g;}
+    private GradientDrawable pane(int color,int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{(color&0xffffff)|0xce000000,0xb51a2336});
+        g.setCornerRadius(dp(r));g.setStroke(dp(1),0x668d83ac);return g;}
     private TextView text(String s,int size){TextView v=new TextView(ctx);v.setText(s);v.setTextColor(-1);v.setTextSize(size);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
     private void chip(LinearLayout row,String s,Runnable action){
         TextView v=text(s,14);v.setGravity(Gravity.CENTER);v.setBackground(pane(0xe63e4663,20));v.setPadding(dp(12),0,dp(12),0);
@@ -227,7 +257,17 @@ final class DesktopHome extends FrameLayout {
         if(!ready){loaded=false;java.util.Arrays.fill(installed,false);}folder=-1;page(0);
     }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
-        if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_DOWN)drawerDown=e.getY();
+        if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_DOWN){
+            drawerDown=tapY=e.getY();tapX=e.getX();outsideTap=outsideDrawer(e);
+            if(outsideTap)return true;
+        }
+        if(tab==1&&outsideTap){
+            if(e.getActionMasked()==MotionEvent.ACTION_UP){
+                outsideTap=false;
+                if(Math.hypot(e.getX()-tapX,e.getY()-tapY)<ViewConfiguration.get(ctx).getScaledTouchSlop()&&outsideDrawer(e))actions.visit("Desktop");
+            }else if(e.getActionMasked()==MotionEvent.ACTION_CANCEL)outsideTap=false;
+            return true;
+        }
         if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_MOVE&&scroll.canScrollVertically(-1))drawerDown=e.getY();
         if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_UP&&!scroll.canScrollVertically(-1)&&e.getY()-drawerDown>dp(60)){
             MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();

@@ -20,8 +20,8 @@ sub guest_metrics {
     my @j=split /\s+/,$cpu;shift @j;my $total=0;$total+=$_ for @j[0..7];
     my $net='';my $netbytes=0;
     if(open my $f,'<','/proc/net/dev'){while(<$f>){if(/^\s*eth0:\s*(.*)/){my @n=split /\s+/,$1;$netbytes=$n[0]+$n[8];$net="RX $n[0] B   ·   TX $n[8] B";last}}}
-    my $disk='';
-    if(open my $f,'-|','df','-hP','/data'){my @lines=<$f>;my @n=split /\s+/,$lines[-1]//'';$disk="$n[2] used of $n[1]  ·  $n[3] available" if @n>=6}
+    my $disk='';my $disk_percent=-1;
+    if(open my $f,'-|','df','-hP','/data'){my @lines=<$f>;my @n=split /\s+/,$lines[-1]//'';$disk="$n[2] used of $n[1]  ·  $n[3] available" if @n>=6;$disk_percent=0+$1 if @n>=6 && $n[4]=~/^(\d+)%$/}
     my @procs;
     for my $p(glob '/proc/[0-9]*/status'){
         open my $f,'<',$p or next;my($pid,$name,$rss);
@@ -31,7 +31,7 @@ sub guest_metrics {
     @procs=sort {$b->[2]<=>$a->[2]} @procs;splice(@procs,8) if @procs>8;
     my @io=split ' ',proc_line('/sys/block/wdb/stat');
     return {netBytes=>$netbytes,diskBytes=>(($io[2]//0)+($io[6]//0))*512,cpuTotal=>$total,cpuIdle=>($j[3]//0)+($j[4]//0),load=>$load,
-        memory=>\%m,disk=>$disk,net=>$net,processes=>\@procs,kernel=>proc_line('/proc/sys/kernel/osrelease')};
+        memory=>\%m,diskPercent=>$disk_percent,disk=>$disk,net=>$net,processes=>\@procs,kernel=>proc_line('/proc/sys/kernel/osrelease')};
 }
 # Both workers inherit a private /tmp directory, so the UI can read a bounded
 # progress snapshot without touching the console or locking the APT worker.

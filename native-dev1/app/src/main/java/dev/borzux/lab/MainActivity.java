@@ -402,6 +402,8 @@ public final class MainActivity extends Activity {
         root.addView(floatingDiag,lp);
         workspace=new WorkspaceView(this,root,new WorkspaceView.Commands(){
             public void visit(String page){MainActivity.this.visit(page);}
+            public void finishSelection(){terminal.finishSelection();}
+            public void meters(float net,float cpu,float ram,float disk){home.meters(net,cpu,ram,disk);}
             public void fullscreen(){full=!full;immersive(full);if(workspace.current().equals("Controls"))quick();}
             public String summary(){return phase+"   ·   "+config();}
             public String version(){return appVersion();}

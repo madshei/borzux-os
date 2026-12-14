@@ -112,6 +112,13 @@ final class NativeTerminal extends EmulatorView {
     }
     private int left,right,top,bottom,drag;
     private ActionMode mode;
+    void finishSelection(){
+        if(mode!=null)mode.finish();
+    }
+    @Override protected void onDetachedFromWindow(){
+        finishSelection();
+        super.onDetachedFromWindow();
+    }
     private final Paint handle=new Paint(Paint.ANTI_ALIAS_FLAG);
     private float radius(){return 7*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas c){
