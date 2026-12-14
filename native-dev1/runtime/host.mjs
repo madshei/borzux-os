@@ -68,6 +68,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    }});
   globalThis.bx={
    task:tasks.request,taskReply:tasks.poll,
+   get login(){return tty?.login??''},loginInput(id,text){return tty?.loginInput(id,text)??false},
    // Never collect console text, commands, frame contents or network endpoints.
    diagnostics(){
     const n=io.net?.stats,m=vm.display.mode;

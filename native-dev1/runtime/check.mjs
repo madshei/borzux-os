@@ -4,6 +4,7 @@ import {mkdtempSync,copyFileSync,rmSync,statSync,writeFileSync,readFileSync} fro
 import {tmpdir} from 'node:os';
 import {setTimeout as wait} from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import {checkWindows} from './check-windows.mjs';
 import {lineDisplay} from './console.mjs';
 
 const term=lineDisplay();
@@ -216,6 +217,7 @@ try{
  for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','debian.erofs','desktop.bin'])copyFileSync(join(assets,f),join(dir,f));
  await boot(1,false,4,false);
  await boot(2,true,4,true,process.env.TEST_APT==='1');
+ if(process.env.TEST_APT==='1')await checkWindows(dir);
  if(process.env.TEST_SEEDS==='1'){
   for(const gb of [8,16]){
    rmSync(image);

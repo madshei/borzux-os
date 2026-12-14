@@ -5,7 +5,7 @@ export function desktopTasks(){
  let serial=0;
  const jobs=[null,null];
  function request(op,arg='',page=0){
-  if(!['plan','install','apps','files'].includes(op)||!/^[a-f0-9]*$/.test(arg)||arg.length>3900||!Number.isSafeInteger(page)||page<0)return false;
+  if(!['plan','install','apps','files','progress','metrics','xlaunch','xtap','xkey','xclose','xlist'].includes(op)||!/^[a-f0-9]*$/.test(arg)||arg.length>3900||!Number.isSafeInteger(page)||page<0)return false;
   const slot=+(op==='plan'||op==='install');
   if(jobs[slot])return false;
   const offset=slot*block*span;
@@ -25,7 +25,7 @@ export function desktopTasks(){
    let data;
    try{if(len>(span-2)*block)throw Error();data=JSON.parse(memory.toString('utf8',offset+block*2,offset+block*2+len));}
    catch{data={error:'Invalid desktop reply'};}
-   jobs[slot]=null;return JSON.stringify({op:job.op,data});
+   memory.fill(0,offset,offset+span*block);jobs[slot]=null;return JSON.stringify({op:job.op,data});
   }
   return '';
  }

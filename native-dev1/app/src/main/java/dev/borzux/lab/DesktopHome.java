@@ -16,6 +16,7 @@ final class DesktopHome extends FrameLayout {
         void terminal(String command);
         void window(String app,String path);
         void quick();
+        void visit(String page);
     }
     private final MainActivity ctx;
     private final Actions actions;
@@ -41,7 +42,40 @@ final class DesktopHome extends FrameLayout {
     private static final int[] colors={0xff497787,0xff40765a,0xff8069ac,0xff994e62,0xff42617e,0xffbd653d,
         0xff3f72a9,0xff925484,0xffb87533,0xff675c9c,0xff56868b,0xff8a6944};
     private static final int[] navIcons={R.drawable.bx_home,R.drawable.bx_apps,R.drawable.bx_files,R.drawable.bx_terminal};
-    private boolean searchAll;
+    private boolean searchAll,live,alternate;
+    private LinearLayout foot,drawerHeader;
+    private TextView searchButton;
+    private float drawerDown;
+    private final Runnable rotate=new Runnable(){public void run(){
+        if(isShown()&&hasWindowFocus()&&prefs.getBoolean("rotateWallpaper",true)&&prefs.getString("photo","").isEmpty()){
+            alternate=!alternate;wallpaper();
+        }
+        postDelayed(this,240000);
+    }};
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();postDelayed(rotate,240000);}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(rotate);super.onDetachedFromWindow();}
+    void rotateWallpapers(){prefs.edit().remove("photo").putBoolean("rotateWallpaper",true).apply();alternate=!alternate;wallpaper();}
+    private LinearLayout shortcuts(boolean bottom){
+        LinearLayout row=new LinearLayout(ctx);
+        String[] labels=bottom?new String[]{"Terminal","Settings","Docs"}:new String[]{"Terminal","Settings","System","Docs"};
+        int[] symbols=bottom?new int[]{R.drawable.bx_terminal,R.drawable.bx_controls,R.drawable.bx_book}
+            :new int[]{R.drawable.bx_terminal,R.drawable.bx_controls,R.drawable.bx_status,R.drawable.bx_book};
+        for(int i=0;i<labels.length;i++){
+            String label=labels[i];LinearLayout item=column();item.setGravity(Gravity.CENTER);item.setContentDescription(label);
+            ImageView face=glyph(symbols[i]);int pad=dp(12);face.setPadding(pad,pad,pad,pad);face.setBackground(pane(0xff33313b,40));
+            item.addView(face,new LinearLayout.LayoutParams(dp(bottom?46:52),dp(bottom?46:52)));
+            if(!bottom){TextView name=text(label,12);name.setGravity(Gravity.CENTER);item.addView(name);}
+            item.setAlpha(!live&&i==0?.42f:1f);item.setEnabled(live||i!=0);
+            item.setOnClickListener(v->actions.visit(label.equals("Terminal")?"Console":label));
+            row.addView(item,new LinearLayout.LayoutParams(0,dp(bottom?52:78),1));
+        }
+        return row;
+    }
+    void drawer(boolean focus){
+        folder=-1;query="";available=false;searchAll=true;page(1);
+        if(focus){search.requestFocus();search.post(()->ctx.getSystemService(android.view.inputmethod.InputMethodManager.class)
+            .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));}
+    }
     DesktopHome(MainActivity c,Actions cb){
         super(c);ctx=c;actions=cb;prefs=c.getPreferences(Context.MODE_PRIVATE);
         addView(new Sky(c),new LayoutParams(-1,-1));
@@ -50,30 +84,29 @@ final class DesktopHome extends FrameLayout {
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{0x77152232,0x33111e28,0x77101b23}));
         addView(shade,new LayoutParams(-1,-1));
-        LinearLayout stack=column();stack.setPadding(dp(16),dp(10),dp(16),dp(12));addView(stack,new LayoutParams(-1,-1));
+        LinearLayout stack=column();stack.setPadding(dp(12),0,dp(12),dp(4));addView(stack,new LayoutParams(-1,-1));
         header=new LinearLayout(c);header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
         title=text("Borzux",18);header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         TextClock panelClock=new TextClock(ctx);panelClock.setFormat24Hour("HH:mm");panelClock.setFormat12Hour("h:mm");
         panelClock.setTextSize(15);panelClock.setTextColor(-1);panelClock.setPadding(0,0,dp(12),0);header.addView(panelClock);
-        TextView controls=text("  Controls",14);
-        controls.setCompoundDrawablesWithIntrinsicBounds(R.drawable.bx_controls,0,0,0);
-        controls.setPadding(dp(12),0,dp(12),0);controls.setBackground(pane(0xaf192b3c,24));
-        controls.setOnClickListener(v->actions.quick());header.addView(controls,new LinearLayout.LayoutParams(-2,dp(44)));
+        for(String name:new String[]{"Network","CPU","RAM","Disk","Controls"}){
+            int[] symbols={R.drawable.bx_network,R.drawable.bx_cpu,R.drawable.bx_ram,R.drawable.bx_disk,R.drawable.bx_down};
+            int n=java.util.Arrays.asList("Network","CPU","RAM","Disk","Controls").indexOf(name);
+            ImageView control=glyph(symbols[n]);control.setPadding(dp(6),dp(6),dp(6),dp(6));
+            control.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);control.setContentDescription(name);
+            control.setOnClickListener(v->{if(name.equals("Controls"))actions.quick();else actions.visit(name);});
+            header.addView(control,new LinearLayout.LayoutParams(dp(35),dp(44)));
+        }
         taskLine=text("",14);taskLine.setPadding(dp(12),dp(5),dp(12),dp(5));taskLine.setBackground(pane(0xd23e5455,14));
         stack.addView(taskLine);taskLine.setVisibility(GONE);
+        drawerHeader=column();stack.addView(drawerHeader);drawerHeader.setVisibility(GONE);
         scroll=new ScrollView(c);body=column();scroll.addView(body);stack.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        dock=new LinearLayout(c);dock.setGravity(Gravity.CENTER);dock.setBackground(pane(0xd21c2940,28));stack.addView(dock);
-        for(String name:new String[]{"Home","Apps","Files","Terminal"}){
-            int id=dock.getChildCount();
-            LinearLayout button=column();button.setGravity(Gravity.CENTER);button.setContentDescription(name);
-            button.addView(glyph(navIcons[id]),new LinearLayout.LayoutParams(dp(23),dp(23)));
-            TextView caption=text(name,11);caption.setGravity(Gravity.CENTER);button.addView(caption);
-            button.setOnClickListener(v->{
-                if(id==3)actions.terminal("");
-                else {if(id==1){query="";folder=-1;available=false;searchAll=false;}page(id);}
-            });
-            dock.addView(button,new LinearLayout.LayoutParams(0,dp(54),1));
-        }
+        foot=column();stack.addView(foot);
+        dock=new LinearLayout(c);dock.setGravity(Gravity.CENTER);foot.addView(dock);
+        searchButton=text("    Search apps",16);searchButton.setGravity(Gravity.CENTER_VERTICAL);
+        searchButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.bx_search,0,0,0);
+        searchButton.setBackground(pane(0xf02e303a,28));searchButton.setPadding(dp(18),0,dp(16),0);
+        searchButton.setOnClickListener(v->{actions.visit("Apps");search.requestFocus();search.post(()->ctx.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search,1));});foot.addView(searchButton,new LinearLayout.LayoutParams(-1,dp(46)));
         setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
             i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
     }
@@ -94,7 +127,9 @@ final class DesktopHome extends FrameLayout {
         return icon;
     }
     private ImageView badge(int id,boolean small){
-        ImageView icon=glyph(icons[id]);int pad=dp(small?3:12);
+        ImageView icon=glyph(icons[id]);
+        int official=getResources().getIdentifier("upstream_"+id,"drawable",ctx.getPackageName());
+        if(official!=0){icon.setImageResource(official);return icon;}int pad=dp(small?3:12);
         icon.setPadding(pad,pad,pad,pad);icon.setBackground(pane(colors[id],30));
         return icon;
     }
@@ -146,32 +181,23 @@ final class DesktopHome extends FrameLayout {
             }
             TextView caption=text(name,12);caption.setGravity(Gravity.CENTER);
             caption.setShadowLayer(dp(2),0,1,0xff101920);item.addView(caption);
-            item.setContentDescription(folders||installed[id]?name:name+", available to install");item.setOnClickListener(v->{
-                if(folders){folder=id;query="";searchAll=false;page(1);}else details(id);
+            item.setAlpha(live?1f:.46f);item.setContentDescription(folders||installed[id]?name:name+", available to install");item.setOnClickListener(v->{
+                if(folders)openFolder(id);else details(id);
             });
         }
     }
-    private final class HomeSections extends LinearLayout {
-        final LinearLayout intro,library;
-        HomeSections(){
-            super(DesktopHome.this.ctx);
-            intro=column();library=column();addView(intro);addView(library);
+    private void openFolder(int id){
+        LinearLayout box=column();box.setPadding(dp(14),dp(12),dp(14),dp(12));
+        GridLayout apps=new GridLayout(ctx);apps.setColumnCount(3);box.addView(apps);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(ctx).setTitle(groups[id]).setView(box)
+            .setNegativeButton("Close",null).create();
+        for(int k=0;k<group.length;k++)if(group[k]==id){
+            final int app=k;LinearLayout cell=column();cell.setGravity(Gravity.CENTER);cell.addView(badge(k,false),new LinearLayout.LayoutParams(dp(51),dp(51)));
+            cell.addView(text(names[k],12));GridLayout.LayoutParams lp=new GridLayout.LayoutParams();
+            lp.width=0;lp.height=dp(82);lp.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);apps.addView(cell,lp);
+            cell.setOnClickListener(v->{dialog.dismiss();details(app);});
         }
-        @Override protected void onMeasure(int ws,int hs){
-            boolean wide=MeasureSpec.getSize(ws)>=dp(590);
-            setOrientation(wide?HORIZONTAL:VERTICAL);
-            LinearLayout.LayoutParams left=(LinearLayout.LayoutParams)intro.getLayoutParams();
-            LinearLayout.LayoutParams right=(LinearLayout.LayoutParams)library.getLayoutParams();
-            left.width=wide?0:-1;left.height=-2;left.weight=wide?2:0;
-            right.width=wide?0:-1;right.height=-2;right.weight=wide?3:0;
-            left.rightMargin=wide?dp(24):0;
-            super.onMeasure(ws,hs);
-        }
-    }
-    private void openSearch(){
-        query="";folder=-1;searchAll=true;page(1);search.requestFocus();
-        search.post(()->ctx.getSystemService(android.view.inputmethod.InputMethodManager.class)
-            .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
+        dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setBackgroundDrawable(pane(0xff302e3c,24));
     }
     void wallpaper(){
         String photo=prefs.getString("photo","");
@@ -179,23 +205,36 @@ final class DesktopHome extends FrameLayout {
             try{
                 android.graphics.ImageDecoder.Source src=android.graphics.ImageDecoder.createSource(ctx.getContentResolver(),android.net.Uri.parse(photo));
                 backdrop.setImageBitmap(android.graphics.ImageDecoder.decodeBitmap(src,(decoder,info,source)->{
+                    decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
                     int w=info.getSize().getWidth(),h=info.getSize().getHeight();
                     float ratio=Math.min(1f,1920f/Math.max(w,h));
                     decoder.setTargetSize(Math.max(1,(int)(w*ratio)),Math.max(1,(int)(h*ratio)));
                 }));return;
             }catch(Exception ignored){prefs.edit().remove("photo").apply();}
         }
-        if(prefs.getBoolean("aurora",false)){
+        if(prefs.getBoolean("rotateWallpaper",true)?alternate:prefs.getBoolean("aurora",false)){
             try(java.io.InputStream in=ctx.getAssets().open("aurora.png")){backdrop.setImageBitmap(BitmapFactory.decodeStream(in));}
             catch(java.io.IOException e){backdrop.setImageDrawable(null);}
         }else backdrop.setImageResource(R.drawable.borzux_coast);
     }
-    void toggleWallpaper(){prefs.edit().remove("photo").putBoolean("aurora",!prefs.getBoolean("aurora",false)).apply();wallpaper();}
+    void toggleWallpaper(){prefs.edit().remove("photo").putBoolean("rotateWallpaper",false).putBoolean("aurora",!(prefs.getBoolean("rotateWallpaper",true)?alternate:prefs.getBoolean("aurora",false))).apply();wallpaper();}
     void activity(String task){
-        job=task;taskLine.setText(task.isEmpty()?"":"●   "+task+"…");
+        job=task;taskLine.setOnClickListener(v->actions.visit("Install"));taskLine.setText(task.isEmpty()?"":"●   "+task+"…");
         taskLine.setVisibility(task.isEmpty()?GONE:VISIBLE);
     }
-    void machine(int cpu,int mem){session=cpu+" CPU   ·   "+mem+" MiB";folder=-1;page(0);}
+    void machine(int cpu,int mem,boolean ready,String phase){
+        live=ready;session=ready?"Running   ·   "+cpu+" CPU   ·   "+mem+" MiB":phase;
+        if(!ready){loaded=false;java.util.Arrays.fill(installed,false);}folder=-1;page(0);
+    }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+        if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_DOWN)drawerDown=e.getY();
+        if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_MOVE&&scroll.canScrollVertically(-1))drawerDown=e.getY();
+        if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_UP&&!scroll.canScrollVertically(-1)&&e.getY()-drawerDown>dp(60)){
+            MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
+            actions.visit("Desktop");return true;
+        }
+        return super.dispatchTouchEvent(e);
+    }
     void page(int id){
         if(tab==1&&id!=1&&search!=null&&search.hasFocus()){
             ctx.getSystemService(android.view.inputmethod.InputMethodManager.class)
@@ -204,31 +243,24 @@ final class DesktopHome extends FrameLayout {
         }
         tab=id;body.removeAllViews();body.setPadding(dp(12),dp(12),dp(12),dp(12));body.setBackground(id==0?null:pane(0xdc222c39,22));scroll.scrollTo(0,0);
         title.setText(id==0?"B O R Z U X":id==1?"Applications":"Home files");
-        for(int i=0;i<dock.getChildCount();i++){
-            View button=dock.getChildAt(i);button.setSelected(i==id);
-            button.setBackground(i==id?pane(0xb55a697e,26):null);
-        }
+        results=null;drawerHeader.removeAllViews();drawerHeader.setVisibility(id==1?VISIBLE:GONE);foot.setVisibility(id==0?VISIBLE:GONE);
         if(id==0){
-            HomeSections sections=new HomeSections();body.addView(sections);
+            dock.removeAllViews();dock.addView(shortcuts(true),new LinearLayout.LayoutParams(-1,-2));
             TextClock date=new TextClock(ctx);date.setFormat24Hour("EEE, MMM d");date.setFormat12Hour("EEE, MMM d");
-            date.setTextColor(-1);date.setTextSize(34);sections.intro.addView(date);line(sections.intro,"Running   ·   "+session,15);
-            TextView find=text("   Search apps",16);
-            find.setCompoundDrawablesWithIntrinsicBounds(R.drawable.bx_search,0,0,0);
-            find.setPadding(dp(18),0,dp(12),0);find.setBackground(pane(0xc52c3649,25));
-            find.setOnClickListener(v->openSearch());sections.intro.addView(find,new LinearLayout.LayoutParams(-1,dp(48)));
-            line(sections.library,"Applications",16);grid(sections.library,Arrays.asList(0,1,2,3),true);
-            line(sections.library,"Installed",16);results=column();sections.library.addView(results);if(loaded)renderApps();
-            actions.request("apps","",0);
+            date.setTextColor(-1);date.setTextSize(30);body.addView(date);line(body,session,15);
+            body.addView(shortcuts(false));grid(body,Arrays.asList(0,1,2,3),true);
+            if(live){results=column();body.addView(results);if(loaded)renderApps();actions.request("apps","",0);}
         }else if(id==1){
+            chip(drawerHeader,"Close apps ×",()->actions.visit("Desktop"));
             search=new EditText(ctx);search.setSingleLine(true);search.setTextColor(-1);search.setHintTextColor(0xffc7cfdf);
             search.setHint("Search apps");search.setBackground(pane(0xd643455e,22));search.setPadding(dp(16),0,dp(12),0);
-            search.setText(query);body.setFocusableInTouchMode(true);body.requestFocus();body.addView(search,new LinearLayout.LayoutParams(-1,dp(46)));
+            search.setText(query);body.setFocusableInTouchMode(true);body.requestFocus();drawerHeader.addView(search,new LinearLayout.LayoutParams(-1,dp(46)));
             LinearLayout filters=new LinearLayout(ctx);body.addView(filters);
-            chip(filters,"Installed",()->{available=false;folder=-1;searchAll=false;renderApps();});chip(filters,"Available",()->{available=true;folder=-1;searchAll=false;renderApps();});
+            chip(filters,"All",()->{searchAll=true;folder=-1;renderApps();});chip(filters,"Installed",()->{available=false;folder=-1;searchAll=false;renderApps();});chip(filters,"Available",()->{available=true;folder=-1;searchAll=false;renderApps();});
             results=column();body.addView(results);
             search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}
                 public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();renderApps();}public void afterTextChanged(Editable e){}});
-            if(loaded)renderApps();actions.request("apps","",0);
+            renderApps();if(live)actions.request("apps","",0);
         }else files();
     }
     private void renderApps(){
@@ -239,14 +271,15 @@ final class DesktopHome extends FrameLayout {
             ids.add(i);
         }
         if(tab==1)line(results,folder>=0?groups[folder]:searchAll?"All apps":available?"Available to install":"Installed",19);
-        if(ids.isEmpty())line(results,tab==0?"Find Debian tools in Apps":"No matching apps",14);
-        grid(results,ids,false);
+        
+        ids.sort((a,b)->names[a].compareToIgnoreCase(names[b]));grid(results,ids,false);
     }
     void details(int i){
+        if(!live||!loaded){status(live?"Reading Debian package list…":"Boot Debian to install or open apps");return;}
         android.app.AlertDialog.Builder d=new android.app.AlertDialog.Builder(ctx).setTitle(names[i]);
         boolean window=i==2||i==4;
         if(!job.isEmpty()&&(!installed[i]||window&&!xready)){status(job+"…");return;}
-        if(!installed[i]||window&&!xready)d.setMessage("Review the Debian package download and disk usage.").setPositiveButton("Review install",(a,b)->{
+        if(!installed[i]||window&&!xready)d.setTitle("Install "+names[i]+"?").setMessage("Authorize a Debian package check. Review the download and required disk space before installation.").setPositiveButton("Authorize & review",(a,b)->{
             installer=i;status("Updating APT lists…");actions.request("plan",String.valueOf(i),0);});
         else if(i<2)d.setMessage("Open in the interactive Debian terminal.").setPositiveButton("Open",(a,b)->actions.terminal(binary[i]));
         else if(window)d.setPositiveButton("Open in X11",(a,b)->actions.window(binary[i],""));
@@ -263,6 +296,21 @@ final class DesktopHome extends FrameLayout {
     private static String hex(String s){StringBuilder b=new StringBuilder();for(byte c:s.getBytes(java.nio.charset.StandardCharsets.UTF_8))b.append(String.format(Locale.ROOT,"%02x",c&255));return b.toString();}
     void status(String msg){title.setText(msg);}
     void response(String action,JSONObject json)throws JSONException{
+        if(json.optInt("authorize")==1&&(action.equals("install")||action.equals("plan"))){
+            final int app=installer;
+            EditText password=new EditText(ctx);password.setSaveEnabled(false);password.setSingleLine(true);
+            password.setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO);
+            password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            password.setHint("Linux password");
+            Glass.show(new android.app.AlertDialog.Builder(ctx).setTitle("Authorize "+names[app])
+                .setMessage(json.optInt("retry")==1?"Password was not accepted.":"Debian requires your sudo password.")
+                .setView(password).setNegativeButton("Cancel",null).setPositiveButton("Authorize",(dialog,which)->{
+                    String secret=password.getText().toString();password.setText("");
+                    if(secret.length()>0&&secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=512)
+                        actions.request(action,"a"+hex(app+"\0"+secret),0);
+                }));
+            return;
+        }
         if(json.has("error")){status("Action stopped");Glass.show(new android.app.AlertDialog.Builder(ctx).setMessage(json.getString("error")).setPositiveButton("Close",null));return;}
         if(action.equals("apps")){
             JSONArray flags=json.getJSONArray("installed");for(int i=0;i<12;i++)installed[i]=flags.getInt(i)!=0;
@@ -287,7 +335,7 @@ final class DesktopHome extends FrameLayout {
                 .setNegativeButton("Cancel",(d,w)->page(1)).setPositiveButton("Install",(d,w)->{
                     status("Installing "+names[id]+"…");actions.request("install",String.valueOf(id),0);}));
         }else if(action.equals("install")){
-            Toast.makeText(ctx,"Installation complete",Toast.LENGTH_SHORT).show();available=false;folder=-1;page(1);
+            Toast.makeText(ctx,"Installation complete",Toast.LENGTH_SHORT).show();actions.request("apps","",0);
         }
     }
     static final class Sky extends View {

@@ -29,8 +29,26 @@ public final class MainActivity extends Activity {
     private volatile boolean keyboardReady;
     private final ArrayBlockingQueue<String> keyBatches=new ArrayBlockingQueue<>(64);
     private AlertDialog keyDialog;
+    private final java.util.ArrayDeque<String[]> windowQueue=new java.util.ArrayDeque<>();
+    private boolean managedDisplay;
+    private String focusedWindow="";
+    private long nextWindowCheck;
+    private static String wireHex(String value){
+        byte[] bytes=value.getBytes(java.nio.charset.StandardCharsets.UTF_8);StringBuilder out=new StringBuilder(bytes.length*2);
+        for(byte b:bytes)out.append("0123456789abcdef".charAt((b&255)>>4)).append("0123456789abcdef".charAt(b&15));
+        return out.toString();
+    }
+    private void windowCommand(String op,String arg,int page){
+        if(!shellReady||windowQueue.size()>=16){Toast.makeText(this,"Window input busy",Toast.LENGTH_SHORT).show();return;}
+        windowQueue.add(new String[]{op,wireHex(arg),String.valueOf(page)});dispatchRequest();
+    }
+    private void launchWindow(String app,String path){
+        if(!shellReady)return;
+        windowCommand("xlaunch",app+(path.isEmpty()?"":"\0"+path),screenHeight);
+    }
+    private String windowTitle(){return focusedWindow.equals("mousepad")?"Mousepad":"XTerm";}
     private void postKeys(String text){
-        if(!keyboardReady||!activeFrame){
+        if((!keyboardReady&&!managedDisplay)||!activeFrame){
             Toast.makeText(this,"Wait for the X11 window",Toast.LENGTH_SHORT).show();return;
         }
         boolean valid=!text.isEmpty() && text.length()<=192;
@@ -41,6 +59,7 @@ public final class MainActivity extends Activity {
         if(!valid){
             Toast.makeText(this,"Use English keys, up to 192 characters",Toast.LENGTH_SHORT).show();return;
         }
+        if(managedDisplay){windowCommand("xkey",text,0);if(keyDialog!=null)keyDialog.dismiss();return;}
         if(keyBatches.remainingCapacity()*6<text.length()){
             Toast.makeText(this,"Wait for previous input",Toast.LENGTH_SHORT).show();return;
         }
@@ -102,7 +121,7 @@ public final class MainActivity extends Activity {
     private String config(){
         return cpuCount+" CPUs / "+memory+" MiB / "+diskGiB+" GiB / "+(online?"direct":"offline");
     }
-    private void diagnostics(){
+    private String diagnosticText(){
         ActivityManager.MemoryInfo ram=new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(ram);
         long now=nowMs(), sample=sampledAt, stopTime=stoppedAt;
@@ -130,6 +149,10 @@ public final class MainActivity extends Activity {
             +"\nLast paint "+(lastFrame==0?"none":(now-lastFrame)+" ms ago")
             +" / queued taps="+taps.size()+" / dropped="+droppedTaps
             +"\nConsole pending="+painting.get()+" / frame pending="+drawing.get();
+        return report;
+    }
+    private void diagnostics(){
+        String report=diagnosticText();
         TextView body=line(report,13,0xffe6f4ff);
         body.setPadding(dp(18),dp(10),dp(18),dp(12));body.setTypeface(Typeface.MONOSPACE);
         body.setTextIsSelectable(true);body.setSaveEnabled(false);
@@ -161,6 +184,78 @@ public final class MainActivity extends Activity {
     private int memory;
     private NativeTerminal terminal;
     private DesktopHome home;
+    private WorkspaceView workspace;
+    private long nextMetrics;
+    private boolean bootToDesktop,classicLogin;
+    private volatile int challenge;
+    private final java.util.concurrent.ConcurrentLinkedQueue<String[]> loginInput=new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private AlertDialog loginDialog;
+    private void loginPrompt(String request){
+        int space=request.indexOf(' ');if(space<1||worker==null)return;
+        challenge=Integer.parseInt(request.substring(0,space));final int id=challenge;
+        if(classicLogin)return;
+        String account=request.substring(space+1);
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),dp(10),dp(20),dp(10));
+        form.addView(line("Beyond the Kernel",16,0xffcfbaff));
+        form.addView(line("Username   "+account,18,0xfff0ecff));
+        EditText password=new EditText(this);password.setSaveEnabled(false);password.setSingleLine(true);password.setHint("Linux password");
+        password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);Glass.field(password);form.addView(password);
+        loginDialog=new AlertDialog.Builder(this).setIcon(getApplicationInfo().icon).setTitle("Borzux OS").setView(form)
+            .setCancelable(false).setPositiveButton("Login",(d,w)->{
+                String value=password.getText().toString();password.setText("");
+                if(value.indexOf('\r')<0&&value.indexOf('\n')<0)loginInput.offer(new String[]{String.valueOf(id),value+"\r"});
+            }).setNegativeButton("Use classic console",(d,w)->{
+                password.setText("");classicLogin=true;bootToDesktop=false;visit("Console");
+            }).create();
+        Glass.show(loginDialog);
+    }
+    private String appVersion(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(android.content.pm.PackageManager.NameNotFoundException e){return "Borzux Native";}
+    }
+    private void copyReport(){
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+            android.content.ClipData.newPlainText("Borzux diagnostics",diagnosticText()));
+        Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();
+    }
+    private void visit(String page){
+        if(page.equals("Desktop")||page.equals("Apps")){
+            if(bootAt==0&&worker==null&&page.equals("Desktop")){bootFromHome();return;}
+            
+            showHome();if(page.equals("Apps")){workspace.enter("Apps",false);home.drawer(false);}return;
+        }
+        if(page.equals("Console")){
+            if(worker==null){Toast.makeText(this,"Boot Debian from Home",Toast.LENGTH_SHORT).show();return;}
+            workspace.enter("Console",false);desktop.setVisibility(View.GONE);openTab(4);return;
+        }
+        if(page.equals("Mousepad")||page.equals("XTerm")){
+            launchWindow(page.equals("Mousepad")?"mousepad":"xterm","");return;
+        }
+        if(page.equals("Install")&&deferredPlan!=null){showHome();return;}
+        if(page.equals("Controls")){quick();return;}
+        if(page.equals("X11")){if(activeFrame)showDesktop();else visit("Desktop");return;}
+        getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(terminal.getWindowToken(),0);
+        if(page.equals("Settings")){
+            settings();return;
+        }
+        workspace.display(page,worker!=null);
+    }
+    private void bootFromHome(){
+        if(worker!=null){visit("Desktop");return;}
+        workspace.enter("Console",false);home.setVisibility(View.GONE);desktop.setVisibility(View.GONE);
+        boot();bootToDesktop=worker!=null;
+        if(!bootToDesktop)Toast.makeText(this,status.getText(),Toast.LENGTH_LONG).show();
+    }
+    private void chooseWallpaper(){
+        Glass.show(new AlertDialog.Builder(this).setTitle("Wallpaper")
+            .setItems(new String[]{"Rotate built-in wallpapers","Switch built-in wallpaper","Choose photo"},(d,i)->{
+                if(i==0){home.rotateWallpapers();return;}
+                if(i==1){home.toggleWallpaper();return;}
+                android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);pick.setType("image/*");startActivityForResult(pick,731);
+            }));
+    }
     private Button start,stop;
     private LinearLayout bootBar;
     private boolean full=true;
@@ -172,13 +267,16 @@ public final class MainActivity extends Activity {
     private volatile boolean shellReady,atPrompt;
     private int columns,rows;
     private void type(String s){
+        if(!shellReady&&classicLogin&&challenge!=0&&worker!=null){
+            loginInput.offer(new String[]{String.valueOf(challenge),s});return;
+        }
         if(!shellReady || worker==null || stopping)return;
         if(!input.offer(s))Toast.makeText(this,"Input queue is full",Toast.LENGTH_SHORT).show();
         else atPrompt=false;
     }
     private void prepare(String cmd){if(idle()){type(cmd);terminal.requestFocus();}}
     private boolean idle(){
-        if(shellReady && atPrompt && input.isEmpty() && !activeFrame)return true;
+        if(shellReady && atPrompt && input.isEmpty() && (!activeFrame||managedDisplay))return true;
         Toast.makeText(this,"Return to an empty shell prompt first",Toast.LENGTH_SHORT).show();return false;
     }
     private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -211,6 +309,7 @@ public final class MainActivity extends Activity {
         memory=sizes[selected>=0 && selected<sizes.length?selected:2];
         int preferred=getPreferences(MODE_PRIVATE).getInt("cpus",1);
         for(int n:cpuChoices)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
+        diskGiB=getPreferences(MODE_PRIVATE).getInt("diskGiB",4);
         online=getPreferences(MODE_PRIVATE).getBoolean("directNetwork",true);
         resourceSummary();
         usage=line("",12,0xffdeedff);
@@ -270,6 +369,7 @@ public final class MainActivity extends Activity {
                 if(desktop.getImageMatrix().invert(inverse)){
                     inverse.mapPoints(xy);
                     if(xy[0]>=0&&xy[0]<480&&xy[1]>=0&&xy[1]<screenHeight){
+                        if(managedDisplay){windowCommand("xtap",(int)xy[0]+","+(int)xy[1],0);return true;}
                         if(keyboardReady&&xy[1]>=screenHeight-80&&xy[0]>=166&&xy[0]<323){
                             keyboard();return true;
                         }
@@ -284,23 +384,34 @@ public final class MainActivity extends Activity {
         home=new DesktopHome(this,new DesktopHome.Actions(){
             public void request(String op,String arg,int page){requestGuest(op,arg,page);}
             public void terminal(String cmd){openTab(4);if(!cmd.isEmpty()&&idle())type(cmd+"\r");}
-            public void window(String app,String path){if(idle()){openTab(4);
-                type("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+" open "+app+(path.isEmpty()?"":" "+path)+"\r");}}
+            public void window(String app,String path){launchWindow(app,path);}
             public void quick(){MainActivity.this.quick();}
+            public void visit(String page){MainActivity.this.visit(page);}
         });
         root.addView(home,new FrameLayout.LayoutParams(-1,-1));
         home.setVisibility(View.GONE);
         floatingDiag=new Button(this);Glass.button(floatingDiag,false);
         floatingDiag.setText("Diag");floatingDiag.setAllCaps(false);floatingDiag.setTextSize(12);
         floatingDiag.setContentDescription("Diagnostics");floatingDiag.setPadding(0,0,0,0);
-        floatingDiag.setVisibility(View.GONE);floatingDiag.setOnClickListener(v->diagnostics());
+        floatingDiag.setVisibility(View.GONE);floatingDiag.setOnClickListener(v->{if(managedDisplay)keyboard();else diagnostics();});
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(62),dp(48),Gravity.TOP|Gravity.END);
         floatingDiag.setOnApplyWindowInsetsListener((v,i)->{
             boolean bottom=(((FrameLayout.LayoutParams)v.getLayoutParams()).gravity&Gravity.VERTICAL_GRAVITY_MASK)==Gravity.BOTTOM;
             v.setTranslationY(bottom?-i.getSystemWindowInsetBottom():i.getSystemWindowInsetTop());return i;
         });
         root.addView(floatingDiag,lp);
-        controls(false);setContentView(root);
+        workspace=new WorkspaceView(this,root,new WorkspaceView.Commands(){
+            public void visit(String page){MainActivity.this.visit(page);}
+            public void fullscreen(){full=!full;immersive(full);if(workspace.current().equals("Controls"))quick();}
+            public String summary(){return phase+"   ·   "+config();}
+            public String version(){return appVersion();}
+            public String report(){return diagnosticText();}
+            public void copy(){copyReport();}
+            public void bootGuest(){bootFromHome();}
+            public void shutdown(){power();}
+            public void wallpaper(){chooseWallpaper();}
+        });
+        controls(false);setContentView(workspace);visit("Home");
         root.post(new Runnable(){public void run(){
             if(isDestroyed())return;dispatchRequest();root.postDelayed(this,250);
         }});
@@ -335,10 +446,10 @@ public final class MainActivity extends Activity {
         getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(terminal.getWindowToken(),0);
         terminal.clearFocus();home.setVisibility(View.GONE);
-        immersive(true);desktop.setVisibility(View.VISIBLE);floatingDiag.setVisibility(View.VISIBLE);
+        workspace.enter(managedDisplay?windowTitle():"X11",false);immersive(true);desktop.setVisibility(View.VISIBLE);floatingDiag.setVisibility(View.VISIBLE);
     }
     private void desktopMenu(){
-        if(activeFrame){showDesktop();return;}
+        if(activeFrame&&!managedDisplay){showDesktop();return;}
         if(!shellReady)return;
         if(getPreferences(MODE_PRIVATE).getBoolean("desktopStarted",false)){showHome();return;}
         Glass.show(new AlertDialog.Builder(this).setTitle("Start Linux desktop?")
@@ -350,7 +461,8 @@ public final class MainActivity extends Activity {
     }
     private void showHome(){
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(terminal.getWindowToken(),0);
-        immersive(full);home.setVisibility(View.VISIBLE);home.machine(cpuCount,memory);
+        workspace.enter("Desktop",false);desktop.setVisibility(View.GONE);
+        immersive(full);home.setVisibility(View.VISIBLE);home.machine(cpuCount,memory,shellReady,phase);
         if(deferredPlan!=null){
             try{home.response("plan",deferredPlan);}catch(org.json.JSONException e){home.status("Invalid install plan");}
             deferredPlan=null;home.activity("");
@@ -358,47 +470,13 @@ public final class MainActivity extends Activity {
         floatingDiag.setVisibility(View.GONE);
     }
     private void openTab(int tab){
-        if(tab==4){home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
+        if(tab==4){if(!workspace.current().equals("Console"))workspace.enter("Console",false);desktop.setVisibility(View.GONE);home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);terminal.requestFocus();return;}
         if(!idle())return;
         type("sudo -n cat /dev/wdc | /usr/bin/perl - "+screenHeight+" "+tab+"\r");
         home.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);immersive(false);
     }
     private void quick(){
-        String[] options={"Desktop","Terminal tools","Machine settings","Diagnostics","Switch wallpaper",
-            full?"Leave full screen":"Full screen","System overview","Linux accounts","Power"};
-        LinearLayout summary=new LinearLayout(this);
-        summary.setOrientation(LinearLayout.VERTICAL);summary.setPadding(dp(24),dp(16),dp(16),dp(8));
-        TextView heading=new TextView(this);heading.setText("Quick settings");heading.setTextSize(21);
-        heading.setTextColor(-1);summary.addView(heading);
-        TextView state=new TextView(this);state.setText(phase+"  ·  "+config());
-        state.setTextSize(13);state.setTextColor(0xffcfdeed);summary.addView(state);
-        int[] icons={R.drawable.bx_home,R.drawable.bx_terminal,R.drawable.bx_controls,
-            R.drawable.bx_status,R.drawable.bx_photo,R.drawable.bx_expand,
-            R.drawable.bx_apps,R.drawable.bx_user,R.drawable.bx_power};
-        ArrayAdapter<String> rows=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,options){
-            @Override public View getView(int position,View convertView,ViewGroup parent){
-                TextView row=(TextView)super.getView(position,convertView,parent);
-                row.setTextColor(-1);row.setCompoundDrawablePadding(dp(16));
-                row.setCompoundDrawablesWithIntrinsicBounds(icons[position],0,0,0);
-                return row;
-            }
-        };
-        Glass.show(new AlertDialog.Builder(this).setCustomTitle(summary).setAdapter(rows,(dialog,i)->{
-            switch(i){
-            case 0:desktopMenu();break;
-            case 1:openTab(4);if(shellReady)toolsMenu();break;
-            case 2:if(worker==null)settings();else Toast.makeText(this,config()+" · change before boot",Toast.LENGTH_LONG).show();break;
-            case 3:diagnostics();break;
-            case 4:Glass.show(new AlertDialog.Builder(this).setTitle("Wallpaper").setItems(new String[]{"Switch built-in wallpaper","Choose photo"},(d,n)->{
-                if(n==0){home.toggleWallpaper();return;}
-                android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
-                pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);pick.setType("image/*");startActivityForResult(pick,731);
-            }));break;
-            case 5:full=!full;immersive(full);break;
-            case 6:case 7:if(idle())openTab(i==6?0:3);break;
-            default:if(worker!=null)power();break;
-            }
-        }));
+        workspace.quickMenu(full,worker!=null,this::power,()->{visit("Console");if(shellReady)toolsMenu();});
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
@@ -415,7 +493,8 @@ public final class MainActivity extends Activity {
         if(op.equals("plan")||op.equals("install")){
             if(!packageAction.isEmpty()){home.status("Package operation in progress");return;}
             if(dispatchDesktop(op,arg,page)){
-                packageAction=op;home.activity(op.equals("plan")?"Checking Debian package lists":"Installing Debian package");
+                packageAction=op;String step=op.equals("plan")?"Checking Debian package lists":"Installing Debian package";
+                home.activity(step);workspace.installStatus(step);workspace.track("Install");if(op.equals("install"))visit("Install");
             }
             return;
         }
@@ -426,6 +505,26 @@ public final class MainActivity extends Activity {
         return shellReady&&desktopRequests.offer(cmd);
     }
     private void dispatchRequest(){
+        if(!pendingAction.isEmpty()||!shellReady)return;
+        if(!windowQueue.isEmpty()){
+            String[] op=windowQueue.peek();
+            if(dispatchDesktop(op[0],op[1],Integer.parseInt(op[2]))){windowQueue.remove();pendingAction=op[0];}
+            return;
+        }
+        if(workspace.current().equals("Install")&&packageAction.equals("install")&&queuedAction.isEmpty()&&nowMs()>=nextMetrics){
+            nextMetrics=nowMs()+1800;
+            if(dispatchDesktop("progress","",0))pendingAction="progress";return;
+        }
+        if(workspace.wantsMetrics()&&queuedAction.isEmpty()&&nowMs()>=nextMetrics){
+            nextMetrics=nowMs()+2500;
+            if(dispatchDesktop("metrics","",0))pendingAction="metrics";
+            return;
+        }
+        if(managedDisplay&&queuedAction.isEmpty()&&nowMs()>=nextWindowCheck){
+            nextWindowCheck=nowMs()+2500;
+            if(dispatchDesktop("xlist","",0))pendingAction="xlist";
+            return;
+        }
         if(!queuedAction.isEmpty()&&pendingAction.isEmpty()&&dispatchDesktop(queuedAction,queuedArg,queuedPage)){
             pendingAction=queuedAction;queuedAction="";
         }
@@ -434,10 +533,37 @@ public final class MainActivity extends Activity {
         try{
             JSONObject message=new JSONObject(value);
             String action=message.getString("op");
-            if(action.equals(packageAction)){packageAction="";home.activity("");}
+            if(action.equals(packageAction)){
+                packageAction="";home.activity("");
+                JSONObject data=message.getJSONObject("data");workspace.installStatus(data.optInt("authorize")==1?"Debian authorization required":data.optString("error",
+                    action.equals("install")?"Installation complete":data.optString("plan","Review installation")));
+            }
             else if(action.equals(pendingAction)){pendingAction="";}
             else return;
-            if(action.equals("plan")&&home.getVisibility()!=View.VISIBLE){
+            if(action.equals("progress")){
+                String log=message.getJSONObject("data").optString("log");if(!log.isEmpty()&&packageAction.equals("install"))workspace.installStatus(log);
+                dispatchRequest();return;
+            }
+            if(action.equals("metrics")){workspace.metrics(message.getJSONObject("data"));dispatchRequest();return;}
+            if(action.startsWith("x")){
+                JSONObject data=message.getJSONObject("data");String error=data.optString("error");
+                if(!error.isEmpty()){
+                    Toast.makeText(this,error,Toast.LENGTH_LONG).show();
+                    if(action.equals("xlist")){managedDisplay=false;floatingDiag.setText("Diag");}
+                }else if(action.equals("xlaunch")){
+                    focusedWindow=data.getString("window");managedDisplay=true;
+                    floatingDiag.setText("Keys");showDesktop();
+                }else if(data.has("windows")){
+                    org.json.JSONArray list=data.getJSONArray("windows");boolean mouse=false,term=false;
+                    for(int i=0;i<list.length();i++){mouse|=list.getString(i).equals("mousepad");term|=list.getString(i).equals("xterm");}
+                    if(!mouse)workspace.forget("Mousepad");if(!term)workspace.forget("XTerm");
+                    boolean viewing=workspace.current().equals("Mousepad")||workspace.current().equals("XTerm");
+                    if(!mouse&&!term){managedDisplay=false;floatingDiag.setText("Diag");if(viewing)showHome();}
+                    else if(viewing&&(focusedWindow.equals("mousepad")?!mouse:!term)){launchWindow(mouse?"mousepad":"xterm","");}
+                }
+                dispatchRequest();return;
+            }
+            if(action.equals("plan")&&(!workspace.current().equals("Apps")&&!workspace.current().equals("Desktop")&&!workspace.current().equals("Install"))){
                 deferredPlan=message.getJSONObject("data");home.activity("Review install on Desktop");return;
             }
             if(!(action.equals("files")&&queuedAction.equals("files")))home.response(action,message.getJSONObject("data"));
@@ -457,7 +583,7 @@ public final class MainActivity extends Activity {
         frameBitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba));
         painted++;lastFrame=nowMs();desktop.setImageBitmap(frameBitmap);
         ((android.graphics.drawable.BitmapDrawable)desktop.getDrawable()).setFilterBitmap(true);
-        if(!activeFrame){activeFrame=true;showDesktop();}
+        if(!activeFrame){activeFrame=true;if(!managedDisplay&&!pendingAction.equals("xlaunch"))showDesktop();}
     }
     private void account(boolean create){
         EditText name=new EditText(this);
@@ -487,6 +613,7 @@ public final class MainActivity extends Activity {
         Glass.field(spinner);panel.addView(spinner);return spinner;
     }
     private void settings(){
+        if(worker!=null){workspace.showRunningSettings(bootConfig);return;}
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20),dp(10),dp(20),dp(10));
         ScrollView container=new ScrollView(this);container.addView(panel);
@@ -503,14 +630,14 @@ public final class MainActivity extends Activity {
         Switch network=new Switch(this);network.setText("Direct network access");network.setMinimumHeight(dp(52));network.setChecked(online);
         panel.addView(network);
         panel.addView(line("Linux apps can use Android network routes, including reachable LAN devices. Enable only for trusted workloads. On by default. Your choice is saved.",13,0xffdeedff));
-        Glass.show(new AlertDialog.Builder(this).setTitle("Machine settings").setView(container)
-            .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,w)->{
-                memory=sizes[ram.getProgress()];cpuCount=(Integer)processors.getSelectedItem();
-                if(!existing)diskGiB=(Integer)capacity.getSelectedItem();
-                online=network.isChecked();
-                getPreferences(MODE_PRIVATE).edit().putBoolean("directNetwork",online).apply();
-                resourceSummary();status.setText("Settings ready for next boot");
-            }));
+        workspace.settingsForm(container,()->{
+            memory=sizes[ram.getProgress()];cpuCount=(Integer)processors.getSelectedItem();
+            if(!existing)diskGiB=(Integer)capacity.getSelectedItem();
+            online=network.isChecked();
+            getPreferences(MODE_PRIVATE).edit().putBoolean("directNetwork",online).putInt("ramIndex",ram.getProgress())
+                .putInt("cpus",cpuCount).putInt("diskGiB",diskGiB).apply();
+            resourceSummary();status.setText("Settings ready for next boot");visit("Home");
+        });
     }
     private void toolsMenu(){
         String[] titles={"CPU and memory","Disk usage","Network and DNS","HTTPS check","Update APT lists","Install hello","Check APT sources","List Linux users","Create locked account","Open secondary shell"};
@@ -524,7 +651,7 @@ public final class MainActivity extends Activity {
             }));
     }
     private void power(){
-        if(activeFrame){showDesktop();Toast.makeText(this,"Tap Terminal in the dock first",Toast.LENGTH_LONG).show();return;}
+        if(activeFrame&&!managedDisplay){showDesktop();Toast.makeText(this,"Tap Terminal in the dock first",Toast.LENGTH_LONG).show();return;}
         Glass.show(new AlertDialog.Builder(this).setTitle("Shut down Debian?")
             .setMessage("Return to an idle shell first. Power off sends sync && sudo -n poweroff. Wait for clean shutdown before leaving. Sync alone keeps Linux running.")
             .setNegativeButton("Cancel",null)
@@ -536,7 +663,11 @@ public final class MainActivity extends Activity {
             }));
     }
     @Override public void onBackPressed(){
-        if(home.getVisibility()==View.VISIBLE){if(!home.goUp())openTab(4);return;}
+        if(workspace.closeRecents())return;
+        if(workspace.current().equals("Home")){super.onBackPressed();return;}
+        if(workspace.current().equals("About")){visit("Home");return;}
+        if(!workspace.current().equals("Desktop")&&!workspace.current().equals("X11")){visit(worker==null&&bootAt==0?"Home":"Desktop");return;}
+        if(home.getVisibility()==View.VISIBLE){if(!home.goUp())visit("Home");return;}
         if(desktop.getVisibility()==View.VISIBLE){immersive(false);desktop.setVisibility(View.GONE);floatingDiag.setVisibility(View.GONE);return;}
         if(worker!=null){desktopMenu();return;}
         super.onBackPressed();
@@ -574,8 +705,8 @@ public final class MainActivity extends Activity {
         screenHeight=Math.min(1120,Math.max(800,Math.round(480f*longSide/shortSide)));
         bootAt=nowMs();bootConfig=config();sampledAt=stoppedAt=lastFrame=painted=droppedTaps=0;
         runtimeReport="No sample yet";phase="stage assets";failure="none";
-        syncRequested=false;stopping=false;input.clear();shellReady=false;atPrompt=false;columns=Math.max(16,terminal.getVisibleColumns());rows=Math.max(5,terminal.getVisibleRows());controls(true);terminal.display("\033c");status.setText("Preparing local image…");
-        worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
+        classicLogin=false;challenge=0;loginInput.clear();syncRequested=false;stopping=false;input.clear();shellReady=false;atPrompt=false;columns=Math.max(16,terminal.getVisibleColumns());rows=Math.max(5,terminal.getVisibleRows());controls(true);terminal.display("\033c");status.setText("Preparing local image…");
+        status.setVisibility(View.VISIBLE);worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
     }
     private void runGuest(){
         String end="Stopped";
@@ -594,7 +725,7 @@ public final class MainActivity extends Activity {
                     node.getExecutor(script()).executeVoid();
                     phase="Kernel startup";
                     node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+","+screenHeight+","+columns+","+rows+")").executeVoid();
-                    long next=0,nextKey=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;
+                    long next=0,nextKey=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;String lastLogin="";
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}
                         Integer point=taps.poll();
@@ -602,6 +733,8 @@ public final class MainActivity extends Activity {
                         String task=desktopRequests.poll();
                         if(task!=null && !node.getExecutor(task).executeBoolean())
                             runOnUiThread(()->home.status("Desktop request unavailable"));
+                        String[] answer=loginInput.poll();
+                        if(answer!=null)node.getExecutor("bx.loginInput("+answer[0]+","+JSONObject.quote(answer[1])+")").executeBoolean();
                         String s=input.poll();
                         if(s!=null)node.getExecutor("bx.send("+JSONObject.quote(s)+")").executeVoid();
                         node.await(V8AwaitMode.RunNoWait);
@@ -635,11 +768,17 @@ public final class MainActivity extends Activity {
                             String resultJson=node.getExecutor("bx.taskReply()").executeString();
                             if(!resultJson.isEmpty())runOnUiThread(()->desktopReply(resultJson));
                             String chunk=node.getExecutor("bx.drain()").executeString();
+                            if(!shown){
+                                String req=node.getExecutor("bx.login").executeString();
+                                if(!req.isEmpty()&&!req.equals(lastLogin)){lastLogin=req;runOnUiThread(()->loginPrompt(req));}
+                            }
                             shellReady=node.getExecutor("bx.ttyReady").executeBoolean();
                             atPrompt=shellReady && input.isEmpty() && node.getExecutor("bx.idle").executeBoolean();
                             if(!shown && node.getExecutor("bx.ttyReady").executeBoolean()){
                                 phase="Session ready";shown=true;
-                                runOnUiThread(()->status.setText("Debian session • "+memory+" MiB"));
+                                runOnUiThread(()->{status.setText("Debian session • "+memory+" MiB");status.setVisibility(View.GONE);
+                                    if(bootToDesktop){bootToDesktop=false;if(workspace.current().equals("Console"))showHome();}
+                                });
                             }
                             boolean ended=node.getExecutor("bx.ended").executeBoolean();
                             if(now>=measure||ended){
@@ -659,7 +798,7 @@ public final class MainActivity extends Activity {
                                 if(failed)failure="Disk I/O";
                                 runOnUiThread(()->{
                                     usage.setText(details+"\nApp CPU "+pct+"% · PSS "+pss+" MiB · Disk "+(blocks/2048)+" MiB");
-                                    if(failed)status.setText("Disk error • Check free space");
+                                    workspace.tick();if(failed)status.setText("Disk error • Check free space");else if(!shellReady)status.setText(phase);
                                 });
                             }
                             if(!chunk.isEmpty()){
@@ -701,7 +840,10 @@ public final class MainActivity extends Activity {
                 end="Boot failed";String msg=e.toString();runOnUiThread(()->terminal.display("\n"+msg+"\n"));}
         }finally{
             stoppedAt=nowMs();String result=end;
-            runOnUiThread(()->{worker=null;pendingAction=queuedAction="";shellReady=false;home.setVisibility(View.GONE);frame("-");resourceSummary();controls(false);status.setText(result);});
+            runOnUiThread(()->{worker=null;challenge=0;loginInput.clear();if(loginDialog!=null)loginDialog.dismiss();managedDisplay=false;focusedWindow="";windowQueue.clear();floatingDiag.setText("Diag");pendingAction=queuedAction=packageAction="";deferredPlan=null;desktopRequests.clear();
+                bootToDesktop=false;shellReady=false;home.activity("");workspace.clearWindows();frame("-");resourceSummary();
+                controls(false);status.setText(result);phase=result.equals("Clean shutdown")?"Powered off":result;
+                if(!isFinishing()&&!isDestroyed())showHome();});
         }
     }
     @Override protected void onDestroy(){stopping=true;terminal.finish();super.onDestroy();}

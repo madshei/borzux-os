@@ -1,7 +1,7 @@
-name: Borzux Native Dev6.11
+name: Borzux Native Dev6.12
 on:
   push:
-    branches: [native-dev6-11]
+    branches: [native-dev6-12]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,11 @@ jobs:
         run: |
           python3 -m pip install --only-binary=:all: Pillow==11.3.0 numpy==2.2.6
           test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || sudo apt-get install -y fonts-dejavu-core
+      - name: Prepare offline Debian application icons
+        run: |
+          if curl --fail --location --retry 2 --max-time 60 https://deb.debian.org/debian/dists/trixie/main/dep11/icons-64x64.tar.gz -o "$RUNNER_TEMP/debian-icons.tgz"; then
+            python3 runtime/catalog-icons.py "$RUNNER_TEMP/debian-icons.tgz" runtime/apps.tsv app/src/main/res/drawable-nodpi
+          fi
       - name: Fetch pinned System ZIP
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
@@ -86,21 +91,21 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-11.apk
-          python3 runtime/verify.py Borzux-Native-dev6-11.apk
-          sha256sum Borzux-Native-dev6-11.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-12.apk
+          python3 runtime/verify.py Borzux-Native-dev6-12.apk
+          sha256sum Borzux-Native-dev6-12.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev6-11
-          path: native-dev1/Borzux-Native-dev6-11.apk
+          name: Borzux-Native-dev6-12
+          path: native-dev1/Borzux-Native-dev6-12.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |
           gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-611-Test.apk
-          python3 runtime/verify.py Borzux-611-Test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-612-Test.apk
+          python3 runtime/verify.py Borzux-612-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-611-Test
-          path: native-dev1/Borzux-611-Test.apk
+          name: Borzux-612-Test
+          path: native-dev1/Borzux-612-Test.apk
           if-no-files-found: error
