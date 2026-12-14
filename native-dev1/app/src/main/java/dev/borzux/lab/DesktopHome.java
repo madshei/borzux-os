@@ -106,7 +106,7 @@ final class DesktopHome extends FrameLayout {
         searchButton=text("    Search apps",16);searchButton.setGravity(Gravity.CENTER_VERTICAL);
         searchButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.bx_search,0,0,0);
         searchButton.setBackground(pane(0xf02e303a,28));searchButton.setPadding(dp(18),0,dp(16),0);
-        searchButton.setOnClickListener(v->{actions.visit("Apps");search.requestFocus();search.post(()->ctx.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search,1));});foot.addView(searchButton,new LinearLayout.LayoutParams(-1,dp(46)));
+        searchButton.setOnClickListener(v->{actions.visit("Apps");search.requestFocus();search.post(()->ctx.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));});foot.addView(searchButton,new LinearLayout.LayoutParams(-1,dp(46)));
         setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
             i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
     }
