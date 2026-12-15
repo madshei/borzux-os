@@ -231,7 +231,11 @@ final class WorkspaceView extends LinearLayout {
             guide("Files and clean shutdown","Keep work in your Linux home directory. Run df -h /data to check available space. Save your documents before choosing Clean shutdown Linux from Home. Wait for Powered off before closing the app.");
             guide("Troubleshooting","If a package download stalls, check Network and the install status. For a boot or display problem, open System and tap Copy diagnostics. Include what you tapped, what appeared and the time of the problem with the report.");
         }else if(name.equals("Install")){
-            LinearLayout b=card("Debian package installer");b.addView(metric);refreshInstall();
+            LinearLayout b=card("Downloads & installations");
+            installProgress=new ProgressBar(getContext(),null,android.R.attr.progressBarStyleHorizontal);
+            installProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xffb48cff));
+            installProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff4ccbff));
+            b.addView(installProgress,new LinearLayout.LayoutParams(-1,d(12)));b.addView(metric);refreshInstall();
         }else{
             overview();LinearLayout resources=card(name.equals("System")?"Guest resources":name);
             chart=new Chart(name.equals("RAM")?1:name.equals("Network")?2:name.equals("Disk")?3:0);
@@ -240,8 +244,9 @@ final class WorkspaceView extends LinearLayout {
         }
     }
     private static void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
+    private ProgressBar installProgress;
     private String install="No package operation";
     void installStatus(String message){install=message;if(current.equals("Install"))refreshInstall();}
-    private void refreshInstall(){metric.setText(install);}
+    private void refreshInstall(){metric.setText(install);if(installProgress!=null){boolean complete=install.equals("Installation complete");boolean idle=install.equals("No package operation")||install.equals("Debian authorization required")||complete;installProgress.setVisibility(idle&&!complete?View.GONE:View.VISIBLE);installProgress.setIndeterminate(!complete);if(complete)installProgress.setProgress(100);}}
     void tick(){if(sheet.getVisibility()!=VISIBLE)return;if(metricPage(current)){metric.setText(reading());if(current.equals("System"))reportBody.setText(cmd.report());}else if(current.equals("Home"))metric.setText(cmd.summary());}
 }

@@ -1,8 +1,0 @@
-.gradle/
-**/build/
-local.properties
-*.jks
-*.keystore
-.idea/
-app/src/main/assets/runtime/
-__pycache__/
