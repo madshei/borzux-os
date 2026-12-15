@@ -303,6 +303,7 @@ public final class MainActivity extends Activity {
         TextView headingText=line("Terminal",17,0xffeeeaff);headingText.setGravity(Gravity.CENTER);
         heading.addView(headingText,new LinearLayout.LayoutParams(0,-2,2f));
         tools=button(heading,"⋮",this::quick);
+        deskButton.setVisibility(View.GONE);tools.setVisibility(View.GONE);
         layout.addView(heading,new LinearLayout.LayoutParams(-1,dp(48)));
         resources=new Button(this);
         int selected=getPreferences(MODE_PRIVATE).getInt("ramIndex",2);
@@ -496,7 +497,7 @@ public final class MainActivity extends Activity {
             if(!packageAction.isEmpty()){home.status("Package operation in progress");return;}
             if(dispatchDesktop(op,arg,page)){
                 packageAction=op;String step=op.equals("plan")?"Checking Debian package lists":"Installing Debian package";
-                home.activity(step);workspace.installStatus(step);workspace.track("Install");if(op.equals("install"))visit("Install");
+                home.activity(step);workspace.installName(home.packageName());workspace.installStatus(step);workspace.track("Install");if(op.equals("install"))visit("Install");
             }
             return;
         }
@@ -543,7 +544,7 @@ public final class MainActivity extends Activity {
             else if(action.equals(pendingAction)){pendingAction="";}
             else return;
             if(action.equals("progress")){
-                String log=message.getJSONObject("data").optString("log");if(!log.isEmpty()&&packageAction.equals("install"))workspace.installStatus(log);
+                String log=message.getJSONObject("data").optString("log");if(!log.isEmpty()&&packageAction.equals("install"))workspace.installLog(log);
                 dispatchRequest();return;
             }
             if(action.equals("metrics")){workspace.metrics(message.getJSONObject("data"));dispatchRequest();return;}

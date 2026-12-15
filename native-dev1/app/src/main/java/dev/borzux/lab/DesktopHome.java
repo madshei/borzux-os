@@ -334,6 +334,7 @@ final class DesktopHome extends FrameLayout {
         if(tab!=0){folder=-1;page(0);return true;}return false;
     }
     private static String hex(String s){StringBuilder b=new StringBuilder();for(byte c:s.getBytes(java.nio.charset.StandardCharsets.UTF_8))b.append(String.format(Locale.ROOT,"%02x",c&255));return b.toString();}
+    String packageName(){return installer>=0&&installer<names.length?names[installer]:"Debian packages";}
     void status(String msg){title.setText(msg);}
     void response(String action,JSONObject json)throws JSONException{
         if(json.optInt("authorize")==1&&(action.equals("install")||action.equals("plan"))){

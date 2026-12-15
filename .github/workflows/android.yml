@@ -1,4 +1,4 @@
-name: Borzux Native 0.3 RC1
+name: Borzux Native 0.3 RC2
 on:
   push:
     branches: [v0.3.0-final]
@@ -91,13 +91,13 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-dev6-12.apk
-          python3 runtime/verify.py Borzux-Native-dev6-12.apk
-          sha256sum Borzux-Native-dev6-12.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-030-RC2.apk
+          python3 runtime/verify.py Borzux-Native-030-RC2.apk
+          sha256sum Borzux-Native-030-RC2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-dev6-12
-          path: native-dev1/Borzux-Native-dev6-12.apk
+          name: Borzux-Native-030-RC2
+          path: native-dev1/Borzux-Native-030-RC2.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |

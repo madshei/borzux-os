@@ -96,7 +96,7 @@ sub launcher_result {
                 die "Cannot plan installation: ".substr($out,-300) unless @summary || $out=~/already the newest/;
                 $result->{plan}=join('',@summary)||'Already installed';
             }else{
-                my ($ok,$out)=apt_output(qw(sudo -n apt-get -y --no-install-recommends install),@want);
+                my ($ok,$out)=apt_output(qw(sudo -n apt-get -o APT::Status-Fd=1 -y --no-install-recommends install),@want);
                 return {authorize=>1} if !$ok && $out=~/password is required/i;
                 die "Installation stopped: ".substr($out,-300) unless $ok;
                 $result->{done}=1;

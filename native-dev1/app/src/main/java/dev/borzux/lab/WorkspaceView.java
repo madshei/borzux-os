@@ -235,7 +235,10 @@ final class WorkspaceView extends LinearLayout {
             installProgress=new ProgressBar(getContext(),null,android.R.attr.progressBarStyleHorizontal);
             installProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xffb48cff));
             installProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff4ccbff));
-            b.addView(installProgress,new LinearLayout.LayoutParams(-1,d(12)));b.addView(metric);refreshInstall();
+            installTitle=label(packageName,23);b.addView(installTitle,1);
+            b.addView(installProgress,new LinearLayout.LayoutParams(-1,d(12)));b.addView(metric);
+            installDetails=label("",12);installDetails.setTypeface(Typeface.MONOSPACE);installDetails.setVisibility(GONE);
+            action(b,"Installation details",()->installDetails.setVisibility(installDetails.getVisibility()==VISIBLE?GONE:VISIBLE));b.addView(installDetails);refreshInstall();
         }else{
             overview();LinearLayout resources=card(name.equals("System")?"Guest resources":name);
             chart=new Chart(name.equals("RAM")?1:name.equals("Network")?2:name.equals("Disk")?3:0);
@@ -245,8 +248,14 @@ final class WorkspaceView extends LinearLayout {
     }
     private static void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
     private ProgressBar installProgress;
+    private TextView installDetails,installTitle;
+    private String packageName="Debian packages",packageLog="";
+    private int packagePercent=-1;
+    private String packagePhase="";
+    void installName(String name){packageName=name;packageLog="";packagePercent=-1;packagePhase="";}
+    void installLog(String log){packageLog=log;java.util.regex.Matcher m=java.util.regex.Pattern.compile("(dlstatus|pmstatus):[^\\r\\n:]*:([0-9]+(?:\\.[0-9]+)?):").matcher(log);while(m.find()){packagePhase=m.group(1).equals("dlstatus")?"Downloading":"Installing / configuring";packagePercent=Math.max(0,Math.min(99,(int)Double.parseDouble(m.group(2))));}if(current.equals("Install"))refreshInstall();}
     private String install="No package operation";
     void installStatus(String message){install=message;if(current.equals("Install"))refreshInstall();}
-    private void refreshInstall(){metric.setText(install);if(installProgress!=null){boolean complete=install.equals("Installation complete");boolean idle=install.equals("No package operation")||install.equals("Debian authorization required")||complete;installProgress.setVisibility(idle&&!complete?View.GONE:View.VISIBLE);installProgress.setIndeterminate(!complete);if(complete)installProgress.setProgress(100);}}
+    private void refreshInstall(){boolean complete=install.equals("Installation complete");boolean busy=install.equals("Installing Debian package")||install.equals("Checking Debian package lists");metric.setText(complete?"Installed · 100%":busy&&packagePercent>=0?packagePhase+" · "+packagePercent+"%":install);if(installTitle!=null)installTitle.setText(packageName);if(installDetails!=null)installDetails.setText(packageLog);if(installProgress!=null){installProgress.setVisibility(busy||complete?VISIBLE:GONE);installProgress.setIndeterminate(busy&&packagePercent<0);if(complete||packagePercent>=0)installProgress.setProgress(complete?100:packagePercent,true);installProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(complete?0xff38d9a9:0xff4ccbff));}}
     void tick(){if(sheet.getVisibility()!=VISIBLE)return;if(metricPage(current)){metric.setText(reading());if(current.equals("System"))reportBody.setText(cmd.report());}else if(current.equals("Home"))metric.setText(cmd.summary());}
 }
