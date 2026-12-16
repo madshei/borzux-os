@@ -27,7 +27,10 @@ public final class MainActivity extends Activity {
     private Thread worker;
     private NativeTerminal terminal;
     private TextView status,usage;
-    private Button start,stop,resources;
+    private Button start,stop,resources,distrosButton;
+    private JSONObject catalog;
+    private String importing;
+    private boolean importingBusy;
     private AlertDialog loginDialog;
     private final Integer[] sizes={256,384,512,768,1024,1536,2048},cpus={1,2,4,6,8},disks={4,8,16};
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
@@ -51,6 +54,8 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        try(InputStream in=getAssets().open("distro-catalog.json")){catalog=new JSONObject(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){catalog=new JSONObject();}
+        if(state!=null)importing=state.getString("importing");
         android.content.SharedPreferences pref=getPreferences(MODE_PRIVATE);
         int i=pref.getInt("ramIndex",2);memory=sizes[i>=0&&i<sizes.length?i:2];
         int preferred=pref.getInt("cpus",1);
@@ -61,6 +66,7 @@ public final class MainActivity extends Activity {
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
         TextView heading=text("Borzux HyperEngine · Headless",18);heading.setPadding(dp(12),dp(8),dp(8),dp(8));root.addView(heading);
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
+        LinearLayout distroControls=new LinearLayout(this);root.addView(distroControls);distrosButton=button(distroControls,"Distributions · Import image",this::distributions);
         start=button(controls,"Boot",this::boot);stop=button(controls,"Power",this::power);
         resources=button(controls,"Settings",this::settings);button(controls,"Diag",this::diagnostics);
         status=text("Ready to boot "+distro,14);root.addView(status);
@@ -85,7 +91,7 @@ public final class MainActivity extends Activity {
         setContentView(root);controls(false);summary();
     }
     private void controls(boolean running){
-        start.setEnabled(!running);resources.setEnabled(!running);stop.setEnabled(running);terminal.setEnabled(running);
+        start.setEnabled(!running&&!importingBusy);distrosButton.setEnabled(!running&&!importingBusy);resources.setEnabled(!running);stop.setEnabled(running);terminal.setEnabled(running);
     }
     private void summary(){
         if(image().exists())diskGiB=(int)(image().length()>>30);
@@ -114,6 +120,70 @@ public final class MainActivity extends Activity {
             cpuCount=(Integer)c.getSelectedItem();memory=(Integer)m.getSelectedItem();if(!image().exists())diskGiB=(Integer)d.getSelectedItem();online=net.isChecked();
             getPreferences(MODE_PRIVATE).edit().putInt("cpus",cpuCount).putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("diskGiB",diskGiB).putBoolean("directNetwork",online).putString("distro",distro).apply();summary();status.setText("Ready to boot "+distro);
         }).show();
+    }
+    private File rootfs(String id){return new File(getNoBackupFilesDir(),id+".erofs");}
+    private JSONObject entry(String id)throws IOException{
+        JSONObject e=catalog.optJSONObject(id);if(e==null)throw new IOException("Missing image catalog");return e;
+    }
+    private void verifyImage(File f,String id)throws Exception{
+        JSONObject e=entry(id);
+        if(f.length()!=e.getLong("bytes"))throw new IOException("Image size mismatch; import the current distribution");
+        java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new FileInputStream(f)){byte[] b=new byte[131072];int n;while((n=in.read(b))!=-1)md.update(b,0,n);}
+        if(!hex(md.digest()).equals(e.getString("sha256")))throw new IOException("Image checksum mismatch; import the current distribution");
+    }
+    private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(java.util.Locale.ROOT,"%02x",v&255));return s.toString();}
+    private void distributions(){
+        if(worker!=null||importingBusy)return;
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Linux distributions").setView(panel).setNegativeButton("Close",null).create();
+        for(int i=0;i<DISTROS.length;i++){
+            String id=DISTROS[i];JSONObject e=catalog.optJSONObject(id);if(e==null)continue;
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);panel.addView(row);
+            LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));
+            details.addView(text(DISTRO_LABELS[i],16));
+            details.addView(text(String.format(java.util.Locale.ROOT,"ARM64 · %.2f MB image",e.optLong("bytes")/1000000.0),12));
+            Button action=new Button(this);action.setAllCaps(false);boolean present=rootfs(id).isFile()&&rootfs(id).length()==e.optLong("bytes");
+            action.setText(present?"Select":"Import");row.addView(action);
+            action.setOnClickListener(v->{dialog.dismiss();if(present){selectDistro(id);boot();}else chooseImage(id);});
+            if(present){Button replace=new Button(this);replace.setText("Replace");row.addView(replace);replace.setOnClickListener(v->{dialog.dismiss();chooseImage(id);});}
+        }
+        panel.addView(text("Import the extracted .erofs image from the matching H2.1 artifact. Existing data disks are preserved.",12));
+        dialog.show();
+    }
+    private void selectDistro(String id){distro=id;getPreferences(MODE_PRIVATE).edit().putString("distro",id).apply();summary();status.setText("Ready to boot "+id);}
+    private void chooseImage(String id){
+        importing=id;
+        android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);intent.setType("*/*");
+        startActivityForResult(intent,701);
+    }
+    @Override protected void onSaveInstanceState(Bundle out){out.putString("importing",importing);super.onSaveInstanceState(out);}
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=701||result!=RESULT_OK||data==null||data.getData()==null||importing==null)return;
+        final String id=importing;final android.net.Uri uri=data.getData();importing=null;
+        if(worker!=null||importingBusy)return;
+        importingBusy=true;controls(false);resources.setEnabled(false);status.setText("Verifying and importing "+id+"…");
+        new Thread(()->{
+            File dir=getNoBackupFilesDir(),tmp=new File(dir,id+".erofs.import");
+            String message="Image installed";boolean ok=false;
+            try(RandomAccessFile lock=new RandomAccessFile(new File(dir,"guest.lock"),"rw");FileLock held=lock.getChannel().tryLock()){
+                if(held==null)throw new IOException("Guest running");
+                JSONObject e=entry(id);long size=e.getLong("bytes"),total=0;
+                if(dir.getUsableSpace()<size)throw new IOException("Insufficient storage");
+                try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(tmp)){
+                    if(in==null)throw new IOException("Unable to open image");
+                    byte[] b=new byte[131072];int n;
+                    while((n=in.read(b))!=-1){total+=n;if(total>size)throw new IOException("Image too large");out.write(b,0,n);}
+                    out.getFD().sync();
+                }
+                verifyImage(tmp,id);
+                android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;
+            }catch(Exception e){message="Import failed: "+e.getMessage();}finally{tmp.delete();}
+            final String resultText=message;final boolean installed=ok;
+            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed)selectDistro(id);status.setText(resultText);}});
+        },"BorzuxImageImport").start();
     }
     private void diagnostics(){
         String s="Borzux HyperEngine / "+java.time.Instant.now()+"\n"+getString(R.string.diag_build)+"\n"+android.os.Build.MODEL+" / "+android.os.Build.VERSION.RELEASE+"\n"+phase+"\n"+report;
@@ -150,7 +220,8 @@ public final class MainActivity extends Activity {
         if(!tmp.renameTo(dest))throw new IOException("Unable to stage "+name);
     }
     private void boot(){
-        if(worker!=null)return;summary();
+        if(worker!=null||importingBusy)return;summary();
+        if(!rootfs(distro).isFile()){distributions();return;}
         if(cpuCount>1&&memory<512){status.setText("SMP needs at least 512 MiB");return;}
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
         if(info.lowMemory||info.availMem-info.threshold<(memory+192L+48L*(cpuCount-1))*1048576){status.setText("Low Android memory; choose smaller preset");return;}
@@ -165,7 +236,7 @@ public final class MainActivity extends Activity {
             if(held==null)throw new IOException("Disk already in use");
             unpack(dir,cpuCount>1?"smp.wasm":"kernel.wasm");if(cpuCount>1)unpack(dir,"cpu.cjs");
             if(!image().exists()&&diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
-            unpack(dir,distro+".erofs");if(distro.equals("debian"))unpack(dir,"shell.bin");
+            phase="Verifying distribution";verifyImage(rootfs(distro),distro);if(distro.equals("debian"))unpack(dir,"shell.bin");
             phase="Node startup";
             try(NodeRuntime node=V8Host.getNodeInstance().createV8Runtime()){
                 try{

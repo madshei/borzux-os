@@ -14,7 +14,7 @@ if [[ -z "${QUALIFIED_DIR:-}" ]];then
  gh api repos/madshei/borzux-system/actions/artifacts/16988730759/zip > "$qualified/alpine.zip"
  gh api repos/madshei/borzux-system/actions/artifacts/16994517688/zip > "$qualified/kali.zip"
  gh api repos/madshei/borzux-system/actions/artifacts/16994517827/zip > "$qualified/ubuntu.zip"
- gh api repos/madshei/borzux-system/actions/artifacts/16997034650/zip > "$qualified/archlinux.zip"
+ gh api repos/madshei/borzux-system/actions/artifacts/17006785170/zip > "$qualified/archlinux.zip"
 fi
 python3 runtime/assets.py "$SYSTEM_ZIP" "$assets" "$qualified"
 git init -q "$work/up"
@@ -37,3 +37,5 @@ node runtime/check.mjs "$assets/host.cjs" "$assets"
 node runtime/check-alpine.mjs "$assets/host.cjs" "$assets"
 
 for distro in kali ubuntu archlinux; do node runtime/check-alpine.mjs "$assets/host.cjs" "$assets" "$distro"; done
+
+python3 runtime/modular.py "$assets" "$PWD/distro-images"
