@@ -24,4 +24,4 @@ for path in sorted((res/"drawable").glob("distro_*.xml")):
         print(path.name,im.getchannel("A").getbbox(),target.stat().st_size)
     # Avoid resource name collision; use only tested raster output in the APK.
     path.unlink()
-assert len(list(out.glob("distro_*.png")))==6
+assert len(list(out.glob("distro_*.png")))==7

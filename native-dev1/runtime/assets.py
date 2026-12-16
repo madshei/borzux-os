@@ -22,7 +22,8 @@ QUALIFIED={
 'kali':'bbd800f492bd2d888fe44dfa43093dc3a1ccb2e6a07e1f4299492783a9081fe1',
 'ubuntu':'a26bacb3ab8d2c5bfd0e35d824e5e69c036c4ae9f4530c7b2fe5406cd81eed19',
 'archlinux':'9a9dc360316a1eda331312c05d74b73cd1f4f532e932848537432769122f3487',
-'fedora':'544e0a5429e3e07a2400df7d89e943ebbc663b43ec6afcf643c03601f572ca12'}
+'fedora':'544e0a5429e3e07a2400df7d89e943ebbc663b43ec6afcf643c03601f572ca12',
+'void':'299d5102dc4393af69b0773731be7e96a6cbe1c8a883875de2d05d2449f87f13'}
 def qualified(directory,target):
     for distro,digest in QUALIFIED.items():
         path=directory/(distro+'.zip')

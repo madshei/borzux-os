@@ -16,6 +16,7 @@ if [[ -z "${QUALIFIED_DIR:-}" ]];then
  gh api repos/madshei/borzux-system/actions/artifacts/16994517827/zip > "$qualified/ubuntu.zip"
  gh api repos/madshei/borzux-system/actions/artifacts/17006785170/zip > "$qualified/archlinux.zip"
  gh api repos/madshei/borzux-system/actions/artifacts/17038624766/zip > "$qualified/fedora.zip"
+ gh api repos/madshei/borzux-system/actions/artifacts/17045119877/zip > "$qualified/void.zip"
 fi
 python3 runtime/assets.py "$SYSTEM_ZIP" "$assets" "$qualified"
 git init -q "$work/up"
@@ -37,6 +38,6 @@ node runtime/check.mjs "$assets/host.cjs" "$assets"
 
 node runtime/check-alpine.mjs "$assets/host.cjs" "$assets"
 
-for distro in kali ubuntu archlinux fedora; do node runtime/check-alpine.mjs "$assets/host.cjs" "$assets" "$distro"; done
+for distro in kali ubuntu archlinux fedora void; do node runtime/check-alpine.mjs "$assets/host.cjs" "$assets" "$distro"; done
 
 python3 runtime/modular.py "$assets" "$PWD/distro-images"
