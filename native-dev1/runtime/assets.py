@@ -1,6 +1,6 @@
 """Extract only the hash-pinned UP and SMP kernels and Debian base."""
 from pathlib import Path
-import hashlib,gzip,sys,zipfile
+import hashlib,gzip,sys,zipfile,shutil
 def verify(data_or_file, expected):
     digest=hashlib.sha256(data_or_file).hexdigest() if isinstance(data_or_file,bytes) else hashlib.file_digest(data_or_file,'sha256').hexdigest()
     if digest!=expected: raise ValueError('Unexpected SHA-256 '+digest)
@@ -19,17 +19,20 @@ def extract(archive, target):
         (target/'alpine.erofs').write_bytes(z.read('alpine.erofs'))
 QUALIFIED={
 'alpine':'8c3050584da077e79be4ebf32a5bdbe521b53d46b268689af1ff5d76af1597cb',
-'kali':'23377b914a69288ac3504d69e487258389469f0668dc1e69465680a23b95929e',
-'ubuntu':'3bd806c8f0d7b10070ddc7e2429beeb14d126d8ef4cd376a62a789981db987e2'}
+'kali':'bbd800f492bd2d888fe44dfa43093dc3a1ccb2e6a07e1f4299492783a9081fe1',
+'ubuntu':'a26bacb3ab8d2c5bfd0e35d824e5e69c036c4ae9f4530c7b2fe5406cd81eed19',
+'archlinux':'0aa0549629c174eaed4aed2c73b50d137b44b2bf1ab0cd479bef463139dace22'}
 def qualified(directory,target):
     for distro,digest in QUALIFIED.items():
         path=directory/(distro+'.zip')
         with path.open('rb') as f: verify(f,digest)
         with zipfile.ZipFile(path) as z:
             name=distro+'.erofs'
-            data=z.read(name)
-            assert data[1024:1028]==bytes.fromhex('e2e1f5e0'), 'Invalid EROFS'
-            (target/name).write_bytes(data)
+            with z.open(name) as src, (target/name).open('wb') as dst:
+                header=src.read(1028)
+                assert header[1024:1028]==bytes.fromhex('e2e1f5e0'), 'Invalid EROFS'
+                dst.write(header)
+                shutil.copyfileobj(src,dst,1024*1024)
 if __name__=='__main__':
     extract(sys.argv[1],Path(sys.argv[2]))
     qualified(Path(sys.argv[3]),Path(sys.argv[2]))

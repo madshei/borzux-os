@@ -15,7 +15,7 @@ try{
   let output='';
   async function until(fn){for(let j=0;j<2400;j++){output=(output+session.read()).slice(-16000);if(fn())return;if(bx.ended)break;await wait(50);}throw Error(distro+' timeout '+JSON.stringify({status:session.status(),idle:bx.idle,output:output.slice(-3000)}));}
   await until(()=>bx.ready);
-  session.send("test \"$(cat /usr/lib/kw-distro)\" = "+distro+" && "+(distro==='alpine'?'apk --version':'apt-get --version')+" && echo DISTRO_'PASS'\r");
+  session.send("test \"$(cat /usr/lib/kw-distro)\" = "+distro+" && "+(distro==='alpine'?'apk --version':distro==='archlinux'?'pacman --version':'apt-get --version')+" && echo DISTRO_'PASS'\r");
   await until(()=>output.includes('\nDISTRO_PASS\n')&&bx.idle);
   if(i===0){session.send("echo isolated > ~/bx-h2-marker && echo WRITE_'PASS'\r");await until(()=>output.includes('\nWRITE_PASS\n')&&bx.idle);}
   session.send("grep -qx isolated ~/bx-h2-marker && echo PERSIST_'PASS'\r");

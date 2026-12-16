@@ -33,8 +33,8 @@ public final class MainActivity extends Activity {
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
     private boolean online;
     private String distro="debian";
-    private static final String[] DISTROS={"debian","alpine","kali","ubuntu"};
-    private static final String[] DISTRO_LABELS={"Debian","Alpine","Kali (qualification)","Ubuntu (qualification)"};
+    private static final String[] DISTROS={"debian","alpine","kali","ubuntu","archlinux"};
+    private static final String[] DISTRO_LABELS={"Debian","Alpine","Kali (qualification)","Ubuntu (qualification)","Arch Linux ARM (qualification)"};
     private File image(String id){return new File(getNoBackupFilesDir(),id.equals("debian")?"data.ext4":"data-"+id+".ext4");}
     private volatile String report="Not booted",phase="Idle";
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
