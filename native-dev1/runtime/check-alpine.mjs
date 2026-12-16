@@ -4,6 +4,7 @@ import {mkdtempSync,copyFileSync,rmSync,existsSync,writeFileSync,readFileSync} f
 import {tmpdir} from 'node:os';
 import {setTimeout as wait} from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import {lineDisplay} from './console.mjs';
 await import(pathToFileURL(resolve(process.argv[2])));
 const distro=process.argv[4]??'alpine';
 const dir=mkdtempSync(join(tmpdir(),'bx-'+distro+'-'));
@@ -12,8 +13,8 @@ try{
  const debian=join(dir,'data.ext4');writeFileSync(debian,'do not touch');
  for(let i=0;i<(distro==='alpine'?3:2);i++){
   const session=borzuxEngine.start('v8-wasm',{directory:dir,distro,memoryMiB:512,cpus:1,online:false,diskGiB:4,columns:32,rows:24});
-  let output='';
-  async function until(fn){for(let j=0;j<2400;j++){output=(output+session.read().replace(/\r/g,'')).slice(-16000);if(fn())return;if(bx.ended)break;await wait(50);}throw Error(distro+' timeout '+JSON.stringify({status:session.status(),idle:bx.idle,output:output.slice(-3000)}));}
+  let output='';const display=lineDisplay();
+  async function until(fn){for(let j=0;j<2400;j++){display.feed(session.read());const normalized=display.drain();if(normalized)output=normalized.slice(-16000);if(fn())return;if(bx.ended)break;await wait(50);}throw Error(distro+' timeout '+JSON.stringify({status:session.status(),idle:bx.idle,output:output.slice(-3000)}));}
   await until(()=>bx.ready&&bx.idle);
   if(i===2){
    session.sync();await wait(300);assert.ok(bx.idle,'initial shell remains ready after host sync');

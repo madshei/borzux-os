@@ -25,3 +25,9 @@ test('native prompt rejects ordinary output before Alpine prompt',()=>{
  const p=nativePrompt('alpine');p.feed('package progress ⇒ ');assert.equal(p.idle,false);
  p.feed('\r\n/home/user ⇒ ');assert.equal(p.idle,true);
 });
+
+test('raw Kali bracketed paste controls do not obscure a success marker',()=>{
+ const s=lineDisplay();
+ s.feed('echo WRITE_\'PASS\'\r\n\x1b[?2004lWRITE_PASS\r\n\x1b[?2004h');
+ assert.ok(s.drain().includes('\nWRITE_PASS\n'));
+});
