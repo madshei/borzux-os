@@ -41,7 +41,11 @@ sub transact {
     $transaction->{phase}=$ok?'Completed':'Failed';
     $transaction->{error}=substr($error,0,500) unless $ok;
     save_transaction();
-    return $ok?{done=>1,id=>$id}:{error=>$transaction->{error},id=>$id};
+    # Build the response from explicit fields, not from the localized record
+    # after leaving this scope. The persisted record is diagnostic evidence.
+    my %reply=(id=>$id);
+    if($ok){$reply{done}=1}else{$reply{error}=$transaction->{error}||'Package transaction failed without an error message'}
+    return \%reply;
 }
 sub download_plan {
     my (@packages)=@_;

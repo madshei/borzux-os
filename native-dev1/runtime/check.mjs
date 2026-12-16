@@ -272,7 +272,17 @@ try{
     assert.ok((await launcher('files')).items);
     assert.ok((await reply('plan')).plan);
     const nano=await launcher('install','0');
+    if(!nano.done){
+     const progress=await launcher('progress');
+     const latest=progress.history?.[0];
+     const inventory=await launcher('apps');
+     // Never turn this diagnostic into a success fallback.
+     console.error('Nano transaction evidence:',JSON.stringify({reply:nano,latest,installed:inventory.installed?.[0],state:inventory.states?.[0]}));
+    }
     assert.ok(nano.done,JSON.stringify(nano));
+    assert.ok(nano.id,'Missing Nano transaction id');
+    const nanoTx=(await launcher('progress')).history.find(item=>item.id===nano.id);
+    assert.equal(nanoTx?.phase,'Completed','Nano transaction not persisted');
     if(!headless){
     const term=await launcher('install','3');
     assert.ok(term.done,term.error);

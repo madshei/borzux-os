@@ -141,7 +141,11 @@ sub launcher_result {
             }
         }else{die "Unknown action"}
         1;
-    }or $result={error=>substr("$@",0,400)};
+    }or $result={error=>substr("$@"||'Launcher failed without an error message',0,400)};
+    if($action eq 'install'||$action eq 'repair'){
+        return {error=>'Invalid package transaction response',responseType=>ref($result)||'scalar'} unless ref($result) eq 'HASH';
+        return {error=>'Package transaction returned no terminal status',responseKeys=>[sort keys %$result]} unless $result->{done} || $result->{error} || $result->{authorize};
+    }
     return $result;
 }
 sub launcher {

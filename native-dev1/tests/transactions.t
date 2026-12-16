@@ -16,6 +16,14 @@ my $record=transaction_history()->[0];
 is($record->{exitStatus},9,'exit status retained');
 is($record->{phase},'Failed','failure recorded');
 ok(length($record->{log})<18000,'bounded log');
+my $success=transact('fixture-success','install',sub{});
+is($success->{done},1,'successful transaction returns done');
+ok($success->{id},'successful transaction returns id');
+my ($completed)=grep {$_->{id} eq $success->{id}} @{transaction_history()};
+is($completed->{phase},'Completed','success persisted before reply');
+ok(!exists $success->{error},'success has no error');
+ok($result->{id},'failed transaction returns id');
+ok(!exists $result->{done},'failure never reports done');
 for(1..20){transact('fixture','install',sub{});}
 is(scalar @{transaction_history()},16,'bounded history');
 done_testing();
