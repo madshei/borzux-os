@@ -1,0 +1,1 @@
+Distribution marks adapted from Simple Icons (https://github.com/simple-icons/simple-icons/tree/develop/icons), CC0 project assets; trademarks remain property of their respective owners. Colors adjusted for dark-background legibility. No affiliation implied.

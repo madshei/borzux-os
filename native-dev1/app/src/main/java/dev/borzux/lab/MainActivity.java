@@ -43,6 +43,9 @@ public final class MainActivity extends Activity {
     private boolean online;
     private String distro="";
     private static final String[] DISTROS={"debian","alpine","kali","ubuntu","archlinux"};
+    private static final int[] DISTRO_ICONS={R.drawable.distro_debian,R.drawable.distro_alpinelinux,R.drawable.distro_kalilinux,R.drawable.distro_ubuntu,R.drawable.distro_archlinux};
+    private static final int[] DISTRO_COLORS={0xffe64c78,0xff79c9f0,0xff76b6f9,0xffe95420,0xff1793d1};
+    private static final String[] DISTRO_PM={"APT","APK","APT","APT","Pacman"};
     private static final String[] DISTRO_LABELS={"Debian","Alpine Linux","Kali Linux","Ubuntu","Arch Linux Minimal"};
     private File image(String id){return new File(getNoBackupFilesDir(),id.equals("debian")?"data.ext4":"data-"+id+".ext4");}
     private volatile String report="Not booted",phase="Idle";
@@ -51,7 +54,7 @@ public final class MainActivity extends Activity {
     private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(0xffe6f4ff);return t;}
     private Button button(LinearLayout row,String title,Runnable run){
         Button b=new Button(this);styleButton(b,title);b.setOnClickListener(v->run.run());
-        row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));return b;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1);lp.setMargins(dp(4),dp(3),dp(4),dp(3));row.addView(b,lp);return b;
     }
     private void type(String s){
         if(!shellReady||worker==null||stopping)return;
@@ -70,7 +73,9 @@ public final class MainActivity extends Activity {
         online=pref.getBoolean("directNetwork",true);
         String saved=pref.getString("distro","");distro=installed(saved)?saved:firstInstalled();
         LinearLayout root=new LinearLayout(this);home=root;root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
-        TextView heading=text("Borzux HyperEngine · Headless",18);heading.setPadding(dp(12),dp(8),dp(8),dp(8));root.addView(heading);
+        LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(dp(14),dp(12),dp(14),dp(8));root.addView(brand);
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.borzux_logo);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);brand.addView(mark,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        TextView heading=text("Borzux HyperEngine",20);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);heading.setPadding(dp(10),0,0,0);brand.addView(heading);
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
         LinearLayout distroControls=new LinearLayout(this);root.addView(distroControls);distrosButton=button(distroControls,"Distributions",this::distributions);
         start=button(controls,"Boot",this::boot);stop=button(controls,"Power",this::power);
@@ -143,13 +148,16 @@ public final class MainActivity extends Activity {
     private android.graphics.drawable.GradientDrawable surface(int color,int radius){
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));return bg;
     }
+    private android.graphics.drawable.GradientDrawable glass(int accent){
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff18232e,0xff0c1118});bg.setCornerRadius(dp(18));bg.setStroke(dp(1),(accent&0x00ffffff)|0x44000000);return bg;
+    }
     private void styleButton(Button b,String title){
         b.setText(title);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(0xffd5efff);b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(9),0,dp(9),0);
         android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[]{-android.R.attr.state_enabled},surface(0xff15191e,12));
         bg.addState(new int[]{android.R.attr.state_focused},surface(0xff295b79,12));
         bg.addState(new int[]{android.R.attr.state_pressed},surface(0xff295b79,12));
-        bg.addState(new int[]{},surface(0xff14212c,12));b.setBackground(bg);
+        bg.addState(new int[]{},glass(0xff6694b6));b.setBackground(bg);
     }
     private Button compact(LinearLayout row,String label,Runnable action){
         Button b=new Button(this);styleButton(b,label);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(44));lp.setMargins(dp(4),dp(2),dp(4),dp(2));row.addView(b,lp);b.setOnClickListener(v->action.run());return b;
@@ -160,31 +168,35 @@ public final class MainActivity extends Activity {
         if(worker!=null)return;
         if(libraryOpen)return;
         libraryOpen=true;
-        library=new LinearLayout(this);library.setOrientation(LinearLayout.VERTICAL);library.setBackgroundColor(0xff000000);library.setPadding(dp(16),dp(16),dp(16),dp(12));
+        library=new LinearLayout(this);library.setOrientation(LinearLayout.VERTICAL);library.setBackgroundColor(0xff000000);library.setPadding(dp(18),dp(16),dp(18),dp(14));
+        LinearLayout identity=new LinearLayout(this);identity.setGravity(Gravity.CENTER_VERTICAL);library.addView(identity);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.borzux_logo);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);identity.addView(logo,new LinearLayout.LayoutParams(dp(32),dp(32)));
+        TextView wordmark=text("BORZUX  /  HYPERENGINE",11);wordmark.setLetterSpacing(0.13f);wordmark.setTextColor(0xff8ea8bf);wordmark.setPadding(dp(9),0,0,0);identity.addView(wordmark);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);library.addView(top);
         if(!firstInstalled().isEmpty())compact(top,"‹",this::closeLibrary);
-        TextView title=text("Distributions",23);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView sub=text(firstInstalled().isEmpty()?"Install your first Linux environment":"Manage and launch Linux environments",13);sub.setTextColor(0xff879bad);library.addView(sub);
+        TextView title=text("Distributions",28);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView sub=text(firstInstalled().isEmpty()?"Install your first Linux environment":"Manage and launch Linux environments",13);sub.setTextColor(0xff91a4b8);sub.setPadding(0,dp(3),0,dp(10));library.addView(sub);
         ScrollView scroll=new ScrollView(this);library.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
         for(int i=0;i<DISTROS.length;i++){
             String id=DISTROS[i];JSONObject e=catalog.optJSONObject(id);if(e==null)continue;
-            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(12),dp(8),dp(12));row.setBackground(surface(0xff10151c,16));
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(12),dp(8),dp(12));row.setBackground(glass(DISTRO_COLORS[i]));
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.setMargins(0,dp(8),0,0);list.addView(row,rp);
+            ImageView icon=new ImageView(this);icon.setImageResource(DISTRO_ICONS[i]);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setPadding(dp(7),dp(7),dp(7),dp(7));icon.setBackground(surface(0xff202c38,14));LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(50),dp(50));ip.setMargins(0,0,dp(12),0);row.addView(icon,ip);
             LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));
-            details.addView(text(DISTRO_LABELS[i],17));
-            TextView meta=text(String.format(java.util.Locale.ROOT,"ARM64 · %.2f MB download",e.optLong("downloadBytes")/1000000.0),12);meta.setTextColor(0xff95adc1);details.addView(meta);
-            details.addView(text(String.format(java.util.Locale.ROOT,"%.2f MB installed",e.optLong("bytes")/1000000.0),11));
+            TextView name=text(DISTRO_LABELS[i],17);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);details.addView(name);
+            TextView meta=text(String.format(java.util.Locale.ROOT,"ARM64 · %s · %.2f MB",DISTRO_PM[i],e.optLong("downloadBytes")/1000000.0),12);meta.setTextColor(0xff95adc1);details.addView(meta);
+            TextView diskSize=text(String.format(java.util.Locale.ROOT,"%.2f MB on disk",e.optLong("bytes")/1000000.0),11);diskSize.setTextColor(0xffa3b6c8);details.addView(diskSize);
             boolean present=installed(id);
-            Button action=compact(row,present?"Boot":"↓",()->{if(importingBusy)return;if(present){selectDistro(id);returnHome();terminal.post(this::boot);}else downloadImage(id);});
-            action.setContentDescription(present?"Boot "+DISTRO_LABELS[i]:"Download "+DISTRO_LABELS[i]);
+            Button action=compact(row,present?"▶":"Download",()->{if(importingBusy)return;if(present){selectDistro(id);returnHome();terminal.post(this::boot);}else downloadImage(id);});
+            action.setContentDescription(present?"Boot "+DISTRO_LABELS[i]:"Download "+DISTRO_LABELS[i]);action.setTextColor(DISTRO_COLORS[i]);
             if(present){TextView state=text(id.equals(distro)?"Installed · selected":"Installed",11);state.setTextColor(0xff74ded6);details.addView(state);compact(row,"Select",()->{if(!importingBusy){selectDistro(id);returnHome();}});}
             row.setOnLongClickListener(v->{if(!importingBusy)chooseImage(id);return true;});
         }
         compact(library,"Import local image",()->{if(!importingBusy)new AlertDialog.Builder(this).setTitle("Import distribution").setItems(DISTRO_LABELS,(d,i)->chooseImage(DISTROS[i])).show();});
-        transferPanel=new LinearLayout(this);transferPanel.setOrientation(LinearLayout.VERTICAL);transferPanel.setPadding(dp(12),dp(12),dp(12),dp(12));transferPanel.setBackground(surface(0xff101c26,16));library.addView(transferPanel);
+        transferPanel=new LinearLayout(this);transferPanel.setOrientation(LinearLayout.VERTICAL);transferPanel.setPadding(dp(12),dp(12),dp(12),dp(12));transferPanel.setBackground(glass(0xff68c4e8));library.addView(transferPanel);
         transferText=text("Ready",14);transferPanel.addView(transferText);
-        transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);transferProgress.setMax(1000);transferPanel.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(12)));
+        transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);transferProgress.setMax(1000);transferProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff83d7f0));transferPanel.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(12)));
         LinearLayout actions=new LinearLayout(this);transferPanel.addView(actions);
         compact(actions,"Pause / Resume",()->{pauseDownload=!pauseDownload;if(pauseDownload&&activeDownload!=null)activeDownload.disconnect();});
         compact(actions,"Cancel",()->{cancelDownload=true;pauseDownload=false;if(activeDownload!=null)activeDownload.disconnect();});
