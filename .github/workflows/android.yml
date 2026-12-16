@@ -122,4 +122,4 @@ jobs:
         run: |
           set -euo pipefail
           tag="h2.1-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Borzux H2.1 Build $GITHUB_RUN_NUMBER" --notes "Headless modular test preview. Images are verified by the APK catalog. Not a stable release." distro-images/*.erofs Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}*.apk
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Borzux H2.1 Build $GITHUB_RUN_NUMBER" --notes "Headless modular test preview. Images are verified by the APK catalog. Not a stable release." distro-images/*.zip Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}*.apk

@@ -31,20 +31,26 @@ public final class MainActivity extends Activity {
     private JSONObject catalog;
     private String importing;
     private boolean importingBusy;
+    private LinearLayout home,library,transferPanel;
+    private ProgressBar transferProgress;
+    private TextView transferText;
+    private volatile boolean pauseDownload,cancelDownload;
+    private volatile java.net.HttpURLConnection activeDownload;
+    private boolean libraryOpen;
     private AlertDialog loginDialog;
     private final Integer[] sizes={256,384,512,768,1024,1536,2048},cpus={1,2,4,6,8},disks={4,8,16};
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
     private boolean online;
     private String distro="debian";
     private static final String[] DISTROS={"debian","alpine","kali","ubuntu","archlinux"};
-    private static final String[] DISTRO_LABELS={"Debian","Alpine","Kali (qualification)","Ubuntu (qualification)","Arch Linux ARM (qualification)"};
+    private static final String[] DISTRO_LABELS={"Debian","Alpine Linux","Kali Linux","Ubuntu","Arch Linux Minimal"};
     private File image(String id){return new File(getNoBackupFilesDir(),id.equals("debian")?"data.ext4":"data-"+id+".ext4");}
     private volatile String report="Not booted",phase="Idle";
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private File image(){return image(distro);}
     private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(0xffe6f4ff);return t;}
     private Button button(LinearLayout row,String title,Runnable run){
-        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setOnClickListener(v->run.run());
+        Button b=new Button(this);styleButton(b,title);b.setOnClickListener(v->run.run());
         row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));return b;
     }
     private void type(String s){
@@ -63,7 +69,7 @@ public final class MainActivity extends Activity {
         diskGiB=pref.getInt("diskGiB",4);if(!java.util.Arrays.asList(disks).contains(diskGiB))diskGiB=4;
         online=pref.getBoolean("directNetwork",true);
         String saved=pref.getString("distro","debian");distro=java.util.Arrays.asList(DISTROS).contains(saved)?saved:"debian";
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
+        LinearLayout root=new LinearLayout(this);home=root;root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
         TextView heading=text("Borzux HyperEngine · Headless",18);heading.setPadding(dp(12),dp(8),dp(8),dp(8));root.addView(heading);
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
         LinearLayout distroControls=new LinearLayout(this);root.addView(distroControls);distrosButton=button(distroControls,"Distributions · Import image",this::distributions);
@@ -91,7 +97,7 @@ public final class MainActivity extends Activity {
         setContentView(root);controls(false);summary();
     }
     private void controls(boolean running){
-        start.setEnabled(!running&&!importingBusy);distrosButton.setEnabled(!running&&!importingBusy);resources.setEnabled(!running);stop.setEnabled(running);terminal.setEnabled(running);
+        start.setEnabled(!running&&!importingBusy);distrosButton.setEnabled(!running);resources.setEnabled(!running&&!importingBusy);stop.setEnabled(running);terminal.setEnabled(running);
     }
     private void summary(){
         if(image().exists())diskGiB=(int)(image().length()>>30);
@@ -133,54 +139,113 @@ public final class MainActivity extends Activity {
         if(!hex(md.digest()).equals(e.getString("sha256")))throw new IOException("Image checksum mismatch; import the current distribution");
     }
     private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(java.util.Locale.ROOT,"%02x",v&255));return s.toString();}
+    private android.graphics.drawable.GradientDrawable surface(int color,int radius){
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));return bg;
+    }
+    private void styleButton(Button b,String title){
+        b.setText(title);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(0xffd5efff);b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(9),0,dp(9),0);
+        android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{-android.R.attr.state_enabled},surface(0xff15191e,12));
+        bg.addState(new int[]{android.R.attr.state_focused},surface(0xff295b79,12));
+        bg.addState(new int[]{android.R.attr.state_pressed},surface(0xff295b79,12));
+        bg.addState(new int[]{},surface(0xff14212c,12));b.setBackground(bg);
+    }
+    private Button compact(LinearLayout row,String label,Runnable action){
+        Button b=new Button(this);styleButton(b,label);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(44));lp.setMargins(dp(4),dp(2),dp(4),dp(2));row.addView(b,lp);b.setOnClickListener(v->action.run());return b;
+    }
+    private void returnHome(){if(libraryOpen){setContentView(home);libraryOpen=false;}}
     private void distributions(){
-        if(worker!=null||importingBusy)return;
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
-        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Linux distributions").setView(scroll).setNegativeButton("Close",null).create();
+        if(worker!=null)return;
+        if(libraryOpen)return;
+        libraryOpen=true;
+        library=new LinearLayout(this);library.setOrientation(LinearLayout.VERTICAL);library.setBackgroundColor(0xff000000);library.setPadding(dp(16),dp(16),dp(16),dp(12));
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);library.addView(top);
+        compact(top,"‹",this::returnHome);
+        TextView title=text("Distributions",23);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView sub=text("Choose your Linux environment",13);sub.setTextColor(0xff879bad);library.addView(sub);
+        ScrollView scroll=new ScrollView(this);library.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
         for(int i=0;i<DISTROS.length;i++){
             String id=DISTROS[i];JSONObject e=catalog.optJSONObject(id);if(e==null)continue;
-            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);panel.addView(row);
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(12),dp(8),dp(12));row.setBackground(surface(0xff10151c,16));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.setMargins(0,dp(8),0,0);list.addView(row,rp);
             LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));
-            details.addView(text(DISTRO_LABELS[i],16));
-            details.addView(text(String.format(java.util.Locale.ROOT,"ARM64 · %.2f MB image",e.optLong("bytes")/1000000.0),12));
-            Button action=new Button(this);action.setAllCaps(false);boolean present=rootfs(id).isFile()&&rootfs(id).length()==e.optLong("bytes");
-            action.setText(present?"Boot":"Download");row.addView(action);
-            action.setOnClickListener(v->{dialog.dismiss();if(present){selectDistro(id);boot();}else downloadImage(id);});
-            Button replace=new Button(this);replace.setText("Import");row.addView(replace);replace.setOnClickListener(v->{dialog.dismiss();chooseImage(id);});
+            details.addView(text(DISTRO_LABELS[i],17));
+            TextView meta=text(String.format(java.util.Locale.ROOT,"ARM64 · %.2f MB download",e.optLong("downloadBytes")/1000000.0),12);meta.setTextColor(0xff95adc1);details.addView(meta);
+            details.addView(text(String.format(java.util.Locale.ROOT,"%.2f MB installed",e.optLong("bytes")/1000000.0),11));
+            boolean present=rootfs(id).isFile()&&rootfs(id).length()==e.optLong("bytes");
+            Button action=compact(row,present?"Boot":"↓",()->{if(importingBusy)return;if(present){returnHome();selectDistro(id);boot();}else downloadImage(id);});
+            action.setContentDescription(present?"Boot "+DISTRO_LABELS[i]:"Download "+DISTRO_LABELS[i]);
+            row.setOnLongClickListener(v->{if(!importingBusy)chooseImage(id);return true;});
         }
-        panel.addView(text("Import the extracted .erofs image from the matching H2.1 artifact. Existing data disks are preserved.",12));
-        dialog.show();
+        compact(library,"Import local image",()->{if(!importingBusy)new AlertDialog.Builder(this).setTitle("Import distribution").setItems(DISTRO_LABELS,(d,i)->chooseImage(DISTROS[i])).show();});
+        transferPanel=new LinearLayout(this);transferPanel.setOrientation(LinearLayout.VERTICAL);transferPanel.setPadding(dp(12),dp(12),dp(12),dp(12));transferPanel.setBackground(surface(0xff101c26,16));library.addView(transferPanel);
+        transferText=text("Ready",14);transferPanel.addView(transferText);
+        transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);transferProgress.setMax(1000);transferPanel.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(12)));
+        LinearLayout actions=new LinearLayout(this);transferPanel.addView(actions);
+        compact(actions,"Pause / Resume",()->{pauseDownload=!pauseDownload;if(pauseDownload&&activeDownload!=null)activeDownload.disconnect();});
+        compact(actions,"Cancel",()->{cancelDownload=true;pauseDownload=false;if(activeDownload!=null)activeDownload.disconnect();});
+        transferPanel.setVisibility(importingBusy?View.VISIBLE:View.GONE);
+        setContentView(library);
+    }
+    private void progress(String message,int value){
+        runOnUiThread(()->{if(isDestroyed())return;status.setText(message);if(transferText!=null){transferPanel.setVisibility(View.VISIBLE);transferText.setText(message);transferProgress.setProgress(value);}});
     }
     private void selectDistro(String id){distro=id;getPreferences(MODE_PRIVATE).edit().putString("distro",id).apply();summary();status.setText("Ready to boot "+id);}
     private void downloadImage(String id){
         if(worker!=null||importingBusy)return;
-        importingBusy=true;controls(false);resources.setEnabled(false);
-        status.setText("Downloading "+id+"…");
+        importingBusy=true;pauseDownload=false;cancelDownload=false;controls(false);
+        progress("Connecting to "+id+"…",0);
         new Thread(()->{
-            File dir=getNoBackupFilesDir(),tmp=new File(dir,id+".erofs.download");
+            File dir=getNoBackupFilesDir(),zip=new File(dir,id+".zip.download"),tmp=new File(dir,id+".erofs.download");
             String message="Image installed";boolean ok=false;
-            java.net.HttpURLConnection conn=null;
             try(RandomAccessFile lock=new RandomAccessFile(new File(dir,"guest.lock"),"rw");FileLock held=lock.getChannel().tryLock()){
                 if(held==null)throw new IOException("Guest running");
-                JSONObject e=entry(id);long size=e.getLong("bytes");
-                if(dir.getUsableSpace()<size)throw new IOException("Insufficient storage");
+                JSONObject e=entry(id);long size=e.getLong("downloadBytes"),raw=e.getLong("bytes");
+                if(dir.getUsableSpace()<size+raw)throw new IOException("Insufficient storage");
                 java.net.URL url=new java.net.URL(e.getString("url"));
                 if(!"https".equals(url.getProtocol())||!"github.com".equals(url.getHost()))throw new IOException("Invalid download source");
-                conn=(java.net.HttpURLConnection)url.openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(30000);
-                if(conn.getResponseCode()!=200)throw new IOException("Download HTTP "+conn.getResponseCode());
-                long total=0,last=0;
-                try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
-                    byte[] buf=new byte[131072];int n;
-                    while((n=in.read(buf))!=-1){total+=n;if(total>size)throw new IOException("Image too large");out.write(buf,0,n);
-                        long now=android.os.SystemClock.elapsedRealtime();if(now-last>500){last=now;final long count=total;runOnUiThread(()->{if(!isDestroyed())status.setText("Downloading "+id+" · "+(100*count/size)+"%");});}}
-                    out.getFD().sync();
+                if(zip.length()>size)zip.delete();
+                while(zip.length()<size){
+                    if(cancelDownload)throw new InterruptedIOException("Cancelled");
+                    if(pauseDownload){progress("Paused · "+id,(int)(1000*zip.length()/size));Thread.sleep(250);continue;}
+                    long offset=zip.length(),startTime=android.os.SystemClock.elapsedRealtime();
+                    java.net.HttpURLConnection conn=(java.net.HttpURLConnection)url.openConnection();activeDownload=conn;
+                    try{
+                        conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setRequestProperty("Accept-Encoding","identity");
+                        if(offset>0)conn.setRequestProperty("Range","bytes="+offset+"-");
+                        int code=conn.getResponseCode();
+                        if(code==200)offset=0;
+                        else if(code!=206||offset==0||!String.valueOf(conn.getHeaderField("Content-Range")).startsWith("bytes "+offset+"-"))throw new IOException("Unexpected HTTP "+code);
+                        long total=offset,last=0;
+                        try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(zip,offset>0)){
+                            byte[] buf=new byte[131072];int n;
+                            while(!pauseDownload&&!cancelDownload&&(n=in.read(buf))!=-1){
+                                total+=n;if(total>size)throw new IOException("Download too large");out.write(buf,0,n);
+                                long now=android.os.SystemClock.elapsedRealtime();
+                                if(now-last>500){last=now;double speed=(total-offset)/Math.max(1.0,(now-startTime)/1000.0);progress(String.format(java.util.Locale.ROOT,"%s · %.1f%% · %.1f / %.1f MB · %.2f MB/s",id,100.0*total/size,total/1000000.0,size/1000000.0,speed/1000000.0),(int)(1000*total/size));}
+                            }out.getFD().sync();
+                        }
+                        if(!pauseDownload&&!cancelDownload&&zip.length()!=size)throw new IOException("Incomplete download; tap download to resume");
+                    }catch(IOException ex){if(!pauseDownload&&!cancelDownload)throw ex;}finally{activeDownload=null;conn.disconnect();}
                 }
-                verifyImage(tmp,id);
-                android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;
-            }catch(Exception e){message="Download failed: "+e.getMessage();}finally{if(conn!=null)conn.disconnect();tmp.delete();}
+                if(cancelDownload)throw new InterruptedIOException("Cancelled");
+                progress("Verifying compressed image…",1000);
+                java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
+                try(InputStream in=new FileInputStream(zip)){byte[] buf=new byte[131072];int n;while((n=in.read(buf))!=-1){if(cancelDownload)throw new InterruptedIOException("Cancelled");md.update(buf,0,n);}}
+                if(!hex(md.digest()).equals(e.getString("downloadSha256"))){zip.delete();throw new IOException("Archive checksum mismatch");}
+                progress("Extracting "+id+"…",0);
+                try(java.util.zip.ZipInputStream in=new java.util.zip.ZipInputStream(new FileInputStream(zip));FileOutputStream out=new FileOutputStream(tmp)){
+                    java.util.zip.ZipEntry item=in.getNextEntry();if(item==null||item.isDirectory()||!item.getName().equals(id+".erofs"))throw new IOException("Unexpected archive member");
+                    byte[] buf=new byte[131072];int n;long total=0,last=0;while((n=in.read(buf))!=-1){if(cancelDownload)throw new InterruptedIOException("Cancelled");total+=n;if(total>raw)throw new IOException("Image too large");out.write(buf,0,n);long now=android.os.SystemClock.elapsedRealtime();if(now-last>500){last=now;progress("Extracting "+id+" · "+100*total/raw+"%",(int)(1000*total/raw));}}
+                    if(total!=raw||in.getNextEntry()!=null)throw new IOException("Invalid archive");out.getFD().sync();
+                }
+                progress("Verifying installed image…",1000);verifyImage(tmp,id);
+                if(cancelDownload)throw new InterruptedIOException("Cancelled");
+                android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;zip.delete();
+            }catch(Exception e){message="Download stopped: "+e.getMessage();}finally{tmp.delete();if(cancelDownload)zip.delete();}
             final String resultText=message;final boolean installed=ok;
-            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed)selectDistro(id);status.setText(resultText);}});
+            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
         },"BorzuxImageDownload").start();
     }
     private void chooseImage(String id){
@@ -308,6 +373,6 @@ public final class MainActivity extends Activity {
         finally{String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
     }
     @Override protected void onPause(){syncRequested=true;super.onPause();}
-    @Override public void onBackPressed(){if(worker!=null)power();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(libraryOpen)returnHome();else if(worker!=null)power();else super.onBackPressed();}
     @Override protected void onDestroy(){stopping=true;if(loginDialog!=null)loginDialog.dismiss();terminal.finish();super.onDestroy();}
 }
