@@ -1,6 +1,6 @@
 export function shellChannel(cols,rows,send){
  let started=false,init=false,tail='',raw='',idle=false,promptTail='',auth='',account='',challenge=0;
- const setup='stty cols '+cols+' rows '+rows+'; export TERM=xterm-256color; '+
+ const setup='stty cols '+cols+' rows '+rows+'; export TERM=xterm-256color; export BX_SESSION_DIR=$(mktemp -d /tmp/bx-session-XXXXXXXX) || exit 1; test -d "$BX_SESSION_DIR" || exit 1; export DISPLAY=:85 XAUTHORITY="$BX_SESSION_DIR/auth" DBUS_SESSION_BUS_ADDRESS="unix:path=$BX_SESSION_DIR/bus"; '+
    "sudo -n cat /dev/wdc | /usr/bin/perl - shell && echo BX_'TTY_START' || echo BX_'TTY_FAILED'; exec /usr/bin/zsh -i";
  // Existing preview images can have a locked default account. Prompt only for
  // an account with an enrolled password. Privileged package work starts later.

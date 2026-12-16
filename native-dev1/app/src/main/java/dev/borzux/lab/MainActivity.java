@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
         if(!shellReady)return;
         windowCommand("xlaunch",app+(path.isEmpty()?"":"\0"+path),screenHeight);
     }
-    private String windowTitle(){return focusedWindow.equals("mousepad")?"Mousepad":"XTerm";}
+    private String windowTitle(){return "X11";}
     private void postKeys(String text){
         if((!keyboardReady&&!managedDisplay)||!activeFrame){
             Toast.makeText(this,"Wait for the X11 window",Toast.LENGTH_SHORT).show();return;
@@ -228,9 +228,6 @@ public final class MainActivity extends Activity {
         if(page.equals("Console")){
             if(worker==null){Toast.makeText(this,"Boot Debian from Home",Toast.LENGTH_SHORT).show();return;}
             workspace.enter("Console",false);desktop.setVisibility(View.GONE);openTab(4);return;
-        }
-        if(page.equals("Mousepad")||page.equals("XTerm")){
-            launchWindow(page.equals("Mousepad")?"mousepad":"xterm","");return;
         }
         if(page.equals("Install")&&deferredPlan!=null){showHome();return;}
         if(page.equals("Controls")){quick();return;}
@@ -554,15 +551,11 @@ public final class MainActivity extends Activity {
                     Toast.makeText(this,error,Toast.LENGTH_LONG).show();
                     if(action.equals("xlist")){managedDisplay=false;floatingDiag.setText("Diag");}
                 }else if(action.equals("xlaunch")){
-                    focusedWindow=data.getString("window");managedDisplay=true;
+                    managedDisplay=true;
                     floatingDiag.setText("Keys");showDesktop();
                 }else if(data.has("windows")){
-                    org.json.JSONArray list=data.getJSONArray("windows");boolean mouse=false,term=false;
-                    for(int i=0;i<list.length();i++){mouse|=list.getString(i).equals("mousepad");term|=list.getString(i).equals("xterm");}
-                    if(!mouse)workspace.forget("Mousepad");if(!term)workspace.forget("XTerm");
-                    boolean viewing=workspace.current().equals("Mousepad")||workspace.current().equals("XTerm");
-                    if(!mouse&&!term){managedDisplay=false;floatingDiag.setText("Diag");if(viewing)showHome();}
-                    else if(viewing&&(focusedWindow.equals("mousepad")?!mouse:!term)){launchWindow(mouse?"mousepad":"xterm","");}
+                    org.json.JSONArray list=data.getJSONArray("windows");
+                    if(list.length()>0)focusedWindow=list.getJSONObject(0).getString("id");
                 }
                 dispatchRequest();return;
             }

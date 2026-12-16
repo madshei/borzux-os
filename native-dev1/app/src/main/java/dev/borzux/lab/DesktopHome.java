@@ -27,6 +27,7 @@ final class DesktopHome extends FrameLayout {
     private final ImageView backdrop;
     private final SharedPreferences prefs;
     private int tab,folder=-1,currentPage,installer=-1;
+    private JSONArray entries=new JSONArray();
     private boolean[] installed=new boolean[12];
     private boolean loaded,xready,available;
     private String path="",query="",session="";
@@ -254,7 +255,7 @@ final class DesktopHome extends FrameLayout {
     }
     void machine(int cpu,int mem,boolean ready,String phase){
         live=ready;session=ready?"Running   ·   "+cpu+" CPU   ·   "+mem+" MiB":phase;
-        if(!ready){loaded=false;java.util.Arrays.fill(installed,false);}folder=-1;page(0);
+        if(!ready){loaded=false;entries=new JSONArray();java.util.Arrays.fill(installed,false);}folder=-1;page(0);
     }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
         if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_DOWN){
@@ -313,17 +314,37 @@ final class DesktopHome extends FrameLayout {
         if(tab==1)line(results,folder>=0?groups[folder]:searchAll?"All apps":available?"Available to install":"Installed",19);
         
         ids.sort((a,b)->names[a].compareToIgnoreCase(names[b]));grid(results,ids,false);
+        if(tab==1 && folder<0 && (searchAll || !available)){
+            for(int i=0;i<entries.length();i++){
+                JSONObject entry=entries.optJSONObject(i);
+                if(entry==null)continue;
+                String name=entry.optString("name"),id=entry.optString("id");
+                if(!name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
+                TextView item=text(name,16);
+                item.setGravity(Gravity.CENTER_VERTICAL);item.setCompoundDrawablesWithIntrinsicBounds(R.drawable.bx_apps,0,0,0);
+                item.setCompoundDrawablePadding(dp(10));results.addView(item,new LinearLayout.LayoutParams(-1,dp(48)));
+                item.setOnClickListener(v->actions.window(id,""));
+            }
+        }
+    }
+    private String entryFor(String executable){
+        for(int i=0;i<entries.length();i++){
+            JSONObject entry=entries.optJSONObject(i);
+            if(entry!=null && executable.equals(entry.optString("executable")))return entry.optString("id");
+        }
+        return "";
     }
     void details(int i){
         if(!live||!loaded){status(live?"Reading Debian package list…":"Boot Debian to install or open apps");return;}
         android.app.AlertDialog.Builder d=new android.app.AlertDialog.Builder(ctx).setTitle(names[i]);
-        boolean window=i==2||i==4;
+        String entry=entryFor(binary[i]);
+        boolean window=!entry.isEmpty();
         if(!job.isEmpty()&&(!installed[i]||window&&!xready)){status(job+"…");return;}
         if(!installed[i]||window&&!xready)d.setTitle("Install "+names[i]+"?").setMessage("Authorize a Debian package check. Review the download and required disk space before installation.").setPositiveButton("Authorize & review",(a,b)->{
             installer=i;status("Updating APT lists…");actions.request("plan",String.valueOf(i),0);});
         else if(i<2)d.setMessage("Open in the interactive Debian terminal.").setPositiveButton("Open",(a,b)->actions.terminal(binary[i]));
-        else if(window)d.setPositiveButton("Open in X11",(a,b)->actions.window(binary[i],""));
-        else d.setMessage("Package installed. Desktop launch support is pending.");
+        else if(window)d.setPositiveButton("Open in X11",(a,b)->actions.window(entry,""));
+        else d.setMessage("Installed in Debian. Graphical entries appear in the Installed drawer.");
         Glass.show(d.setNegativeButton("Close",null));
     }
     private void files(){body.removeAllViews();line(body,"~/"+decode(path),18);actions.request("files",path,currentPage);}
@@ -355,7 +376,7 @@ final class DesktopHome extends FrameLayout {
         if(json.has("error")){status("Action stopped");Glass.show(new android.app.AlertDialog.Builder(ctx).setMessage(json.getString("error")).setPositiveButton("Close",null));return;}
         if(action.equals("apps")){
             JSONArray flags=json.getJSONArray("installed");for(int i=0;i<12;i++)installed[i]=flags.getInt(i)!=0;
-            loaded=true;xready=json.getInt("xready")!=0;renderApps();
+            entries=json.getJSONArray("entries");loaded=true;xready=json.getInt("xready")!=0;renderApps();
         }else if(action.equals("files")&&tab==2){
             body.removeAllViews();line(body,"~/"+decode(path),18);JSONArray files=json.getJSONArray("items");
             currentPage=json.getInt("page");
@@ -363,7 +384,7 @@ final class DesktopHome extends FrameLayout {
                 JSONArray f=files.getJSONArray(i);String part=f.getString(0);String target=path.isEmpty()?part:path+"2f"+part;
                 boolean dir=f.getInt(1)!=0;TextView v=text((dir?"▸    ":"·    ")+decode(part),17);
                 v.setPadding(dp(14),0,dp(10),0);body.addView(v,new LinearLayout.LayoutParams(-1,dp(48)));
-                v.setOnClickListener(w->{if(dir){path=target;currentPage=0;files();}else if(!installed[2]||!xready)details(2);else actions.window("mousepad",target);});
+                v.setOnClickListener(w->{if(dir){path=target;currentPage=0;files();}else if(!installed[2]||!xready)details(2);else if(!entryFor("mousepad").isEmpty())actions.window(entryFor("mousepad"),target);else status("No desktop editor entry available");});
             }
             if(files.length()==0)line(body,"Empty folder",15);
             LinearLayout nav=new LinearLayout(ctx);body.addView(nav);

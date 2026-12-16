@@ -109,7 +109,7 @@ async function boot(cpus,online,gb,previous,apt=false){
  if(apt){
   send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
   send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
-  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base xterm mousepad nano vim && hello && echo APT_'PASS' || echo APT_'FAIL'");
+  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base xterm mousepad nano vim wmctrl openbox python3-gi dbus-daemon x11-utils && hello && echo APT_'PASS' || echo APT_'FAIL'");
   await until(/\nAPT_(PASS|FAIL)\n/,2100);
   console.log(screen.slice(-1600));
   assert.ok(screen.includes('\nAPT_PASS\n'));

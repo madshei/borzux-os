@@ -1,7 +1,27 @@
 # A private X server per Debian session. Its root framebuffer is presented to
 # Android, while each application remains a separate, unprivileged X11 client.
 our ($xdir,$xserver,$xpainter,$xdisplay,$xheight);
-our %xchildren;
+our ($xwm,$xbus);
+sub entry_command {
+    return ('/usr/bin/python3','-c',<<'PYTHON');
+BORZUX_GIO_SOURCE
+PYTHON
+}
+sub desktop_entries {
+    return [] unless -x '/usr/bin/python3';
+    open my $reader,'-|',entry_command(),'list' or die "Desktop inventory unavailable";
+    local $/;my $json=<$reader>;return [] unless close $reader;
+    return JSON::PP->new->decode($json);
+}
+sub window_list {
+    open my $reader,'-|','wmctrl','-l' or die "Window manager unavailable";
+    my @windows;
+    while(<$reader>){
+        push @windows,{id=>$1,title=>$2} if /^(0x[0-9a-f]+)\s+-?\d+\s+\S+\s*(.*?)\s*$/i;
+    }
+    close $reader or die "Window inventory unavailable";
+    return \@windows;
+}
 sub x_spawn {
     my $pid=fork();die "Cannot fork X11 process" unless defined $pid;
     if(!$pid){exec @_ or POSIX::_exit(127)}
@@ -32,80 +52,62 @@ sub x_paint {
     }
 }
 sub x_stop {
-    for my $pid ($xpainter, values %xchildren, $xserver){
+    for my $pid ($xpainter, $xwm,$xbus, $xserver){
         next unless $pid && waitpid($pid,1)==0;kill 'TERM',$pid;
     }
-    %xchildren=();undef $xpainter;undef $xserver;undef $xdir;
+    undef $xwm;undef $xbus;undef $xpainter;undef $xserver;undef $xdir;
 }
 sub x_start {
     my ($height)=@_;
-    if(x_alive($xserver)&&x_alive($xpainter)){return}
+    if(x_alive($xserver)&&x_alive($xpainter)&&x_alive($xwm)&&x_alive($xbus)){return}
     x_stop();
     require File::Temp;require POSIX;
     $xdir=File::Temp->newdir('/tmp/borzux-windows-XXXXXXXX');
     $xheight=$height;
-    my ($num)=grep {!-e "/tmp/.X$_-lock" && !-S "/tmp/.X11-unix/X$_"} 85..115;
-    die "No free X display" unless defined $num;
-    $xdisplay=":$num";
+    my $num=85;
+    $xdisplay=$ENV{DISPLAY};
+    die "Invalid session environment" unless defined $xdisplay && $xdisplay eq ":$num" && -d $ENV{BX_SESSION_DIR};
     open my $random,'<:raw','/dev/urandom' or die "No randomness";
     read($random,my $key,16)==16 or die "No X cookie";close $random;
-    local $ENV{XAUTHORITY}="$xdir/auth";
+    local $ENV{XAUTHORITY}="$ENV{BX_SESSION_DIR}/auth";
     open my $auth,'|-','xauth','-q','-f',$ENV{XAUTHORITY} or die "xauth unavailable";
     print $auth "add $xdisplay . ",unpack('H*',$key),"\n";close $auth or die "X authorization failed";
-    $xserver=x_spawn('Xvfb',$xdisplay,'-screen','0',"480x${height}x24",'-nolisten','tcp','-auth',$ENV{XAUTHORITY},'-fbdir',"$xdir");
+    $xserver=x_spawn('Xvfb',$xdisplay,'-screen','0',"480x${height}x24",'-noreset','-nolisten','tcp','-auth',$ENV{XAUTHORITY},'-fbdir',"$xdir");
     local $ENV{DISPLAY}=$xdisplay;
     for(1..60){
         if(-e "$xdir/Xvfb_screen0" && -S "/tmp/.X11-unix/X$num" && system('xdotool','getdisplaygeometry')==0){
             $xpainter=fork();die "Cannot start display renderer" unless defined $xpainter;
             if(!$xpainter){x_paint("$xdir/Xvfb_screen0",$height);POSIX::_exit(1)}
-            return;
+            $xbus=x_spawn('dbus-daemon','--session','--nofork','--nopidfile',"--address=$ENV{DBUS_SESSION_BUS_ADDRESS}");
+            $xwm=x_spawn('openbox','--sm-disable');
+            for(1..80){
+                return if -S "$ENV{BX_SESSION_DIR}/bus" && system('wmctrl','-m')==0;
+                select undef,undef,undef,.1;
+            }
+            x_stop();die "Session services unavailable";
         }
         last unless x_alive($xserver);select undef,undef,undef,.08;
     }
     x_stop();die "Xvfb failed to start";
 }
-sub x_id {
-    my ($app)=@_;my $pid=$xchildren{$app} or return;
-    open my $ids,'-|','xdotool','search','--onlyvisible','--pid',"$pid" or return;
-    my @ids=grep {/^\d+$/} <$ids>;close $ids;
-    if(!@ids){
-        my $class=$app eq 'xterm'?'^XTerm$':'^Mousepad$';
-        open my $fallback,'-|','xdotool','search','--onlyvisible','--class',$class or return;
-        @ids=grep {/^\d+$/} <$fallback>;close $fallback;
-    }
-    chomp @ids;return $ids[-1];
-}
 sub x_command {
     my ($op,$hex,$page)=@_;
     my $arg=pack('H*',$hex);
     if($op eq 'xlaunch'){
-        my ($app,$file)=split /\x00/,$arg,2;
-        die "Unsupported X11 client" unless $app eq 'mousepad'||$app eq 'xterm';
-        die "Invalid display height" unless $page>=800&&$page<=1120;
-        die "Install $app first" unless -x "/usr/bin/$app";
-        my @args=$app eq 'mousepad'?('--disable-server'):();
-        if(defined $file && length $file){
-            die "Unsupported document" unless $app eq 'mousepad';
-            my $path=home_target($file);die "Select a readable text file up to 1 MiB" unless -f $path && -r $path && -s $path<=1048576 && (-z $path || -T $path);
-            push @args,$path;
+        my ($entry,$file)=split /\x00/,$arg,2;
+        die "Invalid display height" unless $page>=800 && $page<=1120;
+        x_start($page);
+        my @cmd=(entry_command(),'launch','--',$entry);
+        if(defined $file){
+            my $path=home_target($file);
+            die "Document unavailable" unless -f $path && -r $path;
+            push @cmd,$path;
         }
-        x_start($page);local $ENV{DISPLAY}=$xdisplay;local $ENV{XAUTHORITY}="$xdir/auth";
-        if(!x_alive($xchildren{$app})){
-            $xchildren{$app}=x_spawn("/usr/bin/$app",@args);
-        }elsif(@args>1){
-            die "Close the current Mousepad window before opening another document";
-        }
-        for(1..70){
-            if(my $win=x_id($app)){
-                system('xdotool','windowsize',$win,480,$xheight,'windowmove',$win,0,0,'windowraise',$win,'windowfocus',$win)==0 or die "Cannot focus window";
-                return {window=>$app};
-            }
-            last unless x_alive($xchildren{$app});select undef,undef,undef,.1;
-        }
-        die "$app did not open a window";
+        system(@cmd)==0 or die "Desktop entry launch failed";
+        return {launched=>1};
     }
-    die "No active X11 session" unless $xdir&&$xserver;
-    local $ENV{DISPLAY}=$xdisplay;local $ENV{XAUTHORITY}="$xdir/auth";
+    return {windows=>[]} if $op eq 'xlist' && !$xserver;
+    die "No active X11 session" unless $xserver;
     if($op eq 'xtap'){
         die "Invalid location" unless $arg=~/^(\d+),(\d+)$/ && $1<480 && $2<$xheight;
         system('xdotool','mousemove',$1,$2,'click','1')==0 or die "Pointer unavailable";
@@ -117,12 +119,13 @@ sub x_command {
             system('xdotool',@op)==0 or die "Keyboard unavailable";
         }
     }elsif($op eq 'xclose'){
-        die "Unknown window" unless exists $xchildren{$arg};
-        my $win=x_id($arg);system('xdotool','windowclose',$win) if $win;
+        die "Unknown window" unless grep {$_->{id} eq $arg} @{window_list()};
+        system('wmctrl','-ic',$arg)==0 or die "Window close request failed";
+    }elsif($op eq 'xfocus'){
+        die "Unknown window" unless grep {$_->{id} eq $arg} @{window_list()};
+        system('wmctrl','-ia',$arg)==0 or die "Window activation failed";
     }
-    my @open=sort grep {x_alive($xchildren{$_})} keys %xchildren;
-    x_stop() unless @open;
-    return {windows=>\@open};
+    return {windows=>window_list()};
 }
 
 1;

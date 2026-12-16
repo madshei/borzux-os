@@ -1,4 +1,4 @@
-name: Borzux Native 0.3 RC2
+name: Borzux Native 0.3 RC3
 on:
   push:
     branches: [v0.3.0-final]
@@ -41,6 +41,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Test XDG entry discovery and launch
+        run: /usr/bin/python3 tests/test_entries.py
       - name: Prepare desktop artwork tools
         run: |
           python3 -m pip install --only-binary=:all: Pillow==11.3.0 numpy==2.2.6
@@ -91,13 +93,13 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-030-RC2.apk
-          python3 runtime/verify.py Borzux-Native-030-RC2.apk
-          sha256sum Borzux-Native-030-RC2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-030-RC3.apk
+          python3 runtime/verify.py Borzux-Native-030-RC3.apk
+          sha256sum Borzux-Native-030-RC3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-030-RC2
-          path: native-dev1/Borzux-Native-030-RC2.apk
+          name: Borzux-Native-030-RC3
+          path: native-dev1/Borzux-Native-030-RC3.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |

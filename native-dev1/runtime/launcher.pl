@@ -49,6 +49,15 @@ sub apt_output {
     }
     my $ok=close $reader;return ($ok,$out);
 }
+sub package_states {
+    my @names=@_;
+    open my $f,'-|','dpkg-query','-W','-f=${Package}\t${Status}\n','--',@names or die "Package database unavailable";
+    my %state;
+    while(<$f>){chomp;my ($name,$status)=split /\t/,$_,2;$state{$name}=$status}
+    close $f;
+    die "Package query failed" if $? && $? != 256;
+    return %state;
+}
 sub launcher_result {
     require JSON::PP;
     my ($action,$arg,$page)=@_;
@@ -57,11 +66,14 @@ sub launcher_result {
     eval {
         if($action eq 'progress'){
             if(defined $desktop_log_dir && open my $f,'<',"$desktop_log_dir/log"){local $/;$result->{log}=<$f>}
-        }elsif($action eq 'metrics'){$result=guest_metrics()}elsif($action=~/^x(?:launch|tap|key|close|list)$/){
+        }elsif($action eq 'metrics'){$result=guest_metrics()}elsif($action=~/^x(?:launch|tap|key|close|focus|list)$/){
             $result=x_command($action,$arg,$page);
         }elsif($action eq 'apps'){
-            $result->{installed}=[map {-x "/usr/bin/$_"?1:0} @exe];
-            $result->{xready}=(-x '/usr/bin/Xvfb' && -x '/usr/bin/xauth' && -x '/usr/bin/xdotool' && -x '/usr/bin/xcalc')?1:0;
+            my %state=package_states(@pkg);
+            $result->{installed}=[map {($state{$_}//'') eq 'install ok installed'?1:0} @pkg];
+            $result->{states}=[map {$state{$_}//'unknown'} @pkg];
+            $result->{entries}=desktop_entries();
+            $result->{xready}=(grep {!-x "/usr/bin/$_"} qw(Xvfb xauth xdotool wmctrl openbox dbus-daemon))?0:1;
         }elsif($action eq 'files'){
             my $dir=home_target($arg);
             opendir my $dh,$dir or die "Folder unavailable";
@@ -82,7 +94,7 @@ sub launcher_result {
             }
             die "Invalid package" unless defined $arg && $arg=~/^\d+$/ && $arg<@pkg;
             my @want=($pkg[$arg]);
-            push @want,qw(xvfb xauth xdotool x11-apps xfonts-base) if $exe[$arg]=~/^(xterm|mousepad)$/;
+            push @want,qw(xvfb xauth xdotool x11-apps xfonts-base openbox wmctrl python3-gi dbus-daemon) if $arg>=2;
             local $ENV{LC_ALL}='C';
             if($action eq 'plan'){
                 print "Updating Debian package lists...\n";
@@ -99,6 +111,8 @@ sub launcher_result {
                 my ($ok,$out)=apt_output(qw(sudo -n apt-get -o APT::Status-Fd=1 -y --no-install-recommends install),@want);
                 return {authorize=>1} if !$ok && $out=~/password is required/i;
                 die "Installation stopped: ".substr($out,-300) unless $ok;
+                my %state=package_states(@want);
+                die "Package configuration incomplete" if grep {($state{$_}//'') ne 'install ok installed'} @want;
                 $result->{done}=1;
             }
         }else{die "Unknown action"}
@@ -122,7 +136,7 @@ sub desktop_worker {
         select undef,undef,undef,0.65;
         open my $reader,'-|','dd',"if=$disk",'iflag=direct','bs=4096',"skip=$base",'count=1','status=none' or die "control disk: $!";
         my $line=<$reader>//'';close $reader;
-        next unless $line=~/^(\d+) (apps|files|plan|install|progress|metrics|xlaunch|xtap|xkey|xclose|xlist) ([a-f0-9]+|-) (\d+)\n/;
+        next unless $line=~/^(\d+) (apps|files|plan|install|progress|metrics|xlaunch|xtap|xkey|xclose|xfocus|xlist) ([a-f0-9]+|-) (\d+)\n/;
         my ($id,$op,$arg,$page)=($1,$2,$3,$4);
         next if $id==$last || ($op=~/^(plan|install)$/?1:0)!=$slot;
         $last=$id;
