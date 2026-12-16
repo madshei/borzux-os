@@ -33,13 +33,30 @@ final class DesktopHome extends FrameLayout {
     private String path="",query="",session="";
     private EditText search;
     private LinearLayout results;
-    private static final String[] names={"Nano","Vim","Mousepad","Terminator","XTerm","Firefox","Chromium","Audacious","VLC","mpv","Thunar","Xarchiver"};
-    private static final String[] binary={"nano","vim","mousepad","terminator","xterm","firefox-esr","chromium","audacious","vlc","mpv","thunar","xarchiver"};
+    private String[] names,binary,groups;
+    private int[] group;
+    private boolean[] graphical;
+    private void loadCatalog(){
+        List<String> labels=new ArrayList<>(),executables=new ArrayList<>(),categories=new ArrayList<>();
+        List<Integer> categoryIds=new ArrayList<>();List<Boolean> gui=new ArrayList<>();
+        try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(
+                ctx.getAssets().open("apps.tsv"),java.nio.charset.StandardCharsets.UTF_8))){
+            String line;
+            for(String category:new String[]{"Editors","Tools","Browsers","Media"})categories.add(category);
+            while((line=reader.readLine())!=null){
+                String[] parts=line.split("\t");
+                labels.add(parts[0]);executables.add(parts[2]);gui.add(parts[6].equals("gui"));
+                if(!categories.contains(parts[5]))categories.add(parts[5]);
+                categoryIds.add(categories.indexOf(parts[5]));
+            }
+        }catch(java.io.IOException e){throw new IllegalStateException("Debian catalog unavailable",e);}
+        names=labels.toArray(new String[0]);binary=executables.toArray(new String[0]);groups=categories.toArray(new String[0]);
+        group=new int[names.length];graphical=new boolean[names.length];installed=new boolean[names.length];
+        for(int i=0;i<names.length;i++){group[i]=categoryIds.get(i);graphical[i]=gui.get(i);}
+    }
     private static final int[] icons = {R.drawable.bx_nano, R.drawable.bx_vim, R.drawable.bx_mousepad,
         R.drawable.bx_terminator, R.drawable.bx_xterm, R.drawable.bx_firefox, R.drawable.bx_chromium,
         R.drawable.bx_audacious, R.drawable.bx_vlc, R.drawable.bx_mpv, R.drawable.bx_files, R.drawable.bx_xarchiver};
-    private static final int[] group={0,0,0,1,1,2,2,3,3,3,1,1};
-    private static final String[] groups={"Editors","Tools","Browsers","Media"};
     private static final int[] colors={0xff497787,0xff40765a,0xff8069ac,0xff994e62,0xff42617e,0xffbd653d,
         0xff3f72a9,0xff925484,0xffb87533,0xff675c9c,0xff56868b,0xff8a6944};
     private static final int[] navIcons={R.drawable.bx_home,R.drawable.bx_apps,R.drawable.bx_files,R.drawable.bx_terminal};
@@ -99,7 +116,7 @@ final class DesktopHome extends FrameLayout {
             .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));}
     }
     DesktopHome(MainActivity c,Actions cb){
-        super(c);ctx=c;actions=cb;prefs=c.getPreferences(Context.MODE_PRIVATE);
+        super(c);ctx=c;loadCatalog();actions=cb;prefs=c.getPreferences(Context.MODE_PRIVATE);
         addView(new Sky(c),new LayoutParams(-1,-1));
         backdrop=new ImageView(c);backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);addView(backdrop,new LayoutParams(-1,-1));wallpaper();
         View shade=new View(c);
@@ -158,10 +175,10 @@ final class DesktopHome extends FrameLayout {
         return icon;
     }
     private ImageView badge(int id,boolean small){
-        ImageView icon=glyph(icons[id]);
+        ImageView icon=glyph(id<icons.length?icons[id]:R.drawable.bx_apps);
         int official=getResources().getIdentifier("upstream_"+id,"drawable",ctx.getPackageName());
         if(official!=0){icon.setImageResource(official);return icon;}int pad=dp(small?3:12);
-        icon.setPadding(pad,pad,pad,pad);icon.setBackground(pane(colors[id],30));
+        icon.setPadding(pad,pad,pad,pad);icon.setBackground(pane(colors[id%colors.length],30));
         return icon;
     }
     // A non-scrolling grid sizes itself from its actual viewport, including split-screen.
@@ -194,7 +211,7 @@ final class DesktopHome extends FrameLayout {
             if(folders){
                 GridLayout preview=new GridLayout(ctx);preview.setColumnCount(2);
                 preview.setPadding(dp(7),dp(7),0,0);preview.setBackground(pane(0xe3333541,30));
-                for(int k=0;k<group.length;k++)if(group[k]==id){
+                for(int k=0;k<group.length;k++)if(group[k]==id && preview.getChildCount()<4){
                     GridLayout.LayoutParams cell=new GridLayout.LayoutParams();
                     cell.width=dp(18);cell.height=dp(18);cell.setMargins(0,0,dp(1),dp(1));
                     preview.addView(badge(k,true),cell);
@@ -217,10 +234,11 @@ final class DesktopHome extends FrameLayout {
             });
         }
     }
+    private ScrollView folderScroll(View contents){ScrollView view=new ScrollView(ctx);view.addView(contents);return view;}
     private void openFolder(int id){
         LinearLayout box=column();box.setPadding(dp(14),dp(12),dp(14),dp(12));
         GridLayout apps=new GridLayout(ctx);apps.setColumnCount(3);box.addView(apps);
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(ctx).setTitle(groups[id]).setView(box)
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(ctx).setTitle(groups[id]).setView(folderScroll(box))
             .setNegativeButton("Close",null).create();
         for(int k=0;k<group.length;k++)if(group[k]==id){
             final int app=k;LinearLayout cell=column();cell.setGravity(Gravity.CENTER);cell.addView(badge(k,false),new LinearLayout.LayoutParams(dp(51),dp(51)));
@@ -289,7 +307,7 @@ final class DesktopHome extends FrameLayout {
             dock.removeAllViews();dock.addView(shortcuts(true),new LinearLayout.LayoutParams(-1,-2));
             TextClock date=new TextClock(ctx);date.setFormat24Hour("EEE, MMM d");date.setFormat12Hour("EEE, MMM d");
             date.setTextColor(-1);date.setTextSize(30);body.addView(date);line(body,session,15);
-            body.addView(shortcuts(false));grid(body,Arrays.asList(0,1,2,3),true);
+            body.addView(shortcuts(false));List<Integer> folders=new ArrayList<>();for(int i=0;i<groups.length;i++)folders.add(i);grid(body,folders,true);
             if(live){results=column();body.addView(results);if(loaded)renderApps();actions.request("apps","",0);}
         }else if(id==1){
             chip(drawerHeader,"Close apps ×",()->actions.visit("Desktop"));
@@ -338,12 +356,12 @@ final class DesktopHome extends FrameLayout {
         if(!live||!loaded){status(live?"Reading Debian package list…":"Boot Debian to install or open apps");return;}
         android.app.AlertDialog.Builder d=new android.app.AlertDialog.Builder(ctx).setTitle(names[i]);
         String entry=entryFor(binary[i]);
-        boolean window=!entry.isEmpty();
+        boolean window=graphical[i];
         if(!job.isEmpty()&&(!installed[i]||window&&!xready)){status(job+"…");return;}
         if(!installed[i]||window&&!xready)d.setTitle("Install "+names[i]+"?").setMessage("Authorize a Debian package check. Review the download and required disk space before installation.").setPositiveButton("Authorize & review",(a,b)->{
             installer=i;status("Updating APT lists…");actions.request("plan",String.valueOf(i),0);});
-        else if(i<2)d.setMessage("Open in the interactive Debian terminal.").setPositiveButton("Open",(a,b)->actions.terminal(binary[i]));
-        else if(window)d.setPositiveButton("Open in X11",(a,b)->actions.window(entry,""));
+        else if(!graphical[i])d.setMessage("Open in the interactive Debian terminal.").setPositiveButton("Open",(a,b)->actions.terminal(binary[i]));
+        else if(!entry.isEmpty())d.setPositiveButton("Open in X11",(a,b)->actions.window(entry,""));
         else d.setMessage("Installed in Debian. Graphical entries appear in the Installed drawer.");
         Glass.show(d.setNegativeButton("Close",null));
     }
@@ -375,7 +393,7 @@ final class DesktopHome extends FrameLayout {
         }
         if(json.has("error")){status("Action stopped");Glass.show(new android.app.AlertDialog.Builder(ctx).setMessage(json.getString("error")).setPositiveButton("Close",null));return;}
         if(action.equals("apps")){
-            JSONArray flags=json.getJSONArray("installed");for(int i=0;i<12;i++)installed[i]=flags.getInt(i)!=0;
+            JSONArray flags=json.getJSONArray("installed");for(int i=0;i<installed.length;i++)installed[i]=flags.getInt(i)!=0;
             entries=json.getJSONArray("entries");loaded=true;xready=json.getInt("xready")!=0;renderApps();
         }else if(action.equals("files")&&tab==2){
             body.removeAllViews();line(body,"~/"+decode(path),18);JSONArray files=json.getJSONArray("items");

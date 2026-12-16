@@ -30,3 +30,10 @@ android {
     packaging { jniLibs { useLegacyPackaging true } }
 }
 dependencies { implementation 'com.caoccao.javet:javet-node-android:6.0.2' }
+
+def catalogAssets = tasks.register('prepareCatalog', Sync) {
+    from(rootProject.file('runtime/apps.tsv'))
+    into(layout.buildDirectory.dir('generated/catalog'))
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/catalog'))
+tasks.named('preBuild').configure { dependsOn(catalogAssets) }

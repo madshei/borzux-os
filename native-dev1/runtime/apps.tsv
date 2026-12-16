@@ -1,12 +1,117 @@
-Nano	nano	nano	#2971b9	editor
-Vim	vim	vim	#18785a	V
-Mousepad	mousepad	mousepad	#7e55b3	editor
-Terminator	terminator	terminator	#b73759	>_
-XTerm	xterm	xterm	#3c597e	$_
-Firefox	firefox-esr	firefox-esr	#d35720	globe
-Chromium	chromium	chromium	#2269cb	globe
-Audacious	audacious	audacious	#9d387e	music
-VLC	vlc	vlc	#cf6016	cone
-mpv	mpv	mpv	#7345ae	play
-Thunar	thunar	thunar	#116a8a	folder
-Xarchiver	xarchiver	xarchiver	#935623	zip
+Nano	nano	nano	#2971b9	editor	Editors	cli
+Vim	vim	vim	#18785a	V	Editors	cli
+Mousepad	mousepad	mousepad	#7e55b3	editor	Editors	gui
+Terminator	terminator	terminator	#b73759	>_	Tools	gui
+XTerm	xterm	xterm	#3c597e	$_	Tools	gui
+Firefox	firefox-esr	firefox-esr	#d35720	globe	Browsers	gui
+Chromium	chromium	chromium	#2269cb	globe	Browsers	gui
+Audacious	audacious	audacious	#9d387e	music	Media	gui
+VLC	vlc	vlc	#cf6016	cone	Media	gui
+mpv	mpv	mpv	#7345ae	play	Media	gui
+Thunar	thunar	thunar	#116a8a	folder	Tools	gui
+Xarchiver	xarchiver	xarchiver	#935623	zip	Tools	gui
+Falkon	falkon	falkon	#574676	folder	Internet	gui
+Thunderbird	thunderbird	thunderbird	#574676	folder	Internet	gui
+Filezilla	filezilla	filezilla	#574676	folder	Internet	gui
+Transmission	transmission-gtk	transmission-gtk	#574676	folder	Internet	gui
+Qbittorrent	qbittorrent	qbittorrent	#574676	folder	Internet	gui
+Epiphany Browser	epiphany-browser	epiphany-browser	#574676	folder	Internet	gui
+LibreOffice Writer	libreoffice-writer	libreoffice-writer	#574676	folder	Office	gui
+LibreOffice Calc	libreoffice-calc	libreoffice-calc	#574676	folder	Office	gui
+LibreOffice Impress	libreoffice-impress	libreoffice-impress	#574676	folder	Office	gui
+LibreOffice Draw	libreoffice-draw	libreoffice-draw	#574676	folder	Office	gui
+LibreOffice Base	libreoffice-base	libreoffice-base	#574676	folder	Office	gui
+LibreOffice Math	libreoffice-math	libreoffice-math	#574676	folder	Office	gui
+Abiword	abiword	abiword	#574676	folder	Office	gui
+Gnumeric	gnumeric	gnumeric	#574676	folder	Office	gui
+Evince	evince	evince	#574676	folder	Office	gui
+Okular	okular	okular	#574676	folder	Office	gui
+Xournal++	xournalpp	xournalpp	#574676	folder	Office	gui
+Atril	atril	atril	#574676	folder	Office	gui
+GIMP	gimp	gimp	#574676	folder	Graphics	gui
+Krita	krita	krita	#574676	folder	Graphics	gui
+Inkscape	inkscape	inkscape	#574676	folder	Graphics	gui
+Blender	blender	blender	#574676	folder	Graphics	gui
+Darktable	darktable	darktable	#574676	folder	Graphics	gui
+Rawtherapee	rawtherapee	rawtherapee	#574676	folder	Graphics	gui
+Ristretto	ristretto	ristretto	#574676	folder	Graphics	gui
+Imagemagick	imagemagick	convert	#574676	folder	Graphics	cli
+Scribus	scribus	scribus	#574676	folder	Graphics	gui
+Drawing	drawing	drawing	#574676	folder	Graphics	gui
+Geany	geany	geany	#574676	folder	Development	gui
+Kate	kate	kate	#574676	folder	Development	gui
+Gedit	gedit	gedit	#574676	folder	Development	gui
+Neovim	neovim	nvim	#574676	folder	Development	cli
+Emacs	emacs-gtk	emacs-gtk	#574676	folder	Development	gui
+Python 3	python3	python3	#574676	folder	Development	cli
+IDLE	idle	idle	#574676	folder	Development	gui
+Git	git	git	#574676	folder	Development	cli
+Node.js	nodejs	nodejs	#574676	folder	Development	cli
+GCC	gcc	gcc	#574676	folder	Development	cli
+Rust	rustc	rustc	#574676	folder	Development	cli
+CMake	cmake	cmake	#574676	folder	Development	cli
+Tilix	tilix	tilix	#574676	folder	Terminals	gui
+Konsole	konsole	konsole	#574676	folder	Terminals	gui
+Qterminal	qterminal	qterminal	#574676	folder	Terminals	gui
+Xfce Terminal	xfce4-terminal	xfce4-terminal	#574676	folder	Terminals	gui
+Lxterminal	lxterminal	lxterminal	#574676	folder	Terminals	gui
+Tmux	tmux	tmux	#574676	folder	Terminals	cli
+Audacity	audacity	audacity	#574676	folder	Multimedia	gui
+Rhythmbox	rhythmbox	rhythmbox	#574676	folder	Multimedia	gui
+Clementine	clementine	clementine	#574676	folder	Multimedia	gui
+Shotcut	shotcut	shotcut	#574676	folder	Multimedia	gui
+Kdenlive	kdenlive	kdenlive	#574676	folder	Multimedia	gui
+HandBrake	handbrake	handbrake	#574676	folder	Multimedia	gui
+Ffmpeg	ffmpeg	ffmpeg	#574676	folder	Multimedia	cli
+Smplayer	smplayer	smplayer	#574676	folder	Multimedia	gui
+Parole	parole	parole	#574676	folder	Multimedia	gui
+Dolphin	dolphin	dolphin	#574676	folder	Files	gui
+Pcmanfm	pcmanfm	pcmanfm	#574676	folder	Files	gui
+Nemo	nemo	nemo	#574676	folder	Files	gui
+Caja	caja	caja	#574676	folder	Files	gui
+Mc	mc	mc	#574676	folder	Files	cli
+Ark	ark	ark	#574676	folder	Files	gui
+File Roller	file-roller	file-roller	#574676	folder	Files	gui
+Double Commander	doublecmd-gtk	doublecmd-gtk	#574676	folder	Files	gui
+Htop	htop	htop	#574676	folder	Utilities	cli
+Btop	btop	btop	#574676	folder	Utilities	cli
+Fastfetch	fastfetch	fastfetch	#574676	folder	Utilities	cli
+Gparted	gparted	gparted	#574676	folder	Utilities	gui
+Synaptic	synaptic	synaptic	#574676	folder	Utilities	gui
+Baobab	baobab	baobab	#574676	folder	Utilities	gui
+Hardinfo2	hardinfo2	hardinfo2	#574676	folder	Utilities	gui
+Ncdu	ncdu	ncdu	#574676	folder	Utilities	cli
+Bleachbit	bleachbit	bleachbit	#574676	folder	Utilities	gui
+Xfce4 Taskmanager	xfce4-taskmanager	xfce4-taskmanager	#574676	folder	Utilities	gui
+GNOME Disks	gnome-disk-utility	gnome-disk-utility	#574676	folder	Utilities	gui
+Gnome System Monitor	gnome-system-monitor	gnome-system-monitor	#574676	folder	Utilities	gui
+Stellarium	stellarium	stellarium	#574676	folder	Education	gui
+Octave	octave	octave	#574676	folder	Education	gui
+R	r-base	R	#574676	folder	Education	cli
+Maxima	maxima	maxima	#574676	folder	Education	cli
+Gcompris Qt	gcompris-qt	gcompris-qt	#574676	folder	Education	gui
+Tux Paint	tuxpaint	tuxpaint	#574676	folder	Education	gui
+Kalzium	kalzium	kalzium	#574676	folder	Education	gui
+Kstars	kstars	kstars	#574676	folder	Education	gui
+Qalculate!	qalculate-gtk	qalculate-gtk	#574676	folder	Education	gui
+Gnuplot Qt	gnuplot-qt	gnuplot-qt	#574676	folder	Education	gui
+Wireshark	wireshark	wireshark	#574676	folder	Networking	gui
+Nmap	nmap	nmap	#574676	folder	Networking	cli
+OpenSSH Client	openssh-client	ssh	#574676	folder	Networking	cli
+Curl	curl	curl	#574676	folder	Networking	cli
+Wget	wget	wget	#574676	folder	Networking	cli
+Mtr Tiny	mtr-tiny	mtr	#574676	folder	Networking	cli
+Iperf3	iperf3	iperf3	#574676	folder	Networking	cli
+Tcpdump	tcpdump	tcpdump	#574676	folder	Networking	cli
+Keepassxc	keepassxc	keepassxc	#574676	folder	Networking	gui
+Remmina	remmina	remmina	#574676	folder	Networking	gui
+Supertux	supertux	supertux	#574676	folder	Games	gui
+Supertuxkart	supertuxkart	supertuxkart	#574676	folder	Games	gui
+Frozen Bubble	frozen-bubble	frozen-bubble	#574676	folder	Games	gui
+Gnome Chess	gnome-chess	gnome-chess	#574676	folder	Games	gui
+Gnome Mahjongg	gnome-mahjongg	gnome-mahjongg	#574676	folder	Games	gui
+Gnome Sudoku	gnome-sudoku	gnome-sudoku	#574676	folder	Games	gui
+Gnome Mines	gnome-mines	gnome-mines	#574676	folder	Games	gui
+Aisleriot	aisleriot	aisleriot	#574676	folder	Games	gui
+2048	gnome-2048	gnome-2048	#574676	folder	Games	gui
+Openttd	openttd	openttd	#574676	folder	Games	gui

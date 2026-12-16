@@ -22,3 +22,12 @@ Inspected RELEASE-GATES.md, Android workflow, app Gradle file, DesktopHome, Work
 | Later | Debian then Alpine, Arch, Fedora, Kali, Void, Ubuntu machines, distro adapters, system images, DE selection, independent kernel, audio and multi-VM | Future milestones |
 
 No new build, APK inspection or device result at baseline.
+
+## 2026-12-16 05:55 UTC · RC3 desktop foundation and package discovery
+
+Baseline journal d0ec978 pushed. Implementation [9690ce3](https://github.com/madshei/borzux-os/commit/9690ce3) pushed. Changes in runtime/{desktop-entries.py,desktop.py,windows.pl,launcher.pl,interactive.mjs,tasks.mjs,check*.mjs}, DesktopHome, MainActivity, app/build.gradle and android.yml. GIO enumerates desktop IDs and launches as the ordinary user, Openbox and wmctrl expose EWMH windows, and the terminal inherits the session environment. Xvfb uses a private authorization file, no TCP listener and no reset after the final window closes. Package inventory uses dpkg-query. The GUI has a generic icon fallback. Added a unit test covering user overrides, Hidden, NoDisplay, TryExec, unknown entry launch. Added a guest integration scenario for a previously unknown xmessage entry, Mousepad and XTerm, independent focus, input and close.
+
+Local PASS: /usr/bin/python3 native-dev1/tests/test_entries.py (Ran 1 test, OK), node --check native-dev1/runtime/check-windows.mjs, perl -c native-dev1/runtime/launcher.pl (syntax OK).
+[CI 58](https://github.com/madshei/borzux-os/actions/runs/49730084325) FAIL: Gradle could not fetch javet-node-android:6.0.2 POM; Maven Central returned HTTP 429 before Java compilation. Guest tests NOT RUN, no APK. A HEAD request to the same POM on the Google-hosted Central mirror returned HTTP 200. Configure that mirror only for com.caoccao.javet and retain the same pinned version.
+
+117 unique catalog package names validated against https://deb.debian.org/debian/dists/trixie/main/binary-arm64/Packages.xz. geogebra-classic absent, included gnuplot-qt. Availability includes architecture-independent packages; runtime compatibility untested. Android reads the same TSV as the guest build. Original framebuffer artwork still renders its 12 historical tiles. python3 native-dev1/runtime/desktop.py /tmp/bx-test-desktop.bin followed by perl -c returned syntax OK. Next: worker transactions, input and resource panels.

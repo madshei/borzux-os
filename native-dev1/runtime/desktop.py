@@ -4,10 +4,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import sys,math
 root=Path(__file__).parent
 apps=[row.split('\t') for row in (root/'apps.tsv').read_text().splitlines()]
-assert len(apps)==12 and len({a[1] for a in apps})==12
+assert len(apps)>=117 and len({a[1] for a in apps})==len(apps)
 import re
-assert all(re.fullmatch('[a-z0-9-]+',v) for app in apps for v in app[1:3])
-disk=bytearray((root/'desktop.pl').read_text().replace('__DATA__',(root/'shell.pl').read_text()+'\n'+(root/'launcher.pl').read_text()+'\n'+(root/'windows.pl').read_text()+'\n__DATA__').replace('BORZUX_GIO_SOURCE',(root/'desktop-entries.py').read_text()).replace('PACKAGES',' '.join(a[1] for a in apps)).replace('BINARIES',' '.join(a[2] for a in apps)).encode())
+assert all(re.fullmatch('[A-Za-z0-9.+-]+',v) for app in apps for v in app[1:3])
+disk=bytearray((root/'desktop.pl').read_text().replace('__DATA__',(root/'shell.pl').read_text()+'\n'+(root/'launcher.pl').read_text()+'\n'+(root/'windows.pl').read_text()+'\n__DATA__').replace('BORZUX_GIO_SOURCE',(root/'desktop-entries.py').read_text()).replace('PACKAGES',' '.join(a[1] for a in apps)).replace('GUI_FLAGS',' '.join('1' if a[6]=='gui' else '0' for a in apps)).replace('BINARIES',' '.join(a[2] for a in apps)).encode())
 archive=Path(sys.argv[2]).read_bytes() if len(sys.argv)>2 else b''
 disk.extend(len(archive).to_bytes(4,'little')+archive)
 def font(size,kind=''):
@@ -41,7 +41,7 @@ for page,title in enumerate(['System','Apps','Home files','Accounts','App detail
     if page==5:
         glass(im,(43,532,437,592),30,'#155ab0',.67,4)
     if page==1:
-        for j,(name,pkg,exe,color,kind) in enumerate(apps):
+        for j,(name,pkg,exe,color,kind) in enumerate(a[:5] for a in apps[:12]):
             x=84+104*(j%4)
             y=264+130*(j//4)
             glass(im,(x-32,y-32,x+32,y+32),20,color,.81,4,1.15)

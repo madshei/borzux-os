@@ -256,7 +256,7 @@ try{
    async function launcher(op,arg='',page=0){
     assert.ok(bx.task(op,arg,page));return reply(op);
    }
-   const apps=await launcher('apps');assert.equal(apps.installed.length,12);
+   const apps=await launcher('apps');assert.equal(apps.installed.length,readFileSync(new URL("./apps.tsv",import.meta.url),"utf8").trimEnd().split("\n").length);
    const files=await launcher('files');assert.ok(files.items.some(([name])=>Buffer.from(name,'hex').toString()==='README'));
    assert.ok((await launcher('files','2e2e')).error);
    if(turn===0){

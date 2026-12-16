@@ -93,8 +93,8 @@ sub launcher_result {
                 return {authorize=>1,retry=>1} unless $ok;
             }
             die "Invalid package" unless defined $arg && $arg=~/^\d+$/ && $arg<@pkg;
-            my @want=($pkg[$arg]);
-            push @want,qw(xvfb xauth xdotool x11-apps xfonts-base openbox wmctrl python3-gi dbus-daemon) if $arg>=2;
+            my @want=($pkg[$arg]);my @gui=qw(GUI_FLAGS);
+            push @want,qw(xvfb xauth xdotool x11-apps xfonts-base openbox wmctrl python3-gi dbus-daemon) if $gui[$arg];
             local $ENV{LC_ALL}='C';
             if($action eq 'plan'){
                 print "Updating Debian package lists...\n";
