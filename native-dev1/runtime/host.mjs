@@ -6,7 +6,7 @@ import {Kernel} from './js/core/kernel.ts';
 import {openSync,fstatSync,readSync,readFileSync,closeSync} from 'node:fs';
 import {TextDecoder} from 'node:util';
 import {openData} from './disk.mjs';
-import {lineDisplay} from './console.mjs';
+import {lineDisplay,nativePrompt} from './console.mjs';
 
 globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20,distro='debian'){
  requireDistro(distro);
@@ -19,8 +19,8 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
  function mark(name){stages.push(name+' @'+Math.round(performance.now()-zero)+'ms')}
  const W=WebAssembly;
  if(typeof W.Suspending!=='function'||typeof W.promising!=='function')throw Error('Missing JSPI');
- let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false,consoleIdle=false,consoleRaw='';
- const decoder=new TextDecoder(),screen=lineDisplay();
+ let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false,consoleRaw='';
+ const decoder=new TextDecoder(),screen=lineDisplay(),prompt=nativePrompt(distro);
  const tty=cols&&bootstrap?shellChannel(Math.min(240,Math.max(12,cols|0)),Math.min(140,Math.max(4,rows|0)),s=>setTimeout(()=>{if(!ended)vm.sendInput(s)},10)):null;
  const log=s=>screen.feed('\n[host] '+s+'\n');
  log('Node '+process.version+' / JSPI OK / '+memoryMiB+' MiB');
@@ -66,9 +66,9 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     if(tty)tty.feed(s);else screen.feed(s);tail=(tail+s).slice(-2048);
     if(!bootstrap){
      if(cols)consoleRaw+=s;
-     consoleIdle=/(?:⇒|#|\$)\s*$/.test(screen.currentLine());
+     prompt.feed(s);
     }
-    if(!ready&&(bootstrap?tail.includes('BORZUX_SESSION_READY'):consoleIdle)){ready=true;mark('session')}
+    if(!ready&&(bootstrap?tail.includes('BORZUX_SESSION_READY'):prompt.idle)){ready=true;mark('session')}
     if(tail.includes('kw-shutdown: /data is clean'))remounted=true;
     if(tail.includes('zsh-newuser-install')&&tail.includes('keys in parentheses ---')){
      tail='';setTimeout(()=>{if(!ended)vm.sendInput('0')},40);
@@ -92,7 +92,10 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    },
    devices(){return vm.devicesPresent()},
    info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
-   drain:tty?tty.drain:!bootstrap&&cols?()=>{const out=consoleRaw;consoleRaw='';return out}:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return tty?!!tty.idle:ready&&consoleIdle},send(s){if(!ended){tty?.sent();if(!tty)tail='';consoleIdle=false;vm.sendInput(s)}},
+   drain:tty?tty.drain:!bootstrap&&cols?()=>{const out=consoleRaw;consoleRaw='';return out}:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return tty?!!tty.idle:ready&&prompt.idle},
+   send(s){if(!ended){tty?.sent();if(!tty){tail='';prompt.sent(s)}vm.sendInput(s)}},
+   terminalReply(s){if(!ended&&typeof s==='string'&&s.length<=512&&/^(?:\x1b\[[?=>]?[0-9;]*[cRn]|\x1b\[[?0-9;]*\$y)+$/.test(s))vm.sendInput(s)},
+   requestPoweroff(){if(ended||!ready||!this.idle)return false;this.send('sync && sudo /usr/local/sbin/poweroff\r');return true},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},
    get failed(){return data.failed},
    sync(){if(ended||syncing)return;syncing=true;

@@ -22,7 +22,8 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private final ArrayBlockingQueue<String> input=new ArrayBlockingQueue<>(512);
     private final ArrayBlockingQueue<String[]> login=new ArrayBlockingQueue<>(16);
-    private final AtomicBoolean painting=new AtomicBoolean();
+    private final AtomicBoolean painting=new AtomicBoolean(),powerRequested=new AtomicBoolean();
+    private final ArrayBlockingQueue<String> terminalReplies=new ArrayBlockingQueue<>(64);
     private volatile boolean stopping,syncRequested,shellReady,atPrompt;
     private Thread worker;
     private NativeTerminal terminal;
@@ -67,6 +68,7 @@ public final class MainActivity extends Activity {
         if(!input.offer(s))Toast.makeText(this,"Input queue full",Toast.LENGTH_SHORT).show();
         else atPrompt=false;
     }
+    private void terminalReply(String s){if(worker!=null&&!stopping)terminalReplies.offer(s);}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         try(InputStream in=getAssets().open("distro-catalog.json")){ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1){if(bytes.size()+n>65536)throw new IOException("Catalog too large");bytes.write(buffer,0,n);}catalog=new JSONObject(new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){catalog=new JSONObject();}
@@ -88,7 +90,7 @@ public final class MainActivity extends Activity {
         resources=button(controls,"Settings",this::settings);button(controls,"Diag",this::diagnostics);
         status=text(distro.isEmpty()?"Install a distribution to begin":"Ready to boot "+distro,14);root.addView(status);
         usage=text("",12);root.addView(usage);
-        terminal=new NativeTerminal(this,this::type);
+        terminal=new NativeTerminal(this,this::type,this::terminalReply);
         root.addView(terminal,new LinearLayout.LayoutParams(-1,0,1));
         String[][] labels={{"ESC","/","-","HOME","↑","END","PGUP"},{"TAB","CTRL","ALT","←","↓","→","PGDN"}};
         String[][] codes={{"\033","/","-","\033[H","\033[A","\033[F","\033[5~"},{"\t","","","\033[D","\033[B","\033[C","\033[6~"}};
@@ -237,7 +239,7 @@ public final class MainActivity extends Activity {
             String[] parts=message.split(" · ");
             if(parts.length==4){
                 metrics=parts[2]+"  ·  "+parts[3];
-                try{double speed=Double.parseDouble(parts[3].replace(" MB/s",""));JSONObject e=catalog.optJSONObject(transferId);if(speed>0&&e!=null){long seconds=(long)Math.ceil(e.optLong("downloadBytes")*(1-transferValue/1000.0)/1000000.0/speed);metrics+="\\nETA "+(seconds>=60?seconds/60+"m "+seconds%60+"s":seconds+"s");}}catch(Exception ignored){}
+                try{double speed=Double.parseDouble(parts[3].replace(" MB/s",""));JSONObject e=catalog.optJSONObject(transferId);if(speed>0&&e!=null){long seconds=(long)Math.ceil(e.optLong("downloadBytes")*(1-transferValue/1000.0)/1000000.0/speed);metrics+="\nETA "+(seconds>=60?seconds/60+"m "+seconds%60+"s":seconds+"s");}}catch(Exception ignored){}
             }
         }else if(transferFinished&&transferValue==1000)metrics=label(transferId)+" is ready to boot";
         transferMetrics.setText(metrics);
@@ -358,7 +360,7 @@ public final class MainActivity extends Activity {
     private void power(){
         new AlertDialog.Builder(this).setTitle("Power off "+distro+"?").setMessage("Return to an empty shell prompt first. Wait for clean shutdown.")
             .setNegativeButton("Cancel",null).setNeutralButton("Sync",(d,w)->syncRequested=true)
-            .setPositiveButton("Power off",(d,w)->{if(worker!=null&&atPrompt&&input.isEmpty())type("sync && sudo /usr/local/sbin/poweroff\r");else Toast.makeText(this,"Return to the shell prompt",Toast.LENGTH_SHORT).show();}).show();
+            .setPositiveButton("Power off",(d,w)->{if(worker!=null&&!stopping)powerRequested.set(true);}).show();
     }
     private String script()throws IOException{
         try(BufferedReader in=new BufferedReader(new InputStreamReader(getAssets().open("host.cjs"),"UTF-8"))){
@@ -378,7 +380,7 @@ public final class MainActivity extends Activity {
         if(cpuCount>1&&memory<512){status.setText("SMP needs at least 512 MiB");return;}
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
         if(info.lowMemory||info.availMem-info.threshold<(memory+192L+48L*(cpuCount-1))*1048576){status.setText("Low Android memory; choose smaller preset");return;}
-        stopping=false;syncRequested=false;shellReady=false;atPrompt=false;input.clear();login.clear();
+        stopping=false;syncRequested=false;shellReady=false;atPrompt=false;input.clear();login.clear();terminalReplies.clear();powerRequested.set(false);
         columns=Math.max(16,terminal.getVisibleColumns());rows=Math.max(5,terminal.getVisibleRows());
         terminal.display("\033c");controls(true);phase="Staging";status.setText("Preparing local image…");
         worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
@@ -399,7 +401,13 @@ public final class MainActivity extends Activity {
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("borzuxSession.sync()").executeVoid();}
                         String[] answer=login.poll();if(answer!=null)node.getExecutor("bx.loginInput("+answer[0]+","+JSONObject.quote(answer[1])+")").executeBoolean();
+                        String reply=terminalReplies.poll();if(reply!=null)node.getExecutor("bx.terminalReply("+JSONObject.quote(reply)+")").executeVoid();
                         String s=input.poll();if(s!=null)node.getExecutor("borzuxSession.send("+JSONObject.quote(s)+")").executeVoid();
+                        if(powerRequested.getAndSet(false)){
+                            boolean accepted=input.isEmpty()&&node.getExecutor("bx.requestPoweroff()").executeBoolean();
+                            if(accepted){atPrompt=false;runOnUiThread(()->status.setText("Waiting for clean shutdown…"));}
+                            else runOnUiThread(()->Toast.makeText(this,"Finish the current command or press Ctrl+C to return to the shell prompt",Toast.LENGTH_LONG).show());
+                        }
                         node.await(V8AwaitMode.RunNoWait);long now=android.os.SystemClock.elapsedRealtime();
                         if(now>=next&&!painting.get()){
                             next=now+50;
@@ -427,7 +435,7 @@ public final class MainActivity extends Activity {
                 }finally{node.setStopping(true);}
             }
         }catch(Throwable e){result="Boot failed";report=e.getClass().getSimpleName()+" during "+phase;String msg=e.toString();runOnUiThread(()->{if(!isDestroyed())terminal.display("\n"+msg+"\n");});}
-        finally{String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
+        finally{String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();terminalReplies.clear();powerRequested.set(false);if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
     }
     @Override protected void onPause(){syncRequested=true;super.onPause();}
     @Override public void onBackPressed(){if(libraryOpen)closeLibrary();else if(worker!=null)power();else super.onBackPressed();}

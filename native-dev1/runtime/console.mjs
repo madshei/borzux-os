@@ -11,7 +11,7 @@ export function lineDisplay(){
      if(c==='\x07'||esc.endsWith('\x1b\\')||esc.length>2048)esc='';
      continue;
     }
-    if(esc==='\x1b[')continue;
+    if(esc==='\x1b['||/^\x1b[()*+\-./]$/.test(esc))continue;
     if(esc.startsWith('\x1b[')&&esc.length<64){
      if(!/[@-~]/.test(c))continue;
      const n=Math.min(4096,parseInt(esc.slice(2),10)||0);
@@ -32,4 +32,29 @@ export function lineDisplay(){
   }
  }
  return {feed,currentLine(){return row.join('')},drain(){if(!dirty)return '';dirty=false;return lines+row.join('')}};
+}
+
+/** Native console readiness is guest-only; host diagnostics and terminal reports
+ * must not invalidate an idle shell. A submitted command must produce a new
+ * prompt on a fresh line before the host may inject the poweroff command.
+ * Unsubmitted user input remains unsafe, even if its echo resembles a prompt.
+ */
+export function nativePrompt(distro){
+ let display=lineDisplay(),idle=false,awaitLine=false,editing=false;
+ const isPrompt=line=>distro==='alpine'
+   ? /^(?:~|\/).*\s⇒[ \t]*$/.test(line)
+   : /(?:#|\$)\s*$/.test(line);
+ return {
+  feed(s){
+   if(awaitLine&&/[\r\n]/.test(s))awaitLine=false;
+   display.feed(s);
+   idle=!editing&&!awaitLine&&isPrompt(display.currentLine());
+  },
+  sent(s){
+   idle=false;display=lineDisplay();awaitLine=true;
+   // Control-C and a submitted line end an edit; arbitrary keystrokes do not.
+   editing=!/[\r\n\x03]$/.test(s);
+  },
+  get idle(){return idle}
+ };
 }

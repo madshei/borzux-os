@@ -21,8 +21,8 @@ final class NativeTerminal extends EmulatorView {
     private final Consumer<String> send;
     private int font=13;
     private final ScaleGestureDetector scale;
-    NativeTerminal(Context ctx,Consumer<String> send){
-        this(ctx,new Session(send),send);
+    NativeTerminal(Context ctx,Consumer<String> send,Consumer<String> reply){
+        this(ctx,new Session(send,reply),send);
     }
     private NativeTerminal(Context ctx,Session session,Consumer<String> send){
         super(ctx,session,ctx.getResources().getDisplayMetrics());
@@ -48,7 +48,8 @@ final class NativeTerminal extends EmulatorView {
     }
     static final class Session extends TermSession {
         private final Consumer<String> send;
-        private boolean ctrl,alt;
+        private final Consumer<String> reply;
+        private boolean ctrl,alt,rendering;
         private Runnable changed;
         private void input(String value){
             if(value.isEmpty())return;
@@ -61,18 +62,19 @@ final class NativeTerminal extends EmulatorView {
             boolean consumed=ctrl||alt;ctrl=alt=false;
             send.accept(value);if(consumed&&changed!=null)changed.run();
         }
-        Session(Consumer<String> send){
-            this.send=send;setDefaultUTF8Mode(true);
+        Session(Consumer<String> send,Consumer<String> reply){
+            this.send=send;this.reply=reply;setDefaultUTF8Mode(true);
             setTermIn(new ByteArrayInputStream(new byte[0]));
             setTermOut(new ByteArrayOutputStream());
         }
         @Override public void write(byte[] bytes,int off,int len){
-            input(new String(bytes,off,len,StandardCharsets.UTF_8));
+            String value=new String(bytes,off,len,StandardCharsets.UTF_8);
+            if(rendering)reply.accept(value);else input(value);
         }
         void display(String chunk){
             if(!isRunning())return;
             byte[] data=chunk.getBytes(StandardCharsets.UTF_8);
-            appendToEmulator(data,0,data.length);notifyUpdate();
+            rendering=true;try{appendToEmulator(data,0,data.length);}finally{rendering=false;}notifyUpdate();
         }
     }
     Runnable modifierChanged;
