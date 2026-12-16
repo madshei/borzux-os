@@ -7,7 +7,7 @@ apps=[row.split('\t') for row in (root/'apps.tsv').read_text().splitlines()]
 assert len(apps)>=117 and len({a[1] for a in apps})==len(apps)
 import re
 assert all(re.fullmatch('[A-Za-z0-9.+-]+',v) for app in apps for v in app[1:3])
-disk=bytearray((root/'desktop.pl').read_text().replace('__DATA__',(root/'shell.pl').read_text()+'\n'+(root/'launcher.pl').read_text()+'\n'+(root/'windows.pl').read_text()+'\n__DATA__').replace('BORZUX_GIO_SOURCE',(root/'desktop-entries.py').read_text()).replace('PACKAGES',' '.join(a[1] for a in apps)).replace('GUI_FLAGS',' '.join('1' if a[6]=='gui' else '0' for a in apps)).replace('BINARIES',' '.join(a[2] for a in apps)).encode())
+disk=bytearray((root/'desktop.pl').read_text().replace('__DATA__',(root/'shell.pl').read_text()+'\n'+(root/'transactions.pl').read_text()+'\n'+(root/'launcher.pl').read_text()+'\n'+(root/'windows.pl').read_text()+'\n__DATA__').replace('BORZUX_GIO_SOURCE',(root/'desktop-entries.py').read_text()).replace('PACKAGES',' '.join(a[1] for a in apps)).replace('GUI_FLAGS',' '.join('1' if a[6]=='gui' else '0' for a in apps)).replace('BINARIES',' '.join(a[2] for a in apps)).encode())
 archive=Path(sys.argv[2]).read_bytes() if len(sys.argv)>2 else b''
 disk.extend(len(archive).to_bytes(4,'little')+archive)
 def font(size,kind=''):

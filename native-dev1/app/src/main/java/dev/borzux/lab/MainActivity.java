@@ -40,6 +40,7 @@ public final class MainActivity extends Activity {
     }
     private void windowCommand(String op,String arg,int page){
         if(!shellReady||windowQueue.size()>=16){Toast.makeText(this,"Window input busy",Toast.LENGTH_SHORT).show();return;}
+        if(arg.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>1800){Toast.makeText(this,"Input is too long for one operation",Toast.LENGTH_SHORT).show();return;}
         windowQueue.add(new String[]{op,wireHex(arg),String.valueOf(page)});dispatchRequest();
     }
     private void launchWindow(String app,String path){
@@ -351,7 +352,10 @@ public final class MainActivity extends Activity {
         stop=button(buttons,"Power",this::power);
         FrameLayout root=new FrameLayout(this);
         root.addView(layout);
-        desktop=new Glass.Display(this);
+        desktop=new GraphicalDisplay(this, new GraphicalDisplay.Input(){
+            public boolean active(){return managedDisplay;}
+            public void send(String operation,String value){windowCommand(operation,value,0);}
+        });
         desktop.setContentDescription("Linux desktop. Back returns to console.");
         desktop.setBackgroundColor(0xff081023);
         desktop.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -367,7 +371,7 @@ public final class MainActivity extends Activity {
                 if(desktop.getImageMatrix().invert(inverse)){
                     inverse.mapPoints(xy);
                     if(xy[0]>=0&&xy[0]<480&&xy[1]>=0&&xy[1]<screenHeight){
-                        if(managedDisplay){windowCommand("xtap",(int)xy[0]+","+(int)xy[1],0);return true;}
+                        if(managedDisplay){desktop.requestFocus();windowCommand("xtap",(int)xy[0]+","+(int)xy[1],0);return true;}
                         if(keyboardReady&&xy[1]>=screenHeight-80&&xy[0]>=166&&xy[0]<323){
                             keyboard();return true;
                         }
@@ -391,7 +395,8 @@ public final class MainActivity extends Activity {
         floatingDiag=new Button(this);Glass.button(floatingDiag,false);
         floatingDiag.setText("Diag");floatingDiag.setAllCaps(false);floatingDiag.setTextSize(12);
         floatingDiag.setContentDescription("Diagnostics");floatingDiag.setPadding(0,0,0,0);
-        floatingDiag.setVisibility(View.GONE);floatingDiag.setOnClickListener(v->{if(managedDisplay)keyboard();else diagnostics();});
+        floatingDiag.setVisibility(View.GONE);floatingDiag.setOnClickListener(v->{if(managedDisplay){desktop.requestFocus();getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(desktop,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}else diagnostics();});
+        floatingDiag.setOnLongClickListener(v->{keyboard();return true;});
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(62),dp(48),Gravity.TOP|Gravity.END);
         floatingDiag.setOnApplyWindowInsetsListener((v,i)->{
             boolean bottom=(((FrameLayout.LayoutParams)v.getLayoutParams()).gravity&Gravity.VERTICAL_GRAVITY_MASK)==Gravity.BOTTOM;
@@ -511,7 +516,7 @@ public final class MainActivity extends Activity {
             if(dispatchDesktop(op[0],op[1],Integer.parseInt(op[2]))){windowQueue.remove();pendingAction=op[0];}
             return;
         }
-        if(workspace.current().equals("Install")&&packageAction.equals("install")&&queuedAction.isEmpty()&&nowMs()>=nextMetrics){
+        if(workspace.current().equals("Install")&&queuedAction.isEmpty()&&nowMs()>=nextMetrics){
             nextMetrics=nowMs()+1800;
             if(dispatchDesktop("progress","",0))pendingAction="progress";return;
         }
@@ -541,7 +546,7 @@ public final class MainActivity extends Activity {
             else if(action.equals(pendingAction)){pendingAction="";}
             else return;
             if(action.equals("progress")){
-                String log=message.getJSONObject("data").optString("log");if(!log.isEmpty()&&packageAction.equals("install"))workspace.installLog(log);
+                workspace.transactions(message.getJSONObject("data").optJSONArray("history"));
                 dispatchRequest();return;
             }
             if(action.equals("metrics")){workspace.metrics(message.getJSONObject("data"));dispatchRequest();return;}
@@ -552,7 +557,7 @@ public final class MainActivity extends Activity {
                     if(action.equals("xlist")){managedDisplay=false;floatingDiag.setText("Diag");}
                 }else if(action.equals("xlaunch")){
                     managedDisplay=true;
-                    floatingDiag.setText("Keys");showDesktop();
+                    floatingDiag.setText("IME");floatingDiag.setContentDescription("Keyboard. Hold for compatibility keys");showDesktop();desktop.requestFocus();
                 }else if(data.has("windows")){
                     org.json.JSONArray list=data.getJSONArray("windows");
                     if(list.length()>0)focusedWindow=list.getJSONObject(0).getString("id");

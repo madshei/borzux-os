@@ -13,6 +13,7 @@ sub home_target {
 sub proc_line {
     my $path=shift;open my $f,'<',$path or return '';my $s=<$f>//'';chomp $s;return $s;
 }
+our (%process_ticks,$previous_cpu_total);
 sub guest_metrics {
     my %m;
     if(open my $f,'<','/proc/meminfo'){while(<$f>){$m{$1}=0+$2 if /^(MemTotal|MemAvailable|Cached|SwapTotal|SwapFree):\s+(\d+)/}}
@@ -22,32 +23,34 @@ sub guest_metrics {
     if(open my $f,'<','/proc/net/dev'){while(<$f>){if(/^\s*eth0:\s*(.*)/){my @n=split /\s+/,$1;$netbytes=$n[0]+$n[8];$net="RX $n[0] B   ·   TX $n[8] B";last}}}
     my $disk='';my $disk_percent=-1;
     if(open my $f,'-|','df','-hP','/data'){my @lines=<$f>;my @n=split /\s+/,$lines[-1]//'';$disk="$n[2] used of $n[1]  ·  $n[3] available" if @n>=6;$disk_percent=0+$1 if @n>=6 && $n[4]=~/^(\d+)%$/}
-    my @procs;
-    for my $p(glob '/proc/[0-9]*/status'){
-        open my $f,'<',$p or next;my($pid,$name,$rss);
-        while(<$f>){$name=$1 if /^Name:\s*(\S+)/;$pid=$1 if /^Pid:\s*(\d+)/;$rss=$1 if /^VmRSS:\s*(\d+)/}
-        push @procs,[$name,$pid,0+$rss] if defined $rss;
-    }
-    @procs=sort {$b->[2]<=>$a->[2]} @procs;splice(@procs,8) if @procs>8;
-    my @io=split ' ',proc_line('/sys/block/wdb/stat');
-    return {netBytes=>$netbytes,diskBytes=>(($io[2]//0)+($io[6]//0))*512,cpuTotal=>$total,cpuIdle=>($j[3]//0)+($j[4]//0),load=>$load,
-        memory=>\%m,diskPercent=>$disk_percent,disk=>$disk,net=>$net,processes=>\@procs,kernel=>proc_line('/proc/sys/kernel/osrelease')};
-}
-# Both workers inherit a private /tmp directory, so the UI can read a bounded
-# progress snapshot without touching the console or locking the APT worker.
-our $desktop_log_dir;
-sub apt_output {
-    my (@cmd)=@_;my $out='';
-    my $pid=open my $reader,'-|';die "APT unavailable" unless defined $pid;
-    unless($pid){open STDERR,'>&',\*STDOUT;exec @cmd or POSIX::_exit(127)}
-    while(<$reader>){
-        $out=substr($out.$_,-4096);
-        if(defined $desktop_log_dir){
-            my $tmp="$desktop_log_dir/log.new";
-            if(open my $f,'>',$tmp){print $f $out;close $f;rename $tmp,"$desktop_log_dir/log";}
+    my (@procs,@cpu_rows,%current_ticks);
+    my $delta=$total-($previous_cpu_total//$total);
+    my $cpu_count=0;
+    if(open my $f,'<','/proc/stat'){while(<$f>){$cpu_count++ if /^cpu\d+ /}}
+    for my $stat(glob '/proc/[0-9]*/stat'){
+        my $line=proc_line($stat);
+        next unless $line=~/^(\d+) \((.*)\) (.*)$/;
+        my ($pid,$name,$rest)=($1,$2,$3);
+        my @fields=split / /,$rest;
+        next unless @fields>=22;
+        my $identity="$pid:$fields[19]";
+        my $ticks=$fields[11]+$fields[12];
+        $current_ticks{$identity}=$ticks;
+        if($delta>0 && exists $process_ticks{$identity} && $ticks>=$process_ticks{$identity}){
+            push @cpu_rows,[$name,$pid,100*$cpu_count*($ticks-$process_ticks{$identity})/$delta];
+        }
+        if(open my $f,'<',"/proc/$pid/status"){
+            while(<$f>){if(/^VmRSS:\s*(\d+)/){push @procs,[$name,$pid,0+$1];last}}
         }
     }
-    my $ok=close $reader;return ($ok,$out);
+    %process_ticks=%current_ticks;$previous_cpu_total=$total;
+    for my $rows(\@procs,\@cpu_rows){
+        @$rows=sort {$b->[2]<=>$a->[2] || $a->[1]<=>$b->[1]} @$rows;
+        splice(@$rows,8) if @$rows>8;
+    }
+    my @io=split ' ',proc_line('/sys/block/wdb/stat');
+    return {cpuCount=>$cpu_count,cpuProcesses=>\@cpu_rows,netBytes=>$netbytes,diskBytes=>(($io[2]//0)+($io[6]//0))*512,cpuTotal=>$total,cpuIdle=>($j[3]//0)+($j[4]//0),load=>$load,
+        memory=>\%m,diskPercent=>$disk_percent,disk=>$disk,net=>$net,processes=>\@procs,kernel=>proc_line('/proc/sys/kernel/osrelease')};
 }
 sub package_states {
     my @names=@_;
@@ -65,8 +68,8 @@ sub launcher_result {
     my $result={};
     eval {
         if($action eq 'progress'){
-            if(defined $desktop_log_dir && open my $f,'<',"$desktop_log_dir/log"){local $/;$result->{log}=<$f>}
-        }elsif($action eq 'metrics'){$result=guest_metrics()}elsif($action=~/^x(?:launch|tap|key|close|focus|list)$/){
+            $result->{history}=transaction_history();
+        }elsif($action eq 'metrics'){$result=guest_metrics()}elsif($action=~/^x(?:launch|tap|stroke|key|close|focus|list)$/){
             $result=x_command($action,$arg,$page);
         }elsif($action eq 'apps'){
             my %state=package_states(@pkg);
@@ -108,12 +111,17 @@ sub launcher_result {
                 die "Cannot plan installation: ".substr($out,-300) unless @summary || $out=~/already the newest/;
                 $result->{plan}=join('',@summary)||'Already installed';
             }else{
-                my ($ok,$out)=apt_output(qw(sudo -n apt-get -o APT::Status-Fd=1 -y --no-install-recommends install),@want);
-                return {authorize=>1} if !$ok && $out=~/password is required/i;
-                die "Installation stopped: ".substr($out,-300) unless $ok;
+                return {authorize=>1} unless system('sudo','-n','-v')==0;
+                $result=transact($pkg[$arg],'install',sub{
+                open my $df,'-|','df','-Pk','/data' or die "Space check unavailable";
+                my @df=<$df>;close $df or die "Space check failed";
+                my @fields=split ' ',$df[-1];
+                die "Insufficient free disk space" unless defined $fields[3] && $fields[3]>0;
+                my ($ok,$out)=apt_output(qw(sudo -n env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get -o Dpkg::Use-Pty=0 -o APT::Status-Fd=1 -y --no-install-recommends install),@want);
+                die "Installation stopped: $out" unless $ok;
                 my %state=package_states(@want);
                 die "Package configuration incomplete" if grep {($state{$_}//'') ne 'install ok installed'} @want;
-                $result->{done}=1;
+                });
             }
         }else{die "Unknown action"}
         1;
@@ -136,7 +144,7 @@ sub desktop_worker {
         select undef,undef,undef,0.65;
         open my $reader,'-|','dd',"if=$disk",'iflag=direct','bs=4096',"skip=$base",'count=1','status=none' or die "control disk: $!";
         my $line=<$reader>//'';close $reader;
-        next unless $line=~/^(\d+) (apps|files|plan|install|progress|metrics|xlaunch|xtap|xkey|xclose|xfocus|xlist) ([a-f0-9]+|-) (\d+)\n/;
+        next unless $line=~/^(\d+) (apps|files|plan|install|progress|metrics|xlaunch|xtap|xstroke|xkey|xclose|xfocus|xlist) ([a-f0-9]+|-) (\d+)\n/;
         my ($id,$op,$arg,$page)=($1,$2,$3,$4);
         next if $id==$last || ($op=~/^(plan|install)$/?1:0)!=$slot;
         $last=$id;
@@ -157,7 +165,9 @@ sub start_desktop_workers {
     return unless -b $disk;
     system('sudo','-n','chown',"$>",$disk)==0 or die "Desktop device unavailable";
     require File::Temp;
-    $desktop_log_dir=File::Temp->newdir('/tmp/bx-package-XXXXXXXX',CLEANUP=>0);
+    $transaction_dir="$ENV{HOME}/.borzux-transactions";
+    mkdir $transaction_dir,0700 unless -d $transaction_dir;
+    die "Unsafe transaction directory" unless !-l $transaction_dir && -d _ && (stat(_))[4]==$> && ((stat(_))[2]&077)==0;
     for my $slot(0,1){
         my $pid=fork();die "Desktop fork: $!" unless defined $pid;
         next if $pid;

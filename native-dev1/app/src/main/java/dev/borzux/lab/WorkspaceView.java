@@ -56,7 +56,7 @@ final class WorkspaceView extends LinearLayout {
                 if(i>0)c.drawLine(oldX,oldY,x,y,pen);oldX=x;oldY=y;}
         }
     }
-    boolean wantsMetrics(){return isShown()&&(metricPage(current)||current.equals("Desktop")||current.equals("Apps"));}
+    boolean wantsMetrics(){return monitor!=null || isShown()&&(metricPage(current)||current.equals("Desktop")||current.equals("Apps"));}
     void metrics(org.json.JSONObject data){
         if(!data.has("cpuTotal"))return;
         long total=data.optLong("cpuTotal"),idle=data.optLong("cpuIdle"),delta=total-previousTotal;
@@ -67,10 +67,9 @@ final class WorkspaceView extends LinearLayout {
         org.json.JSONObject m=data.optJSONObject("memory");
         if(m!=null)ram=(m.optLong("MemTotal")-m.optLong("MemAvailable"))/1024+" MiB used of "+m.optLong("MemTotal")/1024+" MiB   ·   swap "+m.optLong("SwapTotal")/1024+" MiB";
         disk=data.optString("disk");network=data.optString("net");
-        StringBuilder rows=new StringBuilder();org.json.JSONArray a=data.optJSONArray("processes");
-        if(a!=null)for(int i=0;i<a.length();i++){org.json.JSONArray row=a.optJSONArray(i);
-            if(row!=null)rows.append(row.optString(0)).append("   ").append(row.optString(1)).append("   ").append(row.optLong(2)).append(" KiB\n");}
-        procs=rows.toString();
+        cpu=data.optInt("cpuCount")+" CPUs   ·   "+cpu;
+        memoryRows=data.optJSONArray("processes");cpuRows=data.optJSONArray("cpuProcesses");
+        if(m!=null)ram+="   ·   "+m.optLong("MemAvailable")/1024+" MiB available";
         long now=SystemClock.elapsedRealtime(),n=data.optLong("netBytes"),b=data.optLong("diskBytes"),dt=Math.max(1,now-previousTime);
         int pos=samples%72;history[0][pos]=busy;
         history[1][pos]=m==null?0:100f*(m.optLong("MemTotal")-m.optLong("MemAvailable"))/Math.max(1,m.optLong("MemTotal"));
@@ -81,7 +80,55 @@ final class WorkspaceView extends LinearLayout {
         cmd.meters(netBytes<0?-1:100*history[2][pos]/peak,percent.equals("Sampling")?-1:busy,
                 m==null?-1:history[1][pos],data.optInt("diskPercent",-1));
         previousTime=now;netBytes=n;diskBytes=b;samples++;
+        network+=String.format(java.util.Locale.getDefault(),"   ·   %.1f KiB/s total",history[2][pos]/1024f);
+        disk+=String.format(java.util.Locale.getDefault(),"   ·   %.1f KiB/s I/O",history[3][pos]/1024f);
+        if(monitor!=null)refreshMonitor();
         if(chart!=null)chart.invalidate();tick();
+    }
+    private android.app.AlertDialog monitor;
+    private LinearLayout processTable;
+    private TextView monitorValue;
+    private String monitorName;
+    private org.json.JSONArray memoryRows,cpuRows;
+    private void monitorRow(String name,String pid,String value,boolean heading){
+        LinearLayout row=new LinearLayout(getContext());processTable.addView(row);
+        int i=0;
+        for(String cell:new String[]{name,pid,value}){
+            TextView t=label(cell,heading?13:15);t.setSingleLine();t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if(i>0)t.setGravity(Gravity.END);if(heading)t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setPadding(0,d(5),d(4),d(5));row.addView(t,new LinearLayout.LayoutParams(0,-2,new float[]{.49f,.2f,.31f}[i++]));
+        }
+    }
+    private void refreshMonitor(){
+        boolean memory=monitorName.equals("RAM"),processor=monitorName.equals("CPU");
+        monitorValue.setText(memory?ram:processor?cpu:monitorName.equals("Disk")?disk:network);
+        processTable.removeAllViews();
+        if(!memory&&!processor)return;
+        monitorRow("Process","PID",memory?"Memory":"CPU",true);
+        org.json.JSONArray rows=memory?memoryRows:cpuRows;
+        if(rows==null)return;
+        for(int i=0;i<rows.length();i++){
+            org.json.JSONArray row=rows.optJSONArray(i);if(row==null)continue;
+            String value=String.format(java.util.Locale.getDefault(),memory?"%.1f MiB":"%.1f%%",
+                    row.optDouble(2)/(memory?1024:1));
+            monitorRow(row.optString(0),row.optString(1),value,false);
+        }
+    }
+    private void openMonitor(String name){
+        if(monitor!=null)monitor.dismiss();
+        monitorName=name;
+        LinearLayout box=column();box.setPadding(d(18),d(8),d(18),0);
+        monitorValue=label("",16);box.addView(monitorValue);
+        chart=new Chart(name.equals("RAM")?1:name.equals("Network")?2:name.equals("Disk")?3:0);
+        box.addView(chart,new LinearLayout.LayoutParams(-1,d(48)));
+        ScrollView scroll=new ScrollView(getContext());processTable=column();scroll.addView(processTable);
+        box.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        monitor=new android.app.AlertDialog.Builder(getContext()).setTitle(name).setView(box)
+                .setPositiveButton("Close",null).create();
+        monitor.setOnDismissListener(dialog->{monitor=null;chart=null;});
+        refreshMonitor();Glass.show(monitor);
+        Window window=monitor.getWindow();
+        if(window!=null){window.setDimAmount(.28f);window.setLayout((int)(getWidth()*.89f),(int)(getHeight()*.6f));}
     }
     private String reading(){
         switch(current){
@@ -206,6 +253,7 @@ final class WorkspaceView extends LinearLayout {
     private void guide(String title,String body){TextView text=label(body,16);text.setLineSpacing(d(3),1f);card(title).addView(text);}
     private void overview(){LinearLayout s=card("Session");s.addView(label(cmd.summary(),16));}
     void display(String name,boolean running){
+        if(metricPage(name)&&!name.equals("System")){openMonitor(name);return;}
         enter(name,true);
         // Detach reusable live labels from the old card before rendering a new page.
         detach(metric);detach(reportBody);
@@ -232,13 +280,16 @@ final class WorkspaceView extends LinearLayout {
             guide("Troubleshooting","If a package download stalls, check Network and the install status. For a boot or display problem, open System and tap Copy diagnostics. Include what you tapped, what appeared and the time of the problem with the report.");
         }else if(name.equals("Install")){
             LinearLayout b=card("Downloads & installations");
+            LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);b.addView(row);
+            ImageView icon=new ImageView(getContext());icon.setImageResource(R.drawable.bx_apps);row.addView(icon,new LinearLayout.LayoutParams(d(48),d(48)));
+            LinearLayout labels=column();labels.setPadding(d(14),0,0,0);row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            installTitle=label(packageName,22);labels.addView(installTitle);labels.addView(metric);
+            installPercent=label("",30);row.addView(installPercent);
             installProgress=new ProgressBar(getContext(),null,android.R.attr.progressBarStyleHorizontal);
-            installProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xffb48cff));
-            installProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff4ccbff));
-            installTitle=label(packageName,23);b.addView(installTitle,1);
-            b.addView(installProgress,new LinearLayout.LayoutParams(-1,d(12)));b.addView(metric);
-            installDetails=label("",12);installDetails.setTypeface(Typeface.MONOSPACE);installDetails.setVisibility(GONE);
-            action(b,"Installation details",()->installDetails.setVisibility(installDetails.getVisibility()==VISIBLE?GONE:VISIBLE));b.addView(installDetails);refreshInstall();
+            LinearLayout.LayoutParams track=new LinearLayout.LayoutParams(-1,d(6));track.topMargin=d(16);b.addView(installProgress,track);
+            installDetails=label("",13);installDetails.setTypeface(Typeface.MONOSPACE);installDetails.setTextIsSelectable(true);installDetails.setVisibility(GONE);
+            action(b,"Technical details",()->installDetails.setVisibility(installDetails.getVisibility()==VISIBLE?GONE:VISIBLE));b.addView(installDetails);
+            historyBox=card("Transaction history");refreshInstall();renderHistory();
         }else{
             overview();LinearLayout resources=card(name.equals("System")?"Guest resources":name);
             chart=new Chart(name.equals("RAM")?1:name.equals("Network")?2:name.equals("Disk")?3:0);
@@ -248,14 +299,50 @@ final class WorkspaceView extends LinearLayout {
     }
     private static void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
     private ProgressBar installProgress;
-    private TextView installDetails,installTitle;
-    private String packageName="Debian packages",packageLog="";
+    private TextView installDetails,installTitle,installPercent;
+    private LinearLayout historyBox;
+    private String packageName="Debian packages",packageLog="",packagePhase="",install="No package operation";
     private int packagePercent=-1;
-    private String packagePhase="";
+    private org.json.JSONArray historyItems=new org.json.JSONArray();
     void installName(String name){packageName=name;packageLog="";packagePercent=-1;packagePhase="";}
-    void installLog(String log){packageLog=log;java.util.regex.Matcher m=java.util.regex.Pattern.compile("(dlstatus|pmstatus):[^\\r\\n:]*:([0-9]+(?:\\.[0-9]+)?):").matcher(log);while(m.find()){packagePhase=m.group(1).equals("dlstatus")?"Downloading":"Installing / configuring";packagePercent=Math.max(0,Math.min(99,(int)Double.parseDouble(m.group(2))));}if(current.equals("Install"))refreshInstall();}
-    private String install="No package operation";
     void installStatus(String message){install=message;if(current.equals("Install"))refreshInstall();}
-    private void refreshInstall(){boolean complete=install.equals("Installation complete");boolean busy=install.equals("Installing Debian package")||install.equals("Checking Debian package lists");metric.setText(complete?"Installed · 100%":busy&&packagePercent>=0?packagePhase+" · "+packagePercent+"%":install);if(installTitle!=null)installTitle.setText(packageName);if(installDetails!=null)installDetails.setText(packageLog);if(installProgress!=null){installProgress.setVisibility(busy||complete?VISIBLE:GONE);installProgress.setIndeterminate(busy&&packagePercent<0);if(complete||packagePercent>=0)installProgress.setProgress(complete?100:packagePercent,true);installProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(complete?0xff38d9a9:0xff4ccbff));}}
+    void transactions(org.json.JSONArray records){
+        if(records==null)return;
+        historyItems=records;
+        org.json.JSONObject latest=records.optJSONObject(0);
+        if(latest!=null && !install.equals("Checking Debian package lists")){
+            packagePhase=latest.optString("phase");packageLog=latest.optString("log");
+            packagePercent=latest.optInt("percent",-1);
+            if(packagePhase.equals("Completed"))packagePercent=100;
+            if(packagePhase.equals("Failed"))packagePercent=-1;
+            packageName=latest.optString("package");
+        }
+        if(current.equals("Install")){refreshInstall();renderHistory();}
+    }
+    private void renderHistory(){
+        if(historyBox==null)return;
+        while(historyBox.getChildCount()>1)historyBox.removeViewAt(1);
+        for(int i=0;i<historyItems.length();i++){
+            org.json.JSONObject t=historyItems.optJSONObject(i);if(t==null)continue;
+            TextView item=label(t.optString("package")+"   ·   "+t.optString("phase"),15);
+            item.setPadding(0,d(6),0,d(6));historyBox.addView(item);
+            String error=t.optString("error");if(!error.isEmpty())historyBox.addView(label(error,13));
+        }
+        if(historyItems.length()==0)historyBox.addView(label("No recorded transactions",15));
+    }
+    private void refreshInstall(){
+        if(installTitle==null)return;
+        String phase=packagePhase.isEmpty()?install:packagePhase;
+        int color=phase.equals("Completed")?0xff38d9a9:phase.equals("Failed")?0xffff7979:
+                phase.equals("Downloading")?0xffffad66:phase.equals("Installing")?0xff4ccbff:0xffb48cff;
+        installTitle.setText(packageName);metric.setText(phase);
+        installPercent.setText(packagePercent<0?"":packagePercent+"%");installPercent.setTextColor(color);
+        installDetails.setText(packageLog);
+        installProgress.setVisibility(phase.equals("No package operation")||phase.equals("Failed")?GONE:VISIBLE);
+        installProgress.setIndeterminate(packagePercent<0);
+        android.content.res.ColorStateList tint=android.content.res.ColorStateList.valueOf(color);
+        installProgress.setIndeterminateTintList(tint);installProgress.setProgressTintList(tint);
+        if(packagePercent>=0)installProgress.setProgress(packagePercent,true);
+    }
     void tick(){if(sheet.getVisibility()!=VISIBLE)return;if(metricPage(current)){metric.setText(reading());if(current.equals("System"))reportBody.setText(cmd.report());}else if(current.equals("Home"))metric.setText(cmd.summary());}
 }

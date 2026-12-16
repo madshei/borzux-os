@@ -111,11 +111,17 @@ sub x_command {
     if($op eq 'xtap'){
         die "Invalid location" unless $arg=~/^(\d+),(\d+)$/ && $1<480 && $2<$xheight;
         system('xdotool','mousemove',$1,$2,'click','1')==0 or die "Pointer unavailable";
+    }elsif($op eq 'xstroke'){
+        die "Unknown key" unless $arg=~/\A(?:ctrl\+)?(?:alt\+)?(?:shift\+)?(?:[a-z0-9]|F(?:[1-9]|1[0-2])|Left|Right|Up|Down|Tab|Escape|Return|Delete|BackSpace|Home|End|Page_Up|Page_Down)\z/;
+        system('xdotool','key','--clearmodifiers',$arg)==0 or die "Key unavailable";
     }elsif($op eq 'xkey'){
-        die "Invalid input" if length($arg)>192 || $arg=~/[^\x20-\x7e\n\t\x08\x01\x03\x13\x1a\x1b\x18\x0f]/;
+        require Encode;
+        die "Input too long" if length($arg)>1800;
+        $arg=Encode::decode('UTF-8',$arg,Encode::FB_CROAK());
+        die "Invalid input" if $arg=~/[\x00\x02\x04-\x07\x0b-\x0e\x10-\x12\x14-\x17\x19\x1c-\x1f\x7f]/;
         my %keys=("\n"=>'Return',"\t"=>'Tab',"\x08"=>'BackSpace',"\x1b"=>'Escape',"\x01"=>'ctrl+a',"\x03"=>'ctrl+c',"\x13"=>'ctrl+s',"\x1a"=>'ctrl+z',"\x18"=>'ctrl+x',"\x0f"=>'ctrl+o');
-        for my $part ($arg=~/([\x20-\x7e]+|.)/gs){
-            my @op=$keys{$part}?('key',$keys{$part}):('type','--clearmodifiers','--',$part);
+        for my $part ($arg=~/([^\x00-\x1f]+|.)/gs){
+            my @op=$keys{$part}?('key',$keys{$part}):('type','--clearmodifiers','--',Encode::encode('UTF-8',$part));
             system('xdotool',@op)==0 or die "Keyboard unavailable";
         }
     }elsif($op eq 'xclose'){

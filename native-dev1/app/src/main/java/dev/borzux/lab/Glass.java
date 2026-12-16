@@ -157,7 +157,7 @@ final class Glass {
     }
 
     /** Magnify the live framebuffer under the finger without modifying input coordinates. */
-    static final class Display extends ImageView {
+    static class Display extends ImageView {
         private final Path clip=new Path();
         private final Paint rim=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF lens=new RectF();

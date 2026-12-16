@@ -43,6 +43,11 @@ jobs:
           python-version: '3.12'
       - name: Test XDG entry discovery and launch
         run: /usr/bin/python3 tests/test_entries.py
+      - name: Verify transaction evidence and ARM64 catalog
+        run: |
+          prove tests/transactions.t
+          curl --fail --location --retry 3 https://deb.debian.org/debian/dists/trixie/main/binary-arm64/Packages.xz -o "$RUNNER_TEMP/Packages.xz"
+          python3 tests/check_catalog.py "$RUNNER_TEMP/Packages.xz"
       - name: Prepare desktop artwork tools
         run: |
           python3 -m pip install --only-binary=:all: Pillow==11.3.0 numpy==2.2.6

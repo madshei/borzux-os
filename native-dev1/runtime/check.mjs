@@ -245,7 +245,7 @@ try{
    await waitFor(()=>output.includes('omz: function')&&output.includes('18 48')&&output.includes('\r\nSHELL_PASS')&&bx.idle);
    const results=new Map();
    async function reply(op){
-    for(let i=0;i<6000;i++){
+    for(let i=0;i<(op==="install"?42000:6000);i++){
      const event=bx.taskReply();
      if(event){const e=JSON.parse(event);results.set(e.op,e.data);}
      if(results.has(op)){const data=results.get(op);results.delete(op);return data;}
@@ -266,6 +266,12 @@ try{
     assert.ok((await launcher('files')).items);
     assert.ok((await reply('plan')).plan);
     assert.ok((await launcher('install','0')).done);
+    const term=await launcher('install','3');
+    assert.ok(term.done,term.error);
+    const tx=(await launcher('progress')).history.find(item=>item.id===term.id);
+    assert.equal(tx.phase,'Completed');
+    bx.send("test -z \"$(dpkg --audit)\" && sudo -n apt-get check && dpkg-query -W -f='\${Status}' terminator | grep -qx 'install ok installed' && echo CONFIG_'PASS'\r");
+    await waitFor(()=>output.includes('\r\nCONFIG_PASS')&&bx.idle);
    }
    assert.equal((await launcher('apps')).installed[0],1);
    console.log('PASS native launcher Home, live inventory and direct Nano install');
