@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
         int preferred=pref.getInt("cpus",1);
         for(int n:cpus)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         diskGiB=pref.getInt("diskGiB",4);if(!java.util.Arrays.asList(disks).contains(diskGiB))diskGiB=4;
-        online=pref.getBoolean("directNetwork",false);
+        online=pref.getBoolean("directNetwork",true);
         distro="alpine".equals(pref.getString("distro","debian"))?"alpine":"debian";
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
         TextView heading=text("Borzux HyperEngine · Headless",18);heading.setPadding(dp(12),dp(8),dp(8),dp(8));root.addView(heading);

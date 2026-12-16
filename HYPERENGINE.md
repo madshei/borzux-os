@@ -40,3 +40,5 @@ H2 CI 49764701148: all Debian regression tests and six engine unit tests passed;
 Build 72 (49767565195): Debian regression passed; Alpine reached its actual interactive prompt `~ ⇒ `, then readiness timed out because the host only recognized # and $. Include the Alpine arrow prompt in readiness and idle detection. No tests removed. Pending CI.
 
 CI 49769378525: Alpine still reached prompt but raw-tail matcher timed out. Use normalized terminal current line for readiness/idle (including ANSI/OSC fixture), use incremental raw output on Android Alpine, and wait for idle between persistence commands. Timeout now includes status and escaped output. CI pending.
+
+H2 network policy: direct networking defaults to enabled for fresh preferences; previously saved explicit offline settings remain unchanged. Engine API still requires explicit network policy. Offline CI coverage stays enabled.
