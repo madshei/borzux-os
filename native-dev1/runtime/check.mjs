@@ -271,13 +271,14 @@ try{
     await waitFor(()=>output.includes('\r\nTTY_DURING_APT')&&bx.idle);
     assert.ok((await launcher('files')).items);
     assert.ok((await reply('plan')).plan);
+    console.log('Nano before transaction:',JSON.stringify({installed:apps.installed[0],state:apps.states?.[0]}));
     const nano=await launcher('install','0');
     if(!nano.done){
      const progress=await launcher('progress');
      const latest=progress.history?.[0];
      const inventory=await launcher('apps');
      // Never turn this diagnostic into a success fallback.
-     console.error('Nano transaction evidence:',JSON.stringify({reply:nano,latest,installed:inventory.installed?.[0],state:inventory.states?.[0]}));
+     console.error('Nano transaction evidence:',JSON.stringify({reply:nano,progress,latest,installed:inventory.installed?.[0],state:inventory.states?.[0]}));
     }
     assert.ok(nano.done,JSON.stringify(nano));
     assert.ok(nano.id,'Missing Nano transaction id');

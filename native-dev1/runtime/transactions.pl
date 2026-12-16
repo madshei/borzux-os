@@ -2,7 +2,7 @@
 our ($transaction_dir,$transaction,$transaction_file);
 sub transaction_files {
     opendir my $dh,$transaction_dir or die "Cannot open transaction history";
-    return sort {$b cmp $a} grep {/\Atxn-\d{10,16}-[A-Za-z0-9_]+\z/ && !-l "$transaction_dir/$_" && -f "$transaction_dir/$_"} readdir $dh;
+    return sort {$b cmp $a} grep {/\Atxn-\d{1,20}-[A-Za-z0-9_]+\z/ && !-l "$transaction_dir/$_" && -f "$transaction_dir/$_"} readdir $dh;
 }
 sub save_transaction {
     require File::Temp;
@@ -32,7 +32,7 @@ sub transact {
     my @previous=transaction_files();
     while(@previous>=16){my $name=pop @previous;unlink "$transaction_dir/$name" or die "Cannot rotate history";}
     require Time::HiRes;
-    my ($file,$path)=File::Temp::tempfile('txn-'.int(Time::HiRes::time()*1000000).'-XXXXXXXX',DIR=>$transaction_dir);
+    my ($file,$path)=File::Temp::tempfile('txn-'.sprintf('%020.0f',Time::HiRes::time()*1000000).'-XXXXXXXX',DIR=>$transaction_dir);
     close $file;local $transaction_file=$path;
     my ($id)=$path=~m{([^/]+)$};
     local $transaction={id=>$id,package=>$package,operation=>$operation,phase=>'Preparing',log=>''};

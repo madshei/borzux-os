@@ -26,4 +26,12 @@ ok($result->{id},'failed transaction returns id');
 ok(!exists $result->{done},'failure never reports done');
 for(1..20){transact('fixture','install',sub{});}
 is(scalar @{transaction_history()},16,'bounded history');
+# Verify IDs remain discoverable for clocks near the epoch and for
+# fixed-width microsecond timestamps.
+my $legacy="$transaction_dir/txn-1-fixture";
+open my $f,'>',$legacy or die $!;
+print $f '{"id":"txn-1-fixture","phase":"Completed"}';
+close $f;
+ok(grep($_ eq 'txn-1-fixture',transaction_files()),'epoch-near transaction filename recognized');
+like($success->{id},qr/^txn-\d{20}-[A-Za-z0-9_]+$/,'fixed-width transaction id');
 done_testing();
