@@ -2,7 +2,7 @@
 
 Beyond the Kernel · Madshei · Powered by Unkernel
 
-Native ARM64 Android host using Javet/Node/V8 and the pinned Unkernel WASM kernel. The historical WebView edition remains on earlier branches; this branch builds only native-dev1. System v0.1.6-alpha is retained unchanged.
+Native ARM64 Android host using Javet/Node/V8 and the pinned Unkernel-derived WASM kernel; runtime source is fetched from the Borzux Kernel fork. The historical WebView edition remains on earlier branches; this branch builds only native-dev1. System v0.1.6-alpha is retained unchanged.
 
 This is a release candidate, not an accepted final release. Keep existing installations and signing keys. The preview has its own data disk.
 

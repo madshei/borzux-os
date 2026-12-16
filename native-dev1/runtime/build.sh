@@ -9,7 +9,7 @@ if [[ -z "${SYSTEM_ZIP:-}" ]];then
   gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$SYSTEM_ZIP"
 fi
 python3 runtime/assets.py "$SYSTEM_ZIP" "$assets"
-git clone --depth 1 --branch v0.3.0-261208-e33fa0c https://github.com/pithings/unkernel.git "$work/up"
+git clone --depth 1 --branch v0.3.0-261208-e33fa0c https://github.com/madshei/borzux-kernel.git "$work/up"
 test "$(git -C "$work/up" rev-parse HEAD)" = e33fa0cd7c874eda0f3d586eb58832b14ccea7b1
 rev=8e3f188f0163b652e8c899bc47aae5ba66cfce45
 git init -q "$work/omz"
