@@ -30,6 +30,11 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: bash prepare-terminal.sh
+      - name: Rasterize and validate all distribution logos
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin python3-pil
+          /usr/bin/python3 runtime/distro-icons.py
       - name: Compile Android controls before guest setup
         run: |
           gradle --no-daemon :app:compileDebugJavaWithJavac :app:lintDebug || {
