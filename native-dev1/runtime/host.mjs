@@ -62,7 +62,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    },write(bytes){
     const s=decoder.decode(bytes,{stream:true});
     if(tty)tty.feed(s);else screen.feed(s);tail=(tail+s).slice(-2048);
-    if(!ready&&(distro==='debian'?tail.includes('BORZUX_SESSION_READY'):/[#$] (?:\x1b\[[\d;?]*[a-zA-Z])*$/m.test(tail))){ready=true;mark('session')}
+    if(!ready&&(distro==='debian'?tail.includes('BORZUX_SESSION_READY'):/[#$⇒] (?:\x1b\[[\d;?]*[a-zA-Z])*$/m.test(tail))){ready=true;mark('session')}
     if(tail.includes('kw-shutdown: /data is clean'))remounted=true;
     if(tail.includes('zsh-newuser-install')&&tail.includes('keys in parentheses ---')){
      tail='';setTimeout(()=>{if(!ended)vm.sendInput('0')},40);
@@ -86,7 +86,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    },
    devices(){return vm.devicesPresent()},
    info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
-   drain:tty?tty.drain:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return tty?!!tty.idle:ready&&/[#$] (?:\x1b\[[\d;?]*[a-zA-Z])*$/.test(tail)},send(s){if(!ended){tty?.sent();if(!tty)tail='';vm.sendInput(s)}},
+   drain:tty?tty.drain:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return tty?!!tty.idle:ready&&/[#$⇒] (?:\x1b\[[\d;?]*[a-zA-Z])*$/.test(tail)},send(s){if(!ended){tty?.sent();if(!tty)tail='';vm.sendInput(s)}},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},
    get failed(){return data.failed},
    sync(){if(ended||syncing)return;syncing=true;

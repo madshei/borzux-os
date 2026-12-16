@@ -36,3 +36,5 @@ Owner reported Android 12, 6 vCPU, 1024 MiB configured, 949 MiB visible, 50 MiB 
 Selectable Debian and experimental Alpine using pinned System 0.1.7 base images. Debian keeps data.ext4; Alpine uses data-alpine.ext4. Alpine uses raw shell output (not Debian Zsh/PAM setup); authentication and Android usability still need qualification. Other distributions intentionally rejected until compatible. H2 not complete.
 
 H2 CI 49764701148: all Debian regression tests and six engine unit tests passed; Alpine failed before boot because the host unconditionally opened Debian shell.bin. Fix: only attach/read shell bootstrap for Debian. Alpine regression intentionally stages no shell.bin. Pending CI.
+
+Build 72 (49767565195): Debian regression passed; Alpine reached its actual interactive prompt `~ ⇒ `, then readiness timed out because the host only recognized # and $. Include the Alpine arrow prompt in readiness and idle detection. No tests removed. Pending CI.
