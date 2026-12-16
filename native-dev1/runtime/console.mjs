@@ -31,5 +31,5 @@ export function lineDisplay(){
    else if(c>=' '&&c!=='\x7f')put(c);
   }
  }
- return {feed,drain(){if(!dirty)return '';dirty=false;return lines+row.join('')}};
+ return {feed,currentLine(){return row.join('')},drain(){if(!dirty)return '';dirty=false;return lines+row.join('')}};
 }

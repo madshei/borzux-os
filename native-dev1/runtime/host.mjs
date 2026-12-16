@@ -17,7 +17,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
  function mark(name){stages.push(name+' @'+Math.round(performance.now()-zero)+'ms')}
  const W=WebAssembly;
  if(typeof W.Suspending!=='function'||typeof W.promising!=='function')throw Error('Missing JSPI');
- let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false;
+ let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false,alpineIdle=false,alpineRaw='';
  const decoder=new TextDecoder(),screen=lineDisplay();
  const tty=cols&&distro==='debian'?shellChannel(Math.min(240,Math.max(12,cols|0)),Math.min(140,Math.max(4,rows|0)),s=>setTimeout(()=>{if(!ended)vm.sendInput(s)},10)):null;
  const log=s=>screen.feed('\n[host] '+s+'\n');
@@ -62,7 +62,11 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    },write(bytes){
     const s=decoder.decode(bytes,{stream:true});
     if(tty)tty.feed(s);else screen.feed(s);tail=(tail+s).slice(-2048);
-    if(!ready&&(distro==='debian'?tail.includes('BORZUX_SESSION_READY'):/[#$⇒] (?:\x1b\[[\d;?]*[a-zA-Z])*$/m.test(tail))){ready=true;mark('session')}
+    if(distro==='alpine'){
+     if(cols)alpineRaw+=s;
+     alpineIdle=/(?:⇒|#|\$)\s*$/.test(screen.currentLine());
+    }
+    if(!ready&&(distro==='debian'?tail.includes('BORZUX_SESSION_READY'):alpineIdle)){ready=true;mark('session')}
     if(tail.includes('kw-shutdown: /data is clean'))remounted=true;
     if(tail.includes('zsh-newuser-install')&&tail.includes('keys in parentheses ---')){
      tail='';setTimeout(()=>{if(!ended)vm.sendInput('0')},40);
@@ -86,7 +90,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    },
    devices(){return vm.devicesPresent()},
    info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
-   drain:tty?tty.drain:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return tty?!!tty.idle:ready&&/[#$⇒] (?:\x1b\[[\d;?]*[a-zA-Z])*$/.test(tail)},send(s){if(!ended){tty?.sent();if(!tty)tail='';vm.sendInput(s)}},
+   drain:tty?tty.drain:distro==='alpine'&&cols?()=>{const out=alpineRaw;alpineRaw='';return out}:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return tty?!!tty.idle:ready&&alpineIdle},send(s){if(!ended){tty?.sent();if(!tty)tail='';alpineIdle=false;vm.sendInput(s)}},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},
    get failed(){return data.failed},
    sync(){if(ended||syncing)return;syncing=true;

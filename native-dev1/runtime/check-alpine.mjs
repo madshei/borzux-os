@@ -12,13 +12,13 @@ try{
  for(let i=0;i<2;i++){
   const session=borzuxEngine.start('v8-wasm',{directory:dir,distro:'alpine',memoryMiB:512,cpus:1,online:false,diskGiB:4,columns:0});
   let output='';
-  async function until(fn){for(let j=0;j<2400;j++){output=(output+session.read()).slice(-16000);if(fn())return;if(bx.ended)break;await wait(50);}throw Error('Alpine timeout '+output.slice(-3000));}
+  async function until(fn){for(let j=0;j<2400;j++){output=(output+session.read()).slice(-16000);if(fn())return;if(bx.ended)break;await wait(50);}throw Error('Alpine timeout '+JSON.stringify({status:session.status(),idle:bx.idle,output:output.slice(-3000)}));}
   await until(()=>bx.ready);
   session.send("test \"$(cat /usr/lib/kw-distro)\" = alpine && apk --version && echo ALPINE_'PASS'\r");
-  await until(()=>output.includes('\nALPINE_PASS\n'));
-  if(i===0)session.send("echo isolated > ~/bx-h2-marker\r");
+  await until(()=>output.includes('\nALPINE_PASS\n')&&bx.idle);
+  if(i===0){session.send("echo isolated > ~/bx-h2-marker && echo WRITE_'PASS'\r");await until(()=>output.includes('\nWRITE_PASS\n')&&bx.idle);}
   session.send("grep -qx isolated ~/bx-h2-marker && echo PERSIST_'PASS'\r");
-  await until(()=>output.includes('\nPERSIST_PASS\n'));
+  await until(()=>output.includes('\nPERSIST_PASS\n')&&bx.idle);
   assert.equal(bx.devices().display,false);assert.equal(bx.devices().gpu,false);
   session.send("sync && sudo poweroff\r");
   await until(()=>bx.ended);
