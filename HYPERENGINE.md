@@ -31,3 +31,6 @@ Build 68 bfd6e7e7427d632b667d517023c41a4aeb59b5da archived on hyperengine-h1-bui
 
 ## Build 69 device sample
 Owner reported Android 12, 6 vCPU, 1024 MiB configured, 949 MiB visible, 50 MiB used, 388 MiB PSS, 7% CPU, 1156 ms runtime ready, disk sync acknowledged, no display/GPU. uname retains upstream reproducible Linux tree stamp. Not a controlled comparison. H1 APK and artifact names now include stage and CI run number. No kernel artifact change in this naming revision.
+
+## H2 preview
+Selectable Debian and experimental Alpine using pinned System 0.1.7 base images. Debian keeps data.ext4; Alpine uses data-alpine.ext4. Alpine uses raw shell output (not Debian Zsh/PAM setup); authentication and Android usability still need qualification. Other distributions intentionally rejected until compatible. H2 not complete.

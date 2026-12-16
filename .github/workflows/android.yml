@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
-      BX_STAGE: H1
+      BX_STAGE: H2
     defaults:
       run:
         working-directory: native-dev1

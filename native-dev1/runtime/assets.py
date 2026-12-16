@@ -16,4 +16,5 @@ def extract(archive, target):
         debian=z.read('debian.erofs')
         (target/'kernel.wasm').write_bytes(kernel)
         (target/'debian.erofs').write_bytes(debian)
+        (target/'alpine.erofs').write_bytes(z.read('alpine.erofs'))
 if __name__=='__main__':extract(sys.argv[1],Path(sys.argv[2]))

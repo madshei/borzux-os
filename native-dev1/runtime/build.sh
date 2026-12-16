@@ -25,3 +25,5 @@ cp hyperengine/engine.mjs "$work/up/"
 npx --yes esbuild@0.25.12 "$work/up/host.mjs" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/host.cjs"
 npx --yes esbuild@0.25.12 "$work/up/js/node/cpu-entry.ts" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/cpu.cjs"
 node runtime/check.mjs "$assets/host.cjs" "$assets"
+
+node runtime/check-alpine.mjs "$assets/host.cjs" "$assets"

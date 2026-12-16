@@ -19,7 +19,7 @@ test('V8 adapter preserves network policy and refuses concurrent guests',async()
  const r=new EngineRegistry();r.register(wasmAdapter(host));
  await assert.rejects(r.start('v8-wasm',{directory:'/tmp/fixture'}),/network policy/);
  const vm=await r.start('v8-wasm',{directory:'/tmp/fixture',memoryMiB:512,cpus:2,online:false,diskGiB:4});
- assert.deepEqual(args,['/tmp/fixture',512,2,false,4,800,80,24]);
+ assert.deepEqual(args,['/tmp/fixture',512,2,false,4,800,80,24,'debian']);
  assert.equal(vm.read(),'fixture');assert.equal(vm.status().ready,true);
  await assert.rejects(r.start('v8-wasm',{directory:'/tmp/fixture',online:false}),/already active/);
  vm.stop();assert.equal(vm.status().ended,true);
@@ -41,3 +41,5 @@ test('resource limits and capability contract',()=>{
  assert.deepEqual(r.capabilities('v8-wasm').limits.diskGiB,[4,8,16]);
  for(const config of [{cpus:3},{memoryMiB:17},{diskGiB:99},{cpus:2,memoryMiB:256}])assert.throws(()=>r.startSync('v8-wasm',{directory:'/tmp/fixture',online:false,...config}),/Unsupported|SMP requires/);
 });
+
+test('reject unqualified distro and path traversal',()=>{const r=new EngineRegistry();r.register(wasmAdapter({WebAssembly:{Suspending(){},promising(){}},bootBorzux(){throw Error('must not start')}}));for(const distro of ['../debian','void','fedora'])assert.throws(()=>r.startSync('v8-wasm',{directory:'/tmp/fixture',online:false,distro}),/Unsupported distro/);});

@@ -7,7 +7,8 @@ import {TextDecoder} from 'node:util';
 import {openData} from './disk.mjs';
 import {lineDisplay} from './console.mjs';
 
-globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20){
+globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20,distro='debian'){
+ if(!['debian','alpine'].includes(distro))throw Error('Unsupported distro');
  // Height retained only for old engine callers; no guest display is configured.
  if(![1,2,4,6,8].includes(cpus)||typeof online!=='boolean')throw Error('Invalid machine configuration');
  if(![256,384,512,768,1024,1536,2048].includes(memoryMiB))throw Error('Invalid RAM preset');
@@ -18,14 +19,14 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
  if(typeof W.Suspending!=='function'||typeof W.promising!=='function')throw Error('Missing JSPI');
  let remounted=false,ended=false,tail='',ready=false,syncing=false,clean=false;
  const decoder=new TextDecoder(),screen=lineDisplay();
- const tty=cols?shellChannel(Math.min(240,Math.max(12,cols|0)),Math.min(140,Math.max(4,rows|0)),s=>setTimeout(()=>{if(!ended)vm.sendInput(s)},10)):null;
+ const tty=cols&&distro==='debian'?shellChannel(Math.min(240,Math.max(12,cols|0)),Math.min(140,Math.max(4,rows|0)),s=>setTimeout(()=>{if(!ended)vm.sendInput(s)},10)):null;
  const log=s=>screen.feed('\n[host] '+s+'\n');
  log('Node '+process.version+' / JSPI OK / '+memoryMiB+' MiB');
  const module=new W.Module(readFileSync(dir+(cpus>1?'/smp.wasm':'/kernel.wasm')));
  mark("compiled");
  const io=platform(dir,online,log);
  log('Requested CPUs '+cpus+' / '+(online?'direct TCP, UDP, DNS':'offline'));
- const data=openData(dir,module,log,gb);
+ const data=openData(dir,module,log,gb,distro);
  mark("disk");
  let fd,vm;
  function finish(result){
@@ -39,7 +40,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
   log('Exit '+result.kind+' '+(result.reason||''));
  }
  try{
-  fd=openSync(dir+'/debian.erofs','r');
+  fd=openSync(dir+'/'+distro+'.erofs','r');
   const base={size:fstatSync(fd).size,flags:1,readOnly:true,
    read(off,views){for(const v of views)for(let i=0;i<v.length;){
     const n=readSync(fd,v,i,v.length-i,off);
@@ -57,7 +58,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    },write(bytes){
     const s=decoder.decode(bytes,{stream:true});
     if(tty)tty.feed(s);else screen.feed(s);tail=(tail+s).slice(-2048);
-    if(!ready&&tail.includes('BORZUX_SESSION_READY')){ready=true;mark('session')}
+    if(!ready&&(distro==='debian'?tail.includes('BORZUX_SESSION_READY'):/[#$] (?:\x1b\[[\d;?]*[a-zA-Z])*$/m.test(tail))){ready=true;mark('session')}
     if(tail.includes('kw-shutdown: /data is clean'))remounted=true;
     if(tail.includes('zsh-newuser-install')&&tail.includes('keys in parentheses ---')){
      tail='';setTimeout(()=>{if(!ended)vm.sendInput('0')},40);
@@ -70,6 +71,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     const n=io.net?.stats;
     return [
      'Node '+process.version+' / V8 '+process.versions.v8+' / JSPI OK',
+     'Distro '+distro,
      'Kernel '+(cpus>1?'SMP':'UP')+' / allocated '+allocated+' MiB / host CPU threads '+(1+io.workers),
      'Session ready='+ready+' / exit='+exit+' / clean='+clean,
      'Disk failed='+data.failed+' / sync='+(syncing?'pending':syncResult),
@@ -80,7 +82,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    },
    devices(){return vm.devicesPresent()},
    info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
-   drain:tty?tty.drain:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return !!tty?.idle},send(s){if(!ended){tty?.sent();vm.sendInput(s)}},
+   drain:tty?tty.drain:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return tty?!!tty.idle:ready&&/[#$] (?:\x1b\[[\d;?]*[a-zA-Z])*$/.test(tail)},send(s){if(!ended){tty?.sent();if(!tty)tail='';vm.sendInput(s)}},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},
    get failed(){return data.failed},
    sync(){if(ended||syncing)return;syncing=true;

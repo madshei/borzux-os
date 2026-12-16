@@ -32,9 +32,10 @@ public final class MainActivity extends Activity {
     private final Integer[] sizes={256,384,512,768,1024,1536,2048},cpus={1,2,4,6,8},disks={4,8,16};
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
     private boolean online;
+    private String distro="debian";
     private volatile String report="Not booted",phase="Idle";
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private File image(){return new File(getNoBackupFilesDir(),"data.ext4");}
+    private File image(){return new File(getNoBackupFilesDir(),distro.equals("alpine")?"data-alpine.ext4":"data.ext4");}
     private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(0xffe6f4ff);return t;}
     private Button button(LinearLayout row,String title,Runnable run){
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setOnClickListener(v->run.run());
@@ -53,12 +54,13 @@ public final class MainActivity extends Activity {
         for(int n:cpus)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         diskGiB=pref.getInt("diskGiB",4);if(!java.util.Arrays.asList(disks).contains(diskGiB))diskGiB=4;
         online=pref.getBoolean("directNetwork",false);
+        distro="alpine".equals(pref.getString("distro","debian"))?"alpine":"debian";
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
         TextView heading=text("Borzux HyperEngine · Headless",18);heading.setPadding(dp(12),dp(8),dp(8),dp(8));root.addView(heading);
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
         start=button(controls,"Boot",this::boot);stop=button(controls,"Power",this::power);
         resources=button(controls,"Settings",this::settings);button(controls,"Diag",this::diagnostics);
-        status=text("Ready to boot Debian",14);root.addView(status);
+        status=text("Ready to boot "+distro,14);root.addView(status);
         usage=text("",12);root.addView(usage);
         terminal=new NativeTerminal(this,this::type);
         root.addView(terminal,new LinearLayout.LayoutParams(-1,0,1));
@@ -84,7 +86,7 @@ public final class MainActivity extends Activity {
     }
     private void summary(){
         if(image().exists())diskGiB=(int)(image().length()>>30);
-        usage.setText(cpuCount+" CPU / "+memory+" MiB / "+diskGiB+" GiB / "+(online?"Online":"Offline"));
+        usage.setText(distro+" / "+cpuCount+" CPU / "+memory+" MiB / "+diskGiB+" GiB / "+(online?"Online":"Offline"));
     }
     private Spinner pick(LinearLayout panel,String label,Integer[] choices,int value){
         panel.addView(text(label,14));Spinner s=new Spinner(this);
@@ -94,14 +96,19 @@ public final class MainActivity extends Activity {
     private void settings(){
         if(worker!=null)return;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+        panel.addView(text("Distribution",14));
+        Spinner distroPicker=new Spinner(this);
+        distroPicker.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Debian","Alpine (experimental)"}));
+        distroPicker.setSelection(distro.equals("alpine")?1:0);panel.addView(distroPicker);
         int max=Runtime.getRuntime().availableProcessors(),count=1;while(count<cpus.length&&cpus[count]<=max)count++;
         Spinner c=pick(panel,"Virtual CPUs",java.util.Arrays.copyOf(cpus,count),cpuCount);
         Spinner m=pick(panel,"Memory (MiB)",sizes,memory);
         boolean existing=image().exists();Spinner d=pick(panel,existing?"Existing data disk (GiB)":"New data disk (GiB)",disks,diskGiB);d.setEnabled(!existing);
         Switch net=new Switch(this);net.setText("Direct network (including reachable LAN)");net.setChecked(online);panel.addView(net);
         new AlertDialog.Builder(this).setTitle("Machine settings").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",(dlg,w)->{
+            distro=distroPicker.getSelectedItemPosition()==1?"alpine":"debian";
             cpuCount=(Integer)c.getSelectedItem();memory=(Integer)m.getSelectedItem();if(!existing)diskGiB=(Integer)d.getSelectedItem();online=net.isChecked();
-            getPreferences(MODE_PRIVATE).edit().putInt("cpus",cpuCount).putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("diskGiB",diskGiB).putBoolean("directNetwork",online).apply();summary();
+            getPreferences(MODE_PRIVATE).edit().putInt("cpus",cpuCount).putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("diskGiB",diskGiB).putBoolean("directNetwork",online).putString("distro",distro).apply();summary();status.setText("Ready to boot "+distro);
         }).show();
     }
     private void diagnostics(){
@@ -122,7 +129,7 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Stop",(d,w)->stopping=true).create();loginDialog.show();
     }
     private void power(){
-        new AlertDialog.Builder(this).setTitle("Power off Debian?").setMessage("Return to an empty shell prompt first. Wait for clean shutdown.")
+        new AlertDialog.Builder(this).setTitle("Power off "+distro+"?").setMessage("Return to an empty shell prompt first. Wait for clean shutdown.")
             .setNegativeButton("Cancel",null).setNeutralButton("Sync",(d,w)->syncRequested=true)
             .setPositiveButton("Power off",(d,w)->{if(worker!=null&&atPrompt&&input.isEmpty())type("sync && sudo poweroff\r");else Toast.makeText(this,"Return to the shell prompt",Toast.LENGTH_SHORT).show();}).show();
     }
@@ -154,12 +161,12 @@ public final class MainActivity extends Activity {
             if(held==null)throw new IOException("Disk already in use");
             unpack(dir,cpuCount>1?"smp.wasm":"kernel.wasm");if(cpuCount>1)unpack(dir,"cpu.cjs");
             if(!image().exists()&&diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
-            unpack(dir,"debian.erofs");unpack(dir,"shell.bin");
+            unpack(dir,distro+".erofs");if(distro.equals("debian"))unpack(dir,"shell.bin");
             phase="Node startup";
             try(NodeRuntime node=V8Host.getNodeInstance().createV8Runtime()){
                 try{
                     node.getExecutor(script()).executeVoid();phase="Kernel startup";
-                    node.getExecutor("globalThis.borzuxSession=borzuxEngine.start(\"v8-wasm\",{directory:"+JSONObject.quote(dir.getAbsolutePath())+",memoryMiB:"+memory+",cpus:"+cpuCount+",online:"+online+",diskGiB:"+diskGiB+",columns:"+columns+",rows:"+rows+"})").executeVoid();
+                    node.getExecutor("globalThis.borzuxSession=borzuxEngine.start(\"v8-wasm\",{directory:"+JSONObject.quote(dir.getAbsolutePath())+",memoryMiB:"+memory+",cpus:"+cpuCount+",online:"+online+",diskGiB:"+diskGiB+",distro:"+JSONObject.quote(distro)+",columns:"+columns+",rows:"+rows+"})").executeVoid();
                     long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();String lastLogin="";
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("borzuxSession.sync()").executeVoid();}
@@ -173,7 +180,7 @@ public final class MainActivity extends Activity {
                             if(!req.isEmpty()&&!req.equals(lastLogin)){lastLogin=req;runOnUiThread(()->loginPrompt(req));}
                             boolean wasReady=shellReady;shellReady=node.getExecutor("bx.ttyReady").executeBoolean();
                             atPrompt=shellReady&&input.isEmpty()&&node.getExecutor("bx.idle").executeBoolean();
-                            if(shellReady&&!wasReady){phase="Session ready";runOnUiThread(()->{status.setText("Debian session");terminal.requestFocus();});}
+                            if(shellReady&&!wasReady){phase="Session ready";runOnUiThread(()->{status.setText(distro+" session");terminal.requestFocus();});}
                             boolean ended=node.getExecutor("bx.ended").executeBoolean();
                             if(now>=measure||ended){
                                 measure=now+2000;long cpu=android.os.Process.getElapsedCpuTime();long pct=100*(cpu-lastCpu)/Math.max(1,now-lastWall);lastCpu=cpu;lastWall=now;
