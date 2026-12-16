@@ -8,8 +8,8 @@ android {
         resValue 'string', 'diag_build', "Build " + (System.getenv('GITHUB_RUN_NUMBER') ?: 'local') + " / " + (System.getenv('GITHUB_SHA') ?: 'local').take(10)
         minSdk 29
         targetSdk 35
-        versionCode 20
-        versionName '0.3.0-h1-headless'
+        versionCode 21
+        versionName '0.3.0-h1-integrated'
         ndk { abiFilters 'arm64-v8a' }
     }
     if (System.getenv('BX_SIGN_FILE')) {

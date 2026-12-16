@@ -14,6 +14,8 @@ await import(pathToFileURL(resolve(process.argv[2])));
 const dir=mkdtempSync(join(tmpdir(),'bx-ci-'));
 const image=join(dir,'data.ext4');
 assert.equal(borzuxEngine.version,1);
+assert.equal(borzuxEngine.capabilities('v8-wasm').display,false);
+assert.throws(()=>borzuxEngine.start('v8-wasm',{directory:dir,online:false,cpus:3}),/Unsupported cpus/);
 assert.equal((await borzuxEngine.list()).find(e=>e.id==='v8-wasm')?.available,true);
 assert.throws(()=>borzuxEngine.start('missing',{}),/Unknown engine/);
 function startEngine(memoryMiB,cpus,online,diskGiB,height,columns=0,rows=20){

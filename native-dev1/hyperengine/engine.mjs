@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Madshei
 export const API_VERSION=1;
+export const WASM_LIMITS=Object.freeze({memoryMiB:Object.freeze([256,384,512,768,1024,1536,2048]),cpus:Object.freeze([1,2,4,6,8]),diskGiB:Object.freeze([4,8,16])});
+export function validateWasmConfig(c){
+ if(!c||typeof c.directory!=='string'||!c.directory)throw TypeError('Missing guest directory');
+ if(typeof c.online!=='boolean')throw TypeError('Explicit network policy required');
+ const config={...c,memoryMiB:c.memoryMiB??512,cpus:c.cpus??1,diskGiB:c.diskGiB??4};
+ for(const field of Object.keys(WASM_LIMITS))if(!WASM_LIMITS[field].includes(config[field]))throw RangeError('Unsupported '+field);
+ if(config.cpus>1&&config.memoryMiB<512)throw RangeError('SMP requires at least 512 MiB');
+ return config;
+}
 export class EngineRegistry {
  #engines=new Map();
  register(engine){
@@ -8,6 +17,7 @@ export class EngineRegistry {
   if(this.#engines.has(engine.id))throw Error('Duplicate engine: '+engine.id);
   this.#engines.set(engine.id,engine);
  }
+ capabilities(id){const e=this.#engines.get(id);if(!e)throw Error('Unknown engine: '+id);return e.capabilities?.()??{};}
  async list(){
   return Promise.all([...this.#engines.values()].map(async e=>{
    try { const p=await e.probe();return {id:e.id,available:p.available===true,reason:String(p.reason??'')}; }
@@ -35,10 +45,10 @@ export class EngineRegistry {
 export function wasmAdapter(host=globalThis){
  return {
   id:'v8-wasm',
+  capabilities:()=>({architecture:'aarch64',isolation:'guest-kernel',display:false,network:['offline','direct'],limits:WASM_LIMITS}),
   probe:()=>({available:typeof host.bootBorzux==='function'&&typeof host.WebAssembly?.Suspending==='function'&&typeof host.WebAssembly?.promising==='function',reason:'Requires Borzux host and WebAssembly JSPI'}),
   start(c){
-   if(!c||typeof c.directory!=='string'||!c.directory)throw TypeError('Missing guest directory');
-   if(typeof c.online!=='boolean')throw TypeError('Explicit network policy required');
+   c=validateWasmConfig(c);
    if(host.bx&&!host.bx.ended)throw Error('A guest is already active');
    host.bootBorzux(c.directory,c.memoryMiB,c.cpus,c.online,c.diskGiB,c.height??800,c.columns??80,c.rows??24);
    const vm=host.bx;

@@ -33,3 +33,11 @@ test('synchronous registry supports JNI and rejects unknown engines',()=>{
  r.register({id:'async-probe',probe:async()=>({available:true}),start(){throw Error('must not start')}});
  assert.throws(()=>r.startSync('async-probe',{}),/Asynchronous probe/);
 });
+
+test('resource limits and capability contract',()=>{
+ const host={WebAssembly:{Suspending(){},promising(){}},bootBorzux(){throw Error('must not start')}};
+ const r=new EngineRegistry();r.register(wasmAdapter(host));
+ assert.equal(r.capabilities('v8-wasm').display,false);
+ assert.deepEqual(r.capabilities('v8-wasm').limits.diskGiB,[4,8,16]);
+ for(const config of [{cpus:3},{memoryMiB:17},{diskGiB:99},{cpus:2,memoryMiB:256}])assert.throws(()=>r.startSync('v8-wasm',{directory:'/tmp/fixture',online:false,...config}),/Unsupported|SMP requires/);
+});

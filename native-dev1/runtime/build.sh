@@ -6,11 +6,13 @@ trap 'rm -rf "$work"' EXIT
 assets="$PWD/app/src/main/assets"
 if [[ -z "${SYSTEM_ZIP:-}" ]];then
   SYSTEM_ZIP="$work/system.zip"
-  gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$SYSTEM_ZIP"
+  gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$SYSTEM_ZIP"
 fi
 python3 runtime/assets.py "$SYSTEM_ZIP" "$assets"
-git clone --depth 1 --branch v0.3.0-261208-e33fa0c https://github.com/madshei/borzux-kernel.git "$work/up"
-test "$(git -C "$work/up" rev-parse HEAD)" = e33fa0cd7c874eda0f3d586eb58832b14ccea7b1
+git init -q "$work/up"
+git -C "$work/up" fetch -q --depth=1 https://github.com/madshei/borzux-kernel.git 5164cd981975274d0a8d585191bad15662a5eaa9
+git -C "$work/up" checkout -q --detach FETCH_HEAD
+test "$(git -C "$work/up" rev-parse HEAD)" = 5164cd981975274d0a8d585191bad15662a5eaa9
 rev=8e3f188f0163b652e8c899bc47aae5ba66cfce45
 git init -q "$work/omz"
 git -C "$work/omz" fetch -q --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$rev"

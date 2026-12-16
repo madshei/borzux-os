@@ -100,5 +100,6 @@ engineRegistry.register(wasmAdapter());
 globalThis.borzuxEngine=Object.freeze({
  version:API_VERSION,
  list:()=>engineRegistry.list(),
+ capabilities:id=>engineRegistry.capabilities(id),
  start:(id,config)=>engineRegistry.startSync(id,config)
 });
