@@ -21,7 +21,7 @@ try{
   session.send("grep -qx isolated ~/bx-h2-marker && echo PERSIST_'PASS'\r");
   await until(()=>output.includes('\nPERSIST_PASS\n')&&bx.idle);
   assert.equal(bx.devices().display,false);assert.equal(bx.devices().gpu,false);
-  session.send("sync && sudo poweroff\r");
+  session.send("sync && sudo /usr/local/sbin/poweroff\r");
   await until(()=>bx.ended);
   assert.ok(bx.clean&&!bx.failed);
   assert.equal(readFileSync(debian,'utf8'),'do not touch');

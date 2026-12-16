@@ -135,7 +135,7 @@ public final class MainActivity extends Activity {
     private void power(){
         new AlertDialog.Builder(this).setTitle("Power off "+distro+"?").setMessage("Return to an empty shell prompt first. Wait for clean shutdown.")
             .setNegativeButton("Cancel",null).setNeutralButton("Sync",(d,w)->syncRequested=true)
-            .setPositiveButton("Power off",(d,w)->{if(worker!=null&&atPrompt&&input.isEmpty())type("sync && sudo poweroff\r");else Toast.makeText(this,"Return to the shell prompt",Toast.LENGTH_SHORT).show();}).show();
+            .setPositiveButton("Power off",(d,w)->{if(worker!=null&&atPrompt&&input.isEmpty())type("sync && sudo /usr/local/sbin/poweroff\r");else Toast.makeText(this,"Return to the shell prompt",Toast.LENGTH_SHORT).show();}).show();
     }
     private String script()throws IOException{
         try(BufferedReader in=new BufferedReader(new InputStreamReader(getAssets().open("host.cjs"),"UTF-8"))){

@@ -90,7 +90,7 @@ async function boot(cpus,online,gb,previous,apt=false){
   await until(/APT_PASS\nborzux% $/);
  }
  session.sync();await until('Disk sync acknowledged');
- send('sync && sudo -n poweroff');await until(null);
+ send('sync && sudo -n /usr/local/sbin/poweroff');await until(null);
  assert.match(bx.diagnostics(),/sync=acknowledged/);
  assert.match(bx.diagnostics(),/clean=true/);
  console.log('PASS structured diagnostics, console exclusion, sync and shutdown');
@@ -145,7 +145,7 @@ try{
     console.log('PASS headless signed APT, Nano execution, package audit and persistence (boot '+(turn+1)+')');
    bx.send('echo xy');await wait(300);bx.send('\x1b[D0\r');
    await waitFor(()=>output.includes('\r\nx0y')&&bx.idle);
-   bx.send('sync && sudo -n poweroff\r');await waitFor(()=>bx.ended);
+   bx.send('sync && sudo -n /usr/local/sbin/poweroff\r');await waitFor(()=>bx.ended);
    assert.ok(bx.clean);
    console.log('PASS interactive Zsh, Oh My Zsh, terminal size and inline editing, boot '+(turn+1));
   }
