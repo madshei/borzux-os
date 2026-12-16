@@ -21,7 +21,7 @@ try{
    assert.equal(bx.requestPoweroff(),true,'Android power path from initial Alpine prompt');
    await until(()=>bx.ended);assert.ok(bx.clean&&!bx.failed);console.log('PASS Alpine initial prompt shutdown');continue;
   }
-  session.send("test \"$(cat /usr/lib/kw-distro)\" = "+distro+" && "+(distro==='alpine'?'apk --version':distro==='archlinux'?'pacman --version':'apt-get --version')+" && echo DISTRO_'PASS'\r");
+  session.send("test \"$(cat /usr/lib/kw-distro)\" = "+distro+" && "+(distro==='alpine'?'apk --version':distro==='archlinux'?'pacman --version':distro==='fedora'?'dnf --version':'apt-get --version')+" && echo DISTRO_'PASS'\r");
   assert.equal(bx.requestPoweroff(),false,'shutdown rejected while command is running');
   await until(()=>output.includes('\nDISTRO_PASS\n')&&bx.idle);
   if(i===0){session.send("echo isolated > ~/bx-h2-marker && echo WRITE_'PASS'\r");await until(()=>output.includes('\nWRITE_PASS\n')&&bx.idle);}

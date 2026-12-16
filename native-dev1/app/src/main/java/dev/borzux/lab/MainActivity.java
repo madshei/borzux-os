@@ -49,11 +49,11 @@ public final class MainActivity extends Activity {
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
     private boolean online;
     private String distro="";
-    private static final String[] DISTROS={"debian","alpine","kali","ubuntu","archlinux"};
-    private static final int[] DISTRO_ICONS={R.drawable.distro_debian,R.drawable.distro_alpinelinux,R.drawable.distro_kalilinux,R.drawable.distro_ubuntu,R.drawable.distro_archlinux};
-    private static final int[] DISTRO_COLORS={0xffe64c78,0xff79c9f0,0xff76b6f9,0xffe95420,0xff1793d1};
-    private static final String[] DISTRO_PM={"APT","APK","APT","APT","Pacman"};
-    private static final String[] DISTRO_LABELS={"Debian","Alpine Linux","Kali Linux","Ubuntu","Arch Linux Minimal"};
+    private static final String[] DISTROS={"debian","alpine","kali","ubuntu","archlinux","fedora"};
+    private static final int[] DISTRO_ICONS={R.drawable.distro_debian,R.drawable.distro_alpinelinux,R.drawable.distro_kalilinux,R.drawable.distro_ubuntu,R.drawable.distro_archlinux,R.drawable.distro_fedora};
+    private static final int[] DISTRO_COLORS={0xffe64c78,0xff79c9f0,0xff76b6f9,0xffe95420,0xff1793d1,0xff51a2da};
+    private static final String[] DISTRO_PM={"APT","APK","APT","APT","Pacman","DNF"};
+    private static final String[] DISTRO_LABELS={"Debian","Alpine Linux","Kali Linux","Ubuntu","Arch Linux Minimal","Fedora Minimal"};
     private File image(String id){return new File(getNoBackupFilesDir(),id.equals("debian")?"data.ext4":"data-"+id+".ext4");}
     private volatile String report="Not booted",phase="Idle";
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
