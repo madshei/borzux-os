@@ -40,4 +40,6 @@ node runtime/check-alpine.mjs "$assets/host.cjs" "$assets"
 
 for distro in kali ubuntu archlinux fedora void; do node runtime/check-alpine.mjs "$assets/host.cjs" "$assets" "$distro"; done
 
+if [[ "${TEST_FEDORA:-0}" == 1 ]]; then node runtime/check-fedora-performance.mjs "$assets/host.cjs" "$assets"; fi
+
 python3 runtime/modular.py "$assets" "$PWD/distro-images"
