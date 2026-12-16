@@ -33,7 +33,13 @@ public final class MainActivity extends Activity {
     private boolean importingBusy;
     private LinearLayout home,library,transferPanel;
     private ProgressBar transferProgress;
-    private TextView transferText;
+    private TextView transferText,transferPercent,transferMetrics;
+    private Button transferPause,transferCancel,transferDismiss;
+    private LinearLayout transferActions;
+    private final java.util.Map<String,LinearLayout> distroCards=new java.util.HashMap<>();
+    private String transferId="",transferMessage="";
+    private int transferValue;
+    private boolean transferFinished;
     private volatile boolean pauseDownload,cancelDownload;
     private volatile java.net.HttpURLConnection activeDownload;
     private boolean libraryOpen;
@@ -177,39 +183,75 @@ public final class MainActivity extends Activity {
         TextView title=text("Distributions",28);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView sub=text(firstInstalled().isEmpty()?"Install your first Linux environment":"Manage and launch Linux environments",13);sub.setTextColor(0xff91a4b8);sub.setPadding(0,dp(3),0,dp(10));library.addView(sub);
         ScrollView scroll=new ScrollView(this);library.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
+        LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);distroCards.clear();transferPanel=null;
         for(int i=0;i<DISTROS.length;i++){
             String id=DISTROS[i];JSONObject e=catalog.optJSONObject(id);if(e==null)continue;
-            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(12),dp(8),dp(12));row.setBackground(glass(DISTRO_COLORS[i]));
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.setMargins(0,dp(8),0,0);list.addView(row,rp);
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(glass(DISTRO_COLORS[i]));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.setMargins(0,dp(8),0,0);list.addView(card,rp);distroCards.put(id,card);
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(12),dp(8),dp(12));card.addView(row);
             ImageView icon=new ImageView(this);icon.setImageResource(DISTRO_ICONS[i]);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setPadding(dp(7),dp(7),dp(7),dp(7));icon.setBackground(surface(0xff202c38,14));LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(50),dp(50));ip.setMargins(0,0,dp(12),0);row.addView(icon,ip);
             LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));
             TextView name=text(DISTRO_LABELS[i],17);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);details.addView(name);
             TextView meta=text(String.format(java.util.Locale.ROOT,"ARM64 · %s · %.2f MB",DISTRO_PM[i],e.optLong("downloadBytes")/1000000.0),12);meta.setTextColor(0xff95adc1);details.addView(meta);
             TextView diskSize=text(String.format(java.util.Locale.ROOT,"%.2f MB on disk",e.optLong("bytes")/1000000.0),11);diskSize.setTextColor(0xffa3b6c8);details.addView(diskSize);
             boolean present=installed(id);
-            Button action=compact(row,present?"▶":"Download",()->{if(importingBusy)return;if(present){selectDistro(id);returnHome();terminal.post(this::boot);}else downloadImage(id);});
+            Button action=compact(row,present?"Boot":"Download",()->{if(importingBusy)return;if(present){selectDistro(id);returnHome();terminal.post(this::boot);}else downloadImage(id);});
             action.setContentDescription(present?"Boot "+DISTRO_LABELS[i]:"Download "+DISTRO_LABELS[i]);action.setTextColor(DISTRO_COLORS[i]);
             if(present){TextView state=text(id.equals(distro)?"Installed · selected":"Installed",11);state.setTextColor(0xff74ded6);details.addView(state);compact(row,"Select",()->{if(!importingBusy){selectDistro(id);returnHome();}});}
             row.setOnLongClickListener(v->{if(!importingBusy)chooseImage(id);return true;});
         }
         compact(library,"Import local image",()->{if(!importingBusy)new AlertDialog.Builder(this).setTitle("Import distribution").setItems(DISTRO_LABELS,(d,i)->chooseImage(DISTROS[i])).show();});
-        transferPanel=new LinearLayout(this);transferPanel.setOrientation(LinearLayout.VERTICAL);transferPanel.setPadding(dp(12),dp(12),dp(12),dp(12));transferPanel.setBackground(glass(0xff68c4e8));library.addView(transferPanel);
-        transferText=text("Ready",14);transferPanel.addView(transferText);
-        transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);transferProgress.setMax(1000);transferProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff83d7f0));transferPanel.addView(transferProgress,new LinearLayout.LayoutParams(-1,dp(12)));
-        LinearLayout actions=new LinearLayout(this);transferPanel.addView(actions);
-        compact(actions,"Pause / Resume",()->{pauseDownload=!pauseDownload;if(pauseDownload&&activeDownload!=null)activeDownload.disconnect();});
-        compact(actions,"Cancel",()->{cancelDownload=true;pauseDownload=false;if(activeDownload!=null)activeDownload.disconnect();});
-        transferPanel.setVisibility(importingBusy?View.VISIBLE:View.GONE);
         setContentView(library);
+        if(!transferId.isEmpty()&&!transferMessage.isEmpty())renderTransfer();
+    }
+    private void renderTransfer(){
+        if(!libraryOpen)return;
+        LinearLayout card=distroCards.get(transferId);
+        if(card==null)return;
+        if(transferPanel==null||transferPanel.getParent()!=card){
+            if(transferPanel!=null&&transferPanel.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)transferPanel.getParent()).removeView(transferPanel);
+            transferPanel=new LinearLayout(this);transferPanel.setOrientation(LinearLayout.VERTICAL);transferPanel.setPadding(dp(12),dp(10),dp(12),dp(12));
+            LinearLayout.LayoutParams panelParams=new LinearLayout.LayoutParams(-1,-2);panelParams.setMargins(dp(10),0,dp(10),dp(10));card.addView(transferPanel,panelParams);
+            int index=java.util.Arrays.asList(DISTROS).indexOf(transferId);int accent=index<0?0xff83d7f0:DISTRO_COLORS[index];
+            transferPanel.setBackground(glass(accent));
+            LinearLayout titleRow=new LinearLayout(this);titleRow.setGravity(Gravity.CENTER_VERTICAL);transferPanel.addView(titleRow);
+            transferText=text("",13);transferText.setTypeface(Typeface.DEFAULT,Typeface.BOLD);titleRow.addView(transferText,new LinearLayout.LayoutParams(0,-2,1));
+            transferPercent=text("",23);transferPercent.setTypeface(Typeface.DEFAULT,Typeface.BOLD);transferPercent.setTextColor(accent);titleRow.addView(transferPercent);
+            transferProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);transferProgress.setMax(1000);transferProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+            transferProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff293744));
+            LinearLayout.LayoutParams barParams=new LinearLayout.LayoutParams(-1,dp(12));barParams.setMargins(0,dp(8),0,dp(8));transferPanel.addView(transferProgress,barParams);
+            transferMetrics=text("",12);transferMetrics.setTextColor(0xffa3b6c8);transferPanel.addView(transferMetrics);
+            transferActions=new LinearLayout(this);transferActions.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);transferPanel.addView(transferActions);
+            transferPause=compact(transferActions,"Pause",()->{pauseDownload=!pauseDownload;if(pauseDownload&&activeDownload!=null)activeDownload.disconnect();renderTransfer();});
+            transferCancel=compact(transferActions,"Cancel",()->{cancelDownload=true;pauseDownload=false;if(activeDownload!=null)activeDownload.disconnect();renderTransfer();});
+            transferDismiss=compact(transferActions,"Dismiss",()->{card.removeView(transferPanel);transferPanel=null;transferId="";transferMessage="";});
+        }
+        String message=transferMessage;
+        boolean downloading=message.contains(" MB/s"),paused=message.startsWith("Paused"),extracting=message.startsWith("Extracting"),verifying=message.startsWith("Verifying");
+        String phase=transferFinished?(transferValue==1000?"Installed":"Stopped"):cancelDownload?"Cancelling…":paused||pauseDownload?"Paused":downloading?"Downloading":extracting?"Installing":verifying?"Verifying":message.startsWith("Connecting")?"Connecting":"Importing";
+        transferText.setText(phase);
+        transferPercent.setText(String.format(java.util.Locale.ROOT,"%.0f%%",transferValue/10.0));
+        transferProgress.setProgress(transferValue);
+        String metrics=message;
+        if(downloading){
+            String[] parts=message.split(" · ");
+            if(parts.length==4){
+                metrics=parts[2]+"  ·  "+parts[3];
+                try{double speed=Double.parseDouble(parts[3].replace(" MB/s",""));JSONObject e=catalog.optJSONObject(transferId);if(speed>0&&e!=null){long seconds=(long)Math.ceil(e.optLong("downloadBytes")*(1-transferValue/1000.0)/1000000.0/speed);metrics+="\\nETA "+(seconds>=60?seconds/60+"m "+seconds%60+"s":seconds+"s");}}catch(Exception ignored){}
+            }
+        }else if(transferFinished&&transferValue==1000)metrics=label(transferId)+" is ready to boot";
+        transferMetrics.setText(metrics);
+        transferPause.setText(pauseDownload?"Resume":"Pause");transferPause.setVisibility(!transferFinished&&!extracting&&!verifying&&message.startsWith("Verifying and importing")==false?View.VISIBLE:View.GONE);transferPause.setEnabled(!cancelDownload);
+        transferCancel.setVisibility(!transferFinished&&!message.startsWith("Verifying and importing")?View.VISIBLE:View.GONE);transferCancel.setEnabled(!cancelDownload);
+        transferDismiss.setVisibility(transferFinished?View.VISIBLE:View.GONE);
     }
     private void progress(String message,int value){
-        runOnUiThread(()->{if(isDestroyed())return;status.setText(message);if(transferText!=null){transferPanel.setVisibility(View.VISIBLE);transferText.setText(message);transferProgress.setProgress(value);}});
+        runOnUiThread(()->{if(isDestroyed())return;status.setText(message);transferMessage=message;transferValue=Math.max(0,Math.min(1000,value));transferFinished=!importingBusy;renderTransfer();});
     }
     private void selectDistro(String id){if(!installed(id))return;distro=id;getPreferences(MODE_PRIVATE).edit().putString("distro",id).apply();summary();controls(worker!=null);status.setText("Ready to boot "+label(id));}
     private void downloadImage(String id){
         if(worker!=null||importingBusy)return;
-        importingBusy=true;pauseDownload=false;cancelDownload=false;controls(false);
+        importingBusy=true;transferId=id;transferFinished=false;transferMessage="";transferValue=0;pauseDownload=false;cancelDownload=false;controls(false);
         progress("Connecting to "+id+"…",0);
         new Thread(()->{
             File dir=getNoBackupFilesDir(),zip=new File(dir,id+".zip.download"),tmp=new File(dir,id+".erofs.download");
@@ -260,7 +302,7 @@ public final class MainActivity extends Activity {
                 android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;zip.delete();
             }catch(Exception e){message="Download stopped: "+e.getMessage();}finally{tmp.delete();if(cancelDownload)zip.delete();}
             final String resultText=message;final boolean installed=ok;
-            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
+            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);transferFinished=true;transferMessage=resultText;transferValue=installed?1000:0;if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
         },"BorzuxImageDownload").start();
     }
     private void chooseImage(String id){
@@ -275,7 +317,7 @@ public final class MainActivity extends Activity {
         if(request!=701||result!=RESULT_OK||data==null||data.getData()==null||importing==null)return;
         final String id=importing;final android.net.Uri uri=data.getData();importing=null;
         if(worker!=null||importingBusy)return;
-        importingBusy=true;controls(false);resources.setEnabled(false);status.setText("Verifying and importing "+id+"…");
+        importingBusy=true;transferId=id;transferFinished=false;transferMessage="";transferValue=0;controls(false);resources.setEnabled(false);progress("Verifying and importing "+id+"…",0);
         new Thread(()->{
             File dir=getNoBackupFilesDir(),tmp=new File(dir,id+".erofs.import");
             String message="Image installed";boolean ok=false;
@@ -293,7 +335,7 @@ public final class MainActivity extends Activity {
                 android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;
             }catch(Exception e){message="Import failed: "+e.getMessage();}finally{tmp.delete();}
             final String resultText=message;final boolean installed=ok;
-            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
+            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);transferFinished=true;transferMessage=resultText;transferValue=installed?1000:0;if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
         },"BorzuxImageImport").start();
     }
     private void diagnostics(){
