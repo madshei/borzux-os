@@ -23,7 +23,7 @@ QUALIFIED={
 'ubuntu':'a26bacb3ab8d2c5bfd0e35d824e5e69c036c4ae9f4530c7b2fe5406cd81eed19',
 'archlinux':'9a9dc360316a1eda331312c05d74b73cd1f4f532e932848537432769122f3487',
 'fedora':'544e0a5429e3e07a2400df7d89e943ebbc663b43ec6afcf643c03601f572ca12',
-'void':'299d5102dc4393af69b0773731be7e96a6cbe1c8a883875de2d05d2449f87f13'}
+'void':'1aec7038253433e7fca706d02dd971e671d9fabc521eab0a6a9ac8174ef2bab0'}
 def qualified(directory,target):
     for distro,digest in QUALIFIED.items():
         path=directory/(distro+'.zip')
