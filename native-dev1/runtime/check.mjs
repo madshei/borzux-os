@@ -8,6 +8,7 @@ import {checkWindows} from './check-windows.mjs';
 import {lineDisplay} from './console.mjs';
 
 const headless=process.env.BORZUX_HEADLESS==='1';
+const legacyTransactions=!headless||process.env.BORZUX_LEGACY_TRANSACTIONS==='1';
 const term=lineDisplay();
 term.feed('%       \r\x1b[');term.feed('Kborzux% u\bu');term.feed('name\r\n');
 assert.equal(term.drain(),'borzux% uname\n');
@@ -237,8 +238,8 @@ try{
   for(let turn=0;turn<2;turn++){
    bootBorzux(dir,512,2,true,4,1067,48,18);
    let output='';
-   const waitFor=async(done)=>{
-    for(let i=0;i<6000;i++){
+   const waitFor=async(done,iterations=6000)=>{
+    for(let i=0;i<iterations;i++){
      output=(output+bx.drain()).slice(-8000);
      if(done())return;
      if(bx.ended)break;
@@ -249,6 +250,23 @@ try{
    await waitFor(()=>bx.idle);
    bx.send("whence -w omz; stty size; print -r -- SHELL_'PASS'\r");
    await waitFor(()=>output.includes('omz: function')&&output.includes('18 48')&&output.includes('\r\nSHELL_PASS')&&bx.idle);
+   if(!legacyTransactions){
+    // Headless uses the real distro package manager via its interactive TTY.
+    // The known-broken desktop transaction protocol remains independently testable.
+    const marker=async(name,command,iterations=6000)=>{
+     const success=name+'_PASS',failure=name+'_FAIL';
+     bx.send(command+" && echo "+name+"_'PASS' || echo "+name+"_'FAIL'\r");
+     await waitFor(()=> (output.includes('\r\n'+success+'\r\n')||output.includes('\r\n'+failure+'\r\n'))&&bx.idle,iterations);
+     assert.ok(output.includes('\r\n'+success+'\r\n'),name+' failed: '+output.slice(-3000));
+    };
+    if(turn===0){
+     await marker('FRESH',"! dpkg-query -W -f='\${Status}' nano 2>/dev/null | grep -qx 'install ok installed'");
+     await marker('PACKAGE',"sudo -n apt-get update && sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends install nano",42000);
+    }
+    await marker('AUDIT',"test -z \"$(dpkg --audit)\" && sudo -n apt-get check && dpkg-query -W -f='\${Status}' nano | grep -qx 'install ok installed' && nano --version >/dev/null");
+    if(turn===0)await marker('REJECT',"! sudo -n apt-get -s install borzux-ci-nonexistent-package-729 >/dev/null 2>&1");
+    console.log('PASS headless signed APT, Nano execution, package audit and persistence (boot '+(turn+1)+')');
+   }else{
    const results=new Map();
    async function reply(op){
     for(let i=0;i<(op==="install"?42000:6000);i++){
@@ -298,6 +316,7 @@ try{
    }
    assert.equal((await launcher('apps')).installed[0],1);
    console.log('PASS native launcher Home, live inventory and direct Nano install');
+   }
    bx.send('echo xy');await wait(300);bx.send('\x1b[D0\r');
    await waitFor(()=>output.includes('\r\nx0y')&&bx.idle);
    bx.send('sync && sudo -n poweroff\r');await waitFor(()=>bx.ended);

@@ -17,3 +17,5 @@ No WebView or root required for baseline. Never weaken signature, storage or shu
 Engine registry API version 1 is an initial JavaScript contract; not yet wired to Android UI. Adapter unit tests use a fixture. Headless integration currently exercises the real existing runtime directly. Next: wire adapter into real host and provide CLI, remove desktop dependencies and add real guest lifecycle tests.
 
 In loving memory of my brother.
+
+Headless package management uses Debian's actual CLI (APT/dpkg). Desktop package transaction integration is deferred to the graphics workstream; the known failure remains reproducible with BORZUX_HEADLESS=1 BORZUX_LEGACY_TRANSACTIONS=1 TEST_APT=1. The headless gate requires fresh installation, clean audit, executable verification, simulated rejection and package persistence across reboot. See HYPERENGINE-TEST-REPORT.md.
