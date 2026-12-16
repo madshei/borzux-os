@@ -28,3 +28,6 @@ The application now uses a terminal-only Activity. Removed desktop classes, X11 
 
 ## H1 independent integration and device baseline
 Build 68 bfd6e7e7427d632b667d517023c41a4aeb59b5da archived on hyperengine-h1-build68. Owner Android 12 M2007J3SG test: SMP2 1024 MiB, boot 1680 ms, PSS 406–408 MiB, idle sample CPU 7%, guest used 35 MiB, APT_OK and HEADLESS_OK, clean read-only EXT4 shutdown and h1-test.txt persistence after boot. Short sampling, not leak or long-duration proof. Kernel CI 49745851033 and System CI 49745911324 succeeded. Pin kernel 5164cd981975274d0a8d585191bad15662a5eaa9 and exact System artifact 16976005154, whole archive SHA256 8f6eb5304f12e693187318abb5d4c716a298edf7d363d4142298ae85574c0b56 (upload log). Archive hash authenticates all extracted bytes; WASM magic checked. Prior artifact no longer used. Integration CI pending. Future graphical phase uses optional Xfce with Borzux GTK/XFWM theme; no desktop-from-scratch, no mandatory desktop in headless.
+
+## Build 69 device sample
+Owner reported Android 12, 6 vCPU, 1024 MiB configured, 949 MiB visible, 50 MiB used, 388 MiB PSS, 7% CPU, 1156 ms runtime ready, disk sync acknowledged, no display/GPU. uname retains upstream reproducible Linux tree stamp. Not a controlled comparison. H1 APK and artifact names now include stage and CI run number. No kernel artifact change in this naming revision.

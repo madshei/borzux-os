@@ -9,6 +9,8 @@ jobs:
   native:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    env:
+      BX_STAGE: H1
     defaults:
       run:
         working-directory: native-dev1
@@ -70,21 +72,21 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-Headless.apk
-          python3 runtime/verify.py Borzux-HyperEngine-Headless.apk
-          sha256sum Borzux-HyperEngine-Headless.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}.apk
+          python3 runtime/verify.py Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}.apk
+          sha256sum Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-HyperEngine-Headless
-          path: native-dev1/Borzux-HyperEngine-Headless.apk
+          name: Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}
+          path: native-dev1/Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |
           gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-Test.apk
-          python3 runtime/verify.py Borzux-HyperEngine-Test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}-Test.apk
+          python3 runtime/verify.py Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-HyperEngine-Test
-          path: native-dev1/Borzux-HyperEngine-Test.apk
+          name: Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}-Test
+          path: native-dev1/Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}-Test.apk
           if-no-files-found: error
