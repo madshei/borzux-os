@@ -16,6 +16,9 @@ final class WorkspaceView extends LinearLayout {
     interface Commands {
         void visit(String target);
         void fullscreen();
+        String queue();
+        void nextReview();
+        void recover(String pkg,boolean repair);
         void finishSelection();
         void meters(float net,float cpu,float ram,float disk);
         String summary();
@@ -289,6 +292,8 @@ final class WorkspaceView extends LinearLayout {
             LinearLayout.LayoutParams track=new LinearLayout.LayoutParams(-1,d(6));track.topMargin=d(16);b.addView(installProgress,track);
             installDetails=label("",13);installDetails.setTypeface(Typeface.MONOSPACE);installDetails.setTextIsSelectable(true);installDetails.setVisibility(GONE);
             action(b,"Technical details",()->installDetails.setVisibility(installDetails.getVisibility()==VISIBLE?GONE:VISIBLE));b.addView(installDetails);
+            queueBox=card("Waiting for review");queueLabel=label("",15);queueBox.addView(queueLabel);
+            action(queueBox,"Review next package",cmd::nextReview);
             historyBox=card("Transaction history");refreshInstall();renderHistory();
         }else{
             overview();LinearLayout resources=card(name.equals("System")?"Guest resources":name);
@@ -300,11 +305,12 @@ final class WorkspaceView extends LinearLayout {
     private static void detach(View v){if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);}
     private ProgressBar installProgress;
     private TextView installDetails,installTitle,installPercent;
-    private LinearLayout historyBox;
-    private String packageName="Debian packages",packageLog="",packagePhase="",install="No package operation";
+    private LinearLayout historyBox,queueBox;
+    private TextView queueLabel;
+    private String packageName="Debian packages",packageLog="",packagePhase="",packageDetail="",install="No package operation";
     private int packagePercent=-1;
     private org.json.JSONArray historyItems=new org.json.JSONArray();
-    void installName(String name){packageName=name;packageLog="";packagePercent=-1;packagePhase="";}
+    void installName(String name){packageName=name;packageLog="";packageDetail="";packagePercent=-1;packagePhase="";}
     void installStatus(String message){install=message;if(current.equals("Install"))refreshInstall();}
     void transactions(org.json.JSONArray records){
         if(records==null)return;
@@ -316,17 +322,33 @@ final class WorkspaceView extends LinearLayout {
             if(packagePhase.equals("Completed"))packagePercent=100;
             if(packagePhase.equals("Failed"))packagePercent=-1;
             packageName=latest.optString("package");
+            packageDetail=latest.optString("detail","");
+            if(latest.has("totalBytes")){
+                String bytes=android.text.format.Formatter.formatFileSize(getContext(),latest.optLong("completedBytes"))+" / "+
+                        android.text.format.Formatter.formatFileSize(getContext(),latest.optLong("totalBytes"))+" in completed archives";
+                if(packagePhase.equals("Downloading") && latest.optLong("averageBps")>0)
+                    bytes+="   ·   "+android.text.format.Formatter.formatFileSize(getContext(),latest.optLong("averageBps"))+"/s average";
+                packageDetail=bytes+(packageDetail.isEmpty()?"":"\n"+packageDetail);
+            }
         }
         if(current.equals("Install")){refreshInstall();renderHistory();}
     }
     private void renderHistory(){
         if(historyBox==null)return;
+        String queue=cmd.queue();queueLabel.setText(queue);queueBox.setVisibility(queue.isEmpty()?GONE:VISIBLE);
         while(historyBox.getChildCount()>1)historyBox.removeViewAt(1);
         for(int i=0;i<historyItems.length();i++){
             org.json.JSONObject t=historyItems.optJSONObject(i);if(t==null)continue;
             TextView item=label(t.optString("package")+"   ·   "+t.optString("phase"),15);
             item.setPadding(0,d(6),0,d(6));historyBox.addView(item);
-            String error=t.optString("error");if(!error.isEmpty())historyBox.addView(label(error,13));
+            String error=t.optString("error");if(!error.isEmpty()){
+                historyBox.addView(label(error,13));
+                String pkg=t.optString("package");
+                action(historyBox,"Review retry",()->cmd.recover(pkg,false));
+                action(historyBox,"Repair configuration…",()->Glass.show(new android.app.AlertDialog.Builder(getContext())
+                    .setTitle("Repair Debian packages?").setMessage("Configure all unpacked packages, then check dependencies and audit the package database.")
+                    .setPositiveButton("Authorize repair",(dialog,which)->cmd.recover(pkg,true)).setNegativeButton("Cancel",null)));
+            }
         }
         if(historyItems.length()==0)historyBox.addView(label("No recorded transactions",15));
     }
@@ -335,7 +357,7 @@ final class WorkspaceView extends LinearLayout {
         String phase=packagePhase.isEmpty()?install:packagePhase;
         int color=phase.equals("Completed")?0xff38d9a9:phase.equals("Failed")?0xffff7979:
                 phase.equals("Downloading")?0xffffad66:phase.equals("Installing")?0xff4ccbff:0xffb48cff;
-        installTitle.setText(packageName);metric.setText(phase);
+        installTitle.setText(packageName);metric.setText(packageDetail.isEmpty()?phase:phase+"\n"+packageDetail);
         installPercent.setText(packagePercent<0?"":packagePercent+"%");installPercent.setTextColor(color);
         installDetails.setText(packageLog);
         installProgress.setVisibility(phase.equals("No package operation")||phase.equals("Failed")?GONE:VISIBLE);

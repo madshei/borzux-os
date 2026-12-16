@@ -15,6 +15,7 @@ final class DesktopHome extends FrameLayout {
         void request(String action,String arg,int page);
         void terminal(String command);
         void window(String app,String path);
+        void session();
         void quick();
         void visit(String page);
     }
@@ -28,16 +29,17 @@ final class DesktopHome extends FrameLayout {
     private final SharedPreferences prefs;
     private int tab,folder=-1,currentPage,installer=-1;
     private JSONArray entries=new JSONArray();
+    private final java.util.LinkedHashSet<Integer> waiting=new java.util.LinkedHashSet<>();
     private boolean[] installed=new boolean[12];
     private boolean loaded,xready,available;
     private String path="",query="",session="";
     private EditText search;
     private LinearLayout results;
-    private String[] names,binary,groups;
+    private String[] names,binary,groups,packageIds;
     private int[] group;
     private boolean[] graphical;
     private void loadCatalog(){
-        List<String> labels=new ArrayList<>(),executables=new ArrayList<>(),categories=new ArrayList<>();
+        List<String> packages=new ArrayList<>(),labels=new ArrayList<>(),executables=new ArrayList<>(),categories=new ArrayList<>();
         List<Integer> categoryIds=new ArrayList<>();List<Boolean> gui=new ArrayList<>();
         try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(
                 ctx.getAssets().open("apps.tsv"),java.nio.charset.StandardCharsets.UTF_8))){
@@ -45,12 +47,12 @@ final class DesktopHome extends FrameLayout {
             for(String category:new String[]{"Editors","Tools","Browsers","Media"})categories.add(category);
             while((line=reader.readLine())!=null){
                 String[] parts=line.split("\t");
-                labels.add(parts[0]);executables.add(parts[2]);gui.add(parts[6].equals("gui"));
+                packages.add(parts[1]);labels.add(parts[0]);executables.add(parts[2]);gui.add(parts[6].equals("gui"));
                 if(!categories.contains(parts[5]))categories.add(parts[5]);
                 categoryIds.add(categories.indexOf(parts[5]));
             }
         }catch(java.io.IOException e){throw new IllegalStateException("Debian catalog unavailable",e);}
-        names=labels.toArray(new String[0]);binary=executables.toArray(new String[0]);groups=categories.toArray(new String[0]);
+        packageIds=packages.toArray(new String[0]);names=labels.toArray(new String[0]);binary=executables.toArray(new String[0]);groups=categories.toArray(new String[0]);
         group=new int[names.length];graphical=new boolean[names.length];installed=new boolean[names.length];
         for(int i=0;i<names.length;i++){group[i]=categoryIds.get(i);graphical[i]=gui.get(i);}
     }
@@ -273,7 +275,7 @@ final class DesktopHome extends FrameLayout {
     }
     void machine(int cpu,int mem,boolean ready,String phase){
         live=ready;session=ready?"Running   ·   "+cpu+" CPU   ·   "+mem+" MiB":phase;
-        if(!ready){loaded=false;entries=new JSONArray();java.util.Arrays.fill(installed,false);}folder=-1;page(0);
+        if(!ready){waiting.clear();loaded=false;entries=new JSONArray();java.util.Arrays.fill(installed,false);}folder=-1;page(0);
     }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
         if(tab==1&&e.getActionMasked()==MotionEvent.ACTION_DOWN){
@@ -310,7 +312,9 @@ final class DesktopHome extends FrameLayout {
             body.addView(shortcuts(false));List<Integer> folders=new ArrayList<>();for(int i=0;i<groups.length;i++)folders.add(i);grid(body,folders,true);
             if(live){results=column();body.addView(results);if(loaded)renderApps();actions.request("apps","",0);}
         }else if(id==1){
-            chip(drawerHeader,"Close apps ×",()->actions.visit("Desktop"));
+            LinearLayout buttons=new LinearLayout(ctx);drawerHeader.addView(buttons);
+            chip(buttons,"Close apps ×",()->actions.visit("Desktop"));
+            if(live)chip(buttons,"X11 session",actions::session);
             search=new EditText(ctx);search.setSingleLine(true);search.setTextColor(-1);search.setHintTextColor(0xffc7cfdf);
             search.setHint("Search apps");search.setBackground(pane(0xd643455e,22));search.setPadding(dp(16),0,dp(12),0);
             search.setText(query);body.setFocusableInTouchMode(true);body.requestFocus();drawerHeader.addView(search,new LinearLayout.LayoutParams(-1,dp(46)));
@@ -357,7 +361,11 @@ final class DesktopHome extends FrameLayout {
         android.app.AlertDialog.Builder d=new android.app.AlertDialog.Builder(ctx).setTitle(names[i]);
         String entry=entryFor(binary[i]);
         boolean window=graphical[i];
-        if(!job.isEmpty()&&(!installed[i]||window&&!xready)){status(job+"…");return;}
+        if(!job.isEmpty()&&(!installed[i]||window&&!xready)){
+            Glass.show(d.setMessage("Review this installation after the active transaction finishes?")
+                .setPositiveButton("Queue for review",(a,b)->{waiting.add(i);status("Queued "+names[i]);})
+                .setNegativeButton("Cancel",null));return;
+        }
         if(!installed[i]||window&&!xready)d.setTitle("Install "+names[i]+"?").setMessage("Authorize a Debian package check. Review the download and required disk space before installation.").setPositiveButton("Authorize & review",(a,b)->{
             installer=i;status("Updating APT lists…");actions.request("plan",String.valueOf(i),0);});
         else if(!graphical[i])d.setMessage("Open in the interactive Debian terminal.").setPositiveButton("Open",(a,b)->actions.terminal(binary[i]));
@@ -373,10 +381,27 @@ final class DesktopHome extends FrameLayout {
         if(tab!=0){folder=-1;page(0);return true;}return false;
     }
     private static String hex(String s){StringBuilder b=new StringBuilder();for(byte c:s.getBytes(java.nio.charset.StandardCharsets.UTF_8))b.append(String.format(Locale.ROOT,"%02x",c&255));return b.toString();}
+    String queueText(){
+        java.util.List<String> labels=new java.util.ArrayList<>();
+        for(int id:waiting)labels.add(names[id]);
+        return android.text.TextUtils.join(", ",labels);
+    }
+    void nextReview(){
+        if(waiting.isEmpty()||!job.isEmpty())return;
+        int id=waiting.iterator().next();waiting.remove(id);details(id);
+    }
+    void recover(String pkg,boolean repair){
+        // Package identifiers come from the installed catalog asset.
+        for(int i=0;i<packageIds.length;i++)if(packageIds[i].equals(pkg)){
+            if(!job.isEmpty()){status("Package operation in progress");return;}
+            installer=i;
+            actions.request(repair?"repair":"plan",String.valueOf(i),0);return;
+        }
+    }
     String packageName(){return installer>=0&&installer<names.length?names[installer]:"Debian packages";}
     void status(String msg){title.setText(msg);}
     void response(String action,JSONObject json)throws JSONException{
-        if(json.optInt("authorize")==1&&(action.equals("install")||action.equals("plan"))){
+        if(json.optInt("authorize")==1&&(action.equals("install")||action.equals("plan")||action.equals("repair"))){
             final int app=installer;
             EditText password=new EditText(ctx);password.setSaveEnabled(false);password.setSingleLine(true);
             password.setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO);
@@ -414,8 +439,8 @@ final class DesktopHome extends FrameLayout {
             Glass.show(new android.app.AlertDialog.Builder(ctx).setTitle("Install "+names[id]+"?").setMessage(json.getString("plan"))
                 .setNegativeButton("Cancel",(d,w)->page(1)).setPositiveButton("Install",(d,w)->{
                     status("Installing "+names[id]+"…");actions.request("install",String.valueOf(id),0);}));
-        }else if(action.equals("install")){
-            Toast.makeText(ctx,"Installation complete",Toast.LENGTH_SHORT).show();actions.request("apps","",0);
+        }else if(action.equals("repair")||action.equals("install")){
+            Toast.makeText(ctx,action.equals("repair")?"Package configuration repaired":"Installation complete",Toast.LENGTH_SHORT).show();actions.request("apps","",0);nextReview();
         }
     }
     static final class Sky extends View {

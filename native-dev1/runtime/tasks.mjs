@@ -5,8 +5,8 @@ export function desktopTasks(){
  let serial=0;
  const jobs=[null,null];
  function request(op,arg='',page=0){
-  if(!['plan','install','apps','files','progress','metrics','xlaunch','xtap','xstroke','xkey','xclose','xfocus','xlist'].includes(op)||!/^[a-f0-9]*$/.test(arg)||arg.length>3900||!Number.isSafeInteger(page)||page<0)return false;
-  const slot=+(op==='plan'||op==='install');
+  if(!['plan','install','repair','apps','files','progress','metrics','xlaunch','xtap','xstroke','xkey','xclose','xfocus','xsession','xcopy','xlist'].includes(op)||!/^[a-f0-9]*$/.test(arg)||arg.length>3900||!Number.isSafeInteger(page)||page<0)return false;
+  const slot=+(op==='plan'||op==='install'||op==='repair');
   if(jobs[slot])return false;
   const offset=slot*block*span;
   jobs[slot]={id:++serial,op};

@@ -69,7 +69,7 @@ sub launcher_result {
     eval {
         if($action eq 'progress'){
             $result->{history}=transaction_history();
-        }elsif($action eq 'metrics'){$result=guest_metrics()}elsif($action=~/^x(?:launch|tap|stroke|key|close|focus|list)$/){
+        }elsif($action eq 'metrics'){$result=guest_metrics()}elsif($action=~/^x(?:launch|tap|stroke|key|close|focus|session|copy|list)$/){
             $result=x_command($action,$arg,$page);
         }elsif($action eq 'apps'){
             my %state=package_states(@pkg);
@@ -86,7 +86,7 @@ sub launcher_result {
             my $end=($page+1)*$size-1;$end=$#entry if $end>$#entry;
             $result->{page}=0+$page;$result->{total}=scalar @entry;
             $result->{items}=[map {[unpack('H*',$entry[$_]),-d "$dir/$entry[$_]"?1:0]} $page*$size..$end];
-        }elsif($action eq 'plan'||$action eq 'install'){
+        }elsif($action eq 'plan'||$action eq 'install'||$action eq 'repair'){
             if(defined $arg && $arg=~/^a([0-9a-f]+)$/){
                 my ($id,$secret)=split /\0/,pack('H*',$1),2;
                 die "Invalid authorization" unless defined $secret && $secret!~/[\x00\r\n]/ && length($secret)<=512;
@@ -97,7 +97,7 @@ sub launcher_result {
             }
             die "Invalid package" unless defined $arg && $arg=~/^\d+$/ && $arg<@pkg;
             my @want=($pkg[$arg]);my @gui=qw(GUI_FLAGS);
-            push @want,qw(xvfb xauth xdotool x11-apps xfonts-base openbox wmctrl python3-gi dbus-daemon) if $gui[$arg];
+            push @want,qw(xvfb xauth xdotool x11-apps xfonts-base openbox wmctrl xclip python3-gi dbus-daemon) if $gui[$arg];
             local $ENV{LC_ALL}='C';
             if($action eq 'plan'){
                 print "Updating Debian package lists...\n";
@@ -110,6 +110,18 @@ sub launcher_result {
                 close $f;
                 die "Cannot plan installation: ".substr($out,-300) unless @summary || $out=~/already the newest/;
                 $result->{plan}=join('',@summary)||'Already installed';
+            }elsif($action eq 'repair'){
+                return {authorize=>1} unless system('sudo','-n','-v')==0;
+                $result=transact($pkg[$arg],'repair',sub{
+                    my ($ok,$error)=apt_output(qw(sudo -n env DEBIAN_FRONTEND=noninteractive LC_ALL=C dpkg --configure -a));
+                    die "Configuration failed: $error" unless $ok;
+                    ($ok,$error)=apt_output(qw(sudo -n apt-get check));
+                    die "Dependency check failed: $error" unless $ok;
+                    open my $audit,'-|','dpkg','--audit' or die "Audit unavailable";
+                    local $/;my $issues=<$audit>;
+                    close $audit or die "Audit failed";
+                    die "Package audit: ".substr($issues,0,350) if length($issues//'');
+                });
             }else{
                 return {authorize=>1} unless system('sudo','-n','-v')==0;
                 $result=transact($pkg[$arg],'install',sub{
@@ -117,6 +129,10 @@ sub launcher_result {
                 my @df=<$df>;close $df or die "Space check failed";
                 my @fields=split ' ',$df[-1];
                 die "Insufficient free disk space" unless defined $fields[3] && $fields[3]>0;
+                my ($archives,$expanded)=download_plan(@want);
+                my $archives_size=0;$archives_size+=$_ for values %$archives;
+                die "Insufficient space for planned installation" if $fields[3]*1024 < $archives_size+$expanded;
+                fetch_packages($archives,@want);
                 my ($ok,$out)=apt_output(qw(sudo -n env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get -o Dpkg::Use-Pty=0 -o APT::Status-Fd=1 -y --no-install-recommends install),@want);
                 die "Installation stopped: $out" unless $ok;
                 my %state=package_states(@want);
@@ -144,9 +160,9 @@ sub desktop_worker {
         select undef,undef,undef,0.65;
         open my $reader,'-|','dd',"if=$disk",'iflag=direct','bs=4096',"skip=$base",'count=1','status=none' or die "control disk: $!";
         my $line=<$reader>//'';close $reader;
-        next unless $line=~/^(\d+) (apps|files|plan|install|progress|metrics|xlaunch|xtap|xstroke|xkey|xclose|xfocus|xlist) ([a-f0-9]+|-) (\d+)\n/;
+        next unless $line=~/^(\d+) (apps|files|plan|install|repair|progress|metrics|xlaunch|xtap|xstroke|xkey|xclose|xfocus|xsession|xcopy|xlist) ([a-f0-9]+|-) (\d+)\n/;
         my ($id,$op,$arg,$page)=($1,$2,$3,$4);
-        next if $id==$last || ($op=~/^(plan|install)$/?1:0)!=$slot;
+        next if $id==$last || ($op=~/^(plan|install|repair)$/?1:0)!=$slot;
         $last=$id;
         my $result=eval{launcher_result($op,$arg eq '-'?'':$arg,$page)};
         $result={error=>'Desktop operation failed'} unless ref $result eq 'HASH';

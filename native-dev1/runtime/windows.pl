@@ -17,7 +17,10 @@ sub window_list {
     open my $reader,'-|','wmctrl','-l' or die "Window manager unavailable";
     my @windows;
     while(<$reader>){
-        push @windows,{id=>$1,title=>$2} if /^(0x[0-9a-f]+)\s+-?\d+\s+\S+\s*(.*?)\s*$/i;
+        if(/^(0x[0-9a-f]+)\s+-?\d+\s+\S+\s*(.*?)\s*$/i){
+            my ($id,$title)=($1,$2);require Encode;
+            push @windows,{id=>$id,title=>Encode::decode('UTF-8',$title)};
+        }
     }
     close $reader or die "Window inventory unavailable";
     return \@windows;
@@ -93,6 +96,10 @@ sub x_start {
 sub x_command {
     my ($op,$hex,$page)=@_;
     my $arg=pack('H*',$hex);
+    if($op eq 'xsession'){
+        die "Invalid display height" unless $page>=800 && $page<=1120;
+        x_start($page);return {launched=>1};
+    }
     if($op eq 'xlaunch'){
         my ($entry,$file)=split /\x00/,$arg,2;
         die "Invalid display height" unless $page>=800 && $page<=1120;
@@ -127,11 +134,17 @@ sub x_command {
     }elsif($op eq 'xclose'){
         die "Unknown window" unless grep {$_->{id} eq $arg} @{window_list()};
         system('wmctrl','-ic',$arg)==0 or die "Window close request failed";
+    }elsif($op eq 'xcopy'){
+        open my $reader,'-|','timeout','2','xclip','-selection','clipboard','-o','-target','UTF8_STRING' or die "Clipboard unavailable";
+        local $/;my $bytes='';read($reader,$bytes,16385);
+        close $reader or die "No text clipboard available";
+        die "Selection exceeds 16 KiB" if length($bytes)>16384;
+        require Encode;return {clipboard=>Encode::decode('UTF-8',$bytes,Encode::FB_CROAK())};
     }elsif($op eq 'xfocus'){
         die "Unknown window" unless grep {$_->{id} eq $arg} @{window_list()};
         system('wmctrl','-ia',$arg)==0 or die "Window activation failed";
     }
-    return {windows=>window_list()};
+    return $op eq 'xlist'?{windows=>window_list()}:{done=>1};
 }
 
 1;

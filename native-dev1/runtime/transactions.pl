@@ -43,8 +43,55 @@ sub transact {
     save_transaction();
     return $ok?{done=>1,id=>$id}:{error=>$transaction->{error},id=>$id};
 }
+sub download_plan {
+    my (@packages)=@_;
+    open my $reader,'-|',qw(sudo -n apt-get --print-uris --yes --no-install-recommends install),@packages or die "Cannot query archive sizes";
+    my %archives;my $extra=0;
+    while(<$reader>){
+        if(/^'[^']+' (\S+) (\d+) /){
+            my ($file,$size)=($1,$2);
+            die "Unexpected archive name" if $file=~m{[/\x00-\x1f]} || $file!~/\.deb$/;
+            $archives{$file}=0+$size;
+        }elsif(/(?:Space needed: |After this operation, )([0-9.,]+) (B|kB|MB|GB|TB)(?: of additional disk space will be used| \/)/){
+            my ($number,$unit)=($1,$2);$number=~s/,//g;
+            my %factor=(B=>1,kB=>1000,MB=>1000000,GB=>1000000000,TB=>1000000000000);
+            $extra=int($number*$factor{$unit});
+        }
+    }
+    close $reader or die "APT dependency resolution failed";
+    return (\%archives,$extra);
+}
+sub completed_archives {
+    my ($archives)=@_;my $bytes=0;
+    for my $file(keys %$archives){
+        my $size=-s "/var/cache/apt/archives/$file";
+        $bytes+=$size if defined $size && $size==$archives->{$file};
+    }
+    return $bytes;
+}
+sub fetch_packages {
+    my ($archives,@packages)=@_;
+    require Time::HiRes;
+    my $total=0;$total+=$_ for values %$archives;
+    return unless $total;
+    my $start=Time::HiRes::time();my $initial=completed_archives($archives);
+    $transaction->{phase}='Downloading';$transaction->{totalBytes}=$total;
+    $transaction->{completedBytes}=$initial;save_transaction();
+    my $sample=sub {
+        my $now=Time::HiRes::time();
+        my $count=completed_archives($archives);
+        $transaction->{completedBytes}=$count;
+        if($count>$initial && $now>$start){
+            $transaction->{averageBps}=int(($count-$initial)/($now-$start));
+        }
+    };
+    my ($ok,$error)=apt_output($sample,qw(sudo -n apt-get -y --download-only --no-install-recommends install),@packages);
+    $sample->();
+    die "Download failed: $error" unless $ok;
+    $transaction->{phase}='Installing';delete $transaction->{percent};save_transaction();
+}
 sub apt_output {
-    my (@cmd)=@_;my ($tail,$first_error)=('','');my $context='';
+    my (@cmd)=@_;my $sample=ref($cmd[0]) eq 'CODE'?shift @cmd:undef;my ($tail,$first_error)=('','');my $context='';
     my $pid=open my $reader,'-|';die "APT unavailable" unless defined $pid;
     unless($pid){open STDERR,'>&',\*STDOUT;exec @cmd or POSIX::_exit(127)}
     my $last_write=0;
@@ -64,7 +111,7 @@ sub apt_output {
         }
         $transaction->{log}=($context?"$context\n…\n":'').$tail;
         $transaction->{firstError}=$first_error if $first_error;
-        if(time()>$last_write){save_transaction();$last_write=time()}
+        if(time()>$last_write){$sample->() if $sample;save_transaction();$last_write=time()}
     }
     my $ok=close $reader;my $status=$?;
     $transaction->{exitStatus}=$status & 127 ? 128+($status & 127) : $status>>8 if $transaction;
