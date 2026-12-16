@@ -45,3 +45,5 @@ test('resource limits and capability contract',()=>{
 test('reject unqualified distro and path traversal',()=>{const r=new EngineRegistry();r.register(wasmAdapter({WebAssembly:{Suspending(){},promising(){}},bootBorzux(){throw Error('must not start')}}));for(const distro of ['../debian','void','fedora'])assert.throws(()=>r.startSync('v8-wasm',{directory:'/tmp/fixture',online:false,distro}),/Unsupported distro/);});
 
 test('all four qualified distros have distinct persistent storage',async()=>{const {DISTROS,diskName}=await import('./distros.mjs');assert.deepEqual(DISTROS.map(diskName),['data.ext4','data-alpine.ext4','data-kali.ext4','data-ubuntu.ext4']);});
+
+test('all native-console distributions use the same session strategy',async()=>{const {DISTROS,sessionStrategy}=await import('./distros.mjs');assert.deepEqual(DISTROS.map(sessionStrategy),['debian-bootstrap','native-console','native-console','native-console']);assert.throws(()=>sessionStrategy('unknown'),/Unsupported distro/);});
