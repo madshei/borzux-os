@@ -1,3 +1,4 @@
+import {requireDistro} from './distros.mjs';
 import {EngineRegistry,wasmAdapter,API_VERSION} from './engine.mjs';
 import {shellChannel} from './interactive.mjs';
 import {platform} from './platform.mjs';
@@ -8,7 +9,7 @@ import {openData} from './disk.mjs';
 import {lineDisplay} from './console.mjs';
 
 globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20,distro='debian'){
- if(!['debian','alpine'].includes(distro))throw Error('Unsupported distro');
+ requireDistro(distro);
  // Height retained only for old engine callers; no guest display is configured.
  if(![1,2,4,6,8].includes(cpus)||typeof online!=='boolean')throw Error('Invalid machine configuration');
  if(![256,384,512,768,1024,1536,2048].includes(memoryMiB))throw Error('Invalid RAM preset');

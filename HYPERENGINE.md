@@ -42,3 +42,5 @@ Build 72 (49767565195): Debian regression passed; Alpine reached its actual inte
 CI 49769378525: Alpine still reached prompt but raw-tail matcher timed out. Use normalized terminal current line for readiness/idle (including ANSI/OSC fixture), use incremental raw output on Android Alpine, and wait for idle between persistence commands. Timeout now includes status and escaped output. CI pending.
 
 H2 network policy: direct networking defaults to enabled for fresh preferences; previously saved explicit offline settings remain unchanged. Engine API still requires explicit network policy. Offline CI coverage stays enabled.
+
+H2 four-distro preview: Kali and Ubuntu offline/online SDK qualification passed in System CI 49778056198. Pin their artifact ZIPs and branded Alpine 49777133456; separate all four data disks. Android Runtime test matrix checks actual boot, package-manager executable, file persistence and clean halt. Qualification images have temporary passwordless sudo and are not release-certified. Existing Debian/Alpine data preserved. Network default on. Pending Android CI/device validation.

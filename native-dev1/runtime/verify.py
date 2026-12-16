@@ -2,7 +2,7 @@ from pathlib import Path
 import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
     names=apk.namelist()
-    for asset in ('shell.bin','debian.erofs','alpine.erofs','kernel.wasm','host.cjs','cpu.cjs','smp.wasm','data8.bin','data16.bin'):
+    for asset in ('shell.bin','debian.erofs','alpine.erofs','kali.erofs','ubuntu.erofs','kernel.wasm','host.cjs','cpu.cjs','smp.wasm','data8.bin','data16.bin'):
         assert apk.read('assets/'+asset)==(Path('app/src/main/assets')/asset).read_bytes()
     assert not any(n in names for n in ('assets/desktop.bin','assets/aurora.png','assets/apps.tsv'))
     assert any(n.startswith('lib/arm64-v8a/') and 'javet' in n and n.endswith('.so') for n in names)

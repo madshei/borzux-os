@@ -46,11 +46,16 @@ jobs:
       - name: Fetch pinned System ZIP
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
-        run: gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$RUNNER_TEMP/system.zip"
+        run: |
+          gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$RUNNER_TEMP/system.zip"
+          mkdir -p "$RUNNER_TEMP/qualified"
+          gh api repos/madshei/borzux-system/actions/artifacts/16988730759/zip > "$RUNNER_TEMP/qualified/alpine.zip"
+          gh api repos/madshei/borzux-system/actions/artifacts/16988409411/zip > "$RUNNER_TEMP/qualified/kali.zip"
+          gh api repos/madshei/borzux-system/actions/artifacts/16988517360/zip > "$RUNNER_TEMP/qualified/ubuntu.zip"
       - name: Engine adapter contract tests
         run: node --test hyperengine/engine.test.mjs runtime/console.test.mjs
       - name: Verify headless SMP, offline boot, EXT4 and signed Debian APT
-        run: TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
+        run: TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" QUALIFIED_DIR="$RUNNER_TEMP/qualified" bash runtime/build.sh
       - name: Build ARM64 Android app
         env:
           BX_STORE_B64: ${{ secrets.BX_STORE_B64 }}

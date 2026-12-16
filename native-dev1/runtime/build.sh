@@ -8,7 +8,14 @@ if [[ -z "${SYSTEM_ZIP:-}" ]];then
   SYSTEM_ZIP="$work/system.zip"
   gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$SYSTEM_ZIP"
 fi
-python3 runtime/assets.py "$SYSTEM_ZIP" "$assets"
+qualified="${QUALIFIED_DIR:-$work/qualified}"
+mkdir -p "$qualified"
+if [[ -z "${QUALIFIED_DIR:-}" ]];then
+ gh api repos/madshei/borzux-system/actions/artifacts/16988730759/zip > "$qualified/alpine.zip"
+ gh api repos/madshei/borzux-system/actions/artifacts/16988409411/zip > "$qualified/kali.zip"
+ gh api repos/madshei/borzux-system/actions/artifacts/16988517360/zip > "$qualified/ubuntu.zip"
+fi
+python3 runtime/assets.py "$SYSTEM_ZIP" "$assets" "$qualified"
 git init -q "$work/up"
 git -C "$work/up" fetch -q --depth=1 https://github.com/madshei/borzux-kernel.git 5164cd981975274d0a8d585191bad15662a5eaa9
 git -C "$work/up" checkout -q --detach FETCH_HEAD
@@ -21,9 +28,11 @@ rm -f "$assets/desktop.bin" "$assets/aurora.png" "$assets/apps.tsv"
 python3 runtime/shell-image.py "$assets/shell.bin" "$work/omz.tar.gz"
 python3 runtime/seeds.py "$assets"
 cp runtime/{host,interactive,console,disk,platform}.mjs "$work/up/"
-cp hyperengine/engine.mjs "$work/up/"
+cp hyperengine/{engine,distros}.mjs "$work/up/"
 npx --yes esbuild@0.25.12 "$work/up/host.mjs" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/host.cjs"
 npx --yes esbuild@0.25.12 "$work/up/js/node/cpu-entry.ts" --bundle --platform=node --format=cjs --target=node24 --outfile="$assets/cpu.cjs"
 node runtime/check.mjs "$assets/host.cjs" "$assets"
 
 node runtime/check-alpine.mjs "$assets/host.cjs" "$assets"
+
+for distro in kali ubuntu; do node runtime/check-alpine.mjs "$assets/host.cjs" "$assets" "$distro"; done

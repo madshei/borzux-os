@@ -17,4 +17,20 @@ def extract(archive, target):
         (target/'kernel.wasm').write_bytes(kernel)
         (target/'debian.erofs').write_bytes(debian)
         (target/'alpine.erofs').write_bytes(z.read('alpine.erofs'))
-if __name__=='__main__':extract(sys.argv[1],Path(sys.argv[2]))
+QUALIFIED={
+'alpine':'8c3050584da077e79be4ebf32a5bdbe521b53d46b268689af1ff5d76af1597cb',
+'kali':'23377b914a69288ac3504d69e487258389469f0668dc1e69465680a23b95929e',
+'ubuntu':'3bd806c8f0d7b10070ddc7e2429beeb14d126d8ef4cd376a62a789981db987e2'}
+def qualified(directory,target):
+    for distro,digest in QUALIFIED.items():
+        path=directory/(distro+'.zip')
+        with path.open('rb') as f: verify(f,digest)
+        with zipfile.ZipFile(path) as z:
+            name=distro+'.erofs'
+            data=z.read(name)
+            assert data[1024:1028]==bytes.fromhex('e2e1f5e0'), 'Invalid EROFS'
+            (target/name).write_bytes(data)
+if __name__=='__main__':
+    extract(sys.argv[1],Path(sys.argv[2]))
+    qualified(Path(sys.argv[3]),Path(sys.argv[2]))
+

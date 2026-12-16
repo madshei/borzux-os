@@ -33,9 +33,12 @@ public final class MainActivity extends Activity {
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
     private boolean online;
     private String distro="debian";
+    private static final String[] DISTROS={"debian","alpine","kali","ubuntu"};
+    private static final String[] DISTRO_LABELS={"Debian","Alpine","Kali (qualification)","Ubuntu (qualification)"};
+    private File image(String id){return new File(getNoBackupFilesDir(),id.equals("debian")?"data.ext4":"data-"+id+".ext4");}
     private volatile String report="Not booted",phase="Idle";
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private File image(){return new File(getNoBackupFilesDir(),distro.equals("alpine")?"data-alpine.ext4":"data.ext4");}
+    private File image(){return image(distro);}
     private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(0xffe6f4ff);return t;}
     private Button button(LinearLayout row,String title,Runnable run){
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setOnClickListener(v->run.run());
@@ -54,7 +57,7 @@ public final class MainActivity extends Activity {
         for(int n:cpus)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         diskGiB=pref.getInt("diskGiB",4);if(!java.util.Arrays.asList(disks).contains(diskGiB))diskGiB=4;
         online=pref.getBoolean("directNetwork",true);
-        distro="alpine".equals(pref.getString("distro","debian"))?"alpine":"debian";
+        String saved=pref.getString("distro","debian");distro=java.util.Arrays.asList(DISTROS).contains(saved)?saved:"debian";
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
         TextView heading=text("Borzux HyperEngine · Headless",18);heading.setPadding(dp(12),dp(8),dp(8),dp(8));root.addView(heading);
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
@@ -98,16 +101,17 @@ public final class MainActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
         panel.addView(text("Distribution",14));
         Spinner distroPicker=new Spinner(this);
-        distroPicker.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Debian","Alpine (experimental)"}));
-        distroPicker.setSelection(distro.equals("alpine")?1:0);panel.addView(distroPicker);
+        distroPicker.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,DISTRO_LABELS));
+        distroPicker.setSelection(java.util.Arrays.asList(DISTROS).indexOf(distro));panel.addView(distroPicker);
         int max=Runtime.getRuntime().availableProcessors(),count=1;while(count<cpus.length&&cpus[count]<=max)count++;
         Spinner c=pick(panel,"Virtual CPUs",java.util.Arrays.copyOf(cpus,count),cpuCount);
         Spinner m=pick(panel,"Memory (MiB)",sizes,memory);
-        boolean existing=image().exists();Spinner d=pick(panel,existing?"Existing data disk (GiB)":"New data disk (GiB)",disks,diskGiB);d.setEnabled(!existing);
+        Spinner d=pick(panel,"Data disk (GiB; existing disks preserved)",disks,diskGiB);
+        distroPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){} public void onItemSelected(AdapterView<?> p,View v,int pos,long id){File selected=image(DISTROS[pos]);d.setEnabled(!selected.exists());if(selected.exists())d.setSelection(Math.max(0,java.util.Arrays.asList(disks).indexOf((int)(selected.length()>>30))));}});
         Switch net=new Switch(this);net.setText("Direct network (including reachable LAN)");net.setChecked(online);panel.addView(net);
         new AlertDialog.Builder(this).setTitle("Machine settings").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",(dlg,w)->{
-            distro=distroPicker.getSelectedItemPosition()==1?"alpine":"debian";
-            cpuCount=(Integer)c.getSelectedItem();memory=(Integer)m.getSelectedItem();if(!existing)diskGiB=(Integer)d.getSelectedItem();online=net.isChecked();
+            distro=DISTROS[distroPicker.getSelectedItemPosition()];
+            cpuCount=(Integer)c.getSelectedItem();memory=(Integer)m.getSelectedItem();if(!image().exists())diskGiB=(Integer)d.getSelectedItem();online=net.isChecked();
             getPreferences(MODE_PRIVATE).edit().putInt("cpus",cpuCount).putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("diskGiB",diskGiB).putBoolean("directNetwork",online).putString("distro",distro).apply();summary();status.setText("Ready to boot "+distro);
         }).show();
     }

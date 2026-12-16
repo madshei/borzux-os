@@ -1,3 +1,4 @@
+import {requireDistro} from './distros.mjs';
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Madshei
 export const API_VERSION=1;
@@ -6,7 +7,7 @@ export function validateWasmConfig(c){
  if(!c||typeof c.directory!=='string'||!c.directory)throw TypeError('Missing guest directory');
  if(typeof c.online!=='boolean')throw TypeError('Explicit network policy required');
  const config={...c,distro:c.distro??'debian',memoryMiB:c.memoryMiB??512,cpus:c.cpus??1,diskGiB:c.diskGiB??4};
- if(!['debian','alpine'].includes(config.distro))throw RangeError('Unsupported distro');
+ requireDistro(config.distro);
  for(const field of Object.keys(WASM_LIMITS))if(!WASM_LIMITS[field].includes(config[field]))throw RangeError('Unsupported '+field);
  if(config.cpus>1&&config.memoryMiB<512)throw RangeError('SMP requires at least 512 MiB');
  return config;

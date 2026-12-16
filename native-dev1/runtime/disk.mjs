@@ -1,3 +1,4 @@
+import {requireDistro,diskName} from './distros.mjs';
 import * as fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {decodeKwsparse} from './js/core/kwsparse.ts';
@@ -16,8 +17,8 @@ function transfer(fd,off,views,writing,limit){
 }
 // The Android lock covers staging, boot, guest I/O and final fsync.
 export function openData(dir,module,log,gb=4,distro='debian'){
- if(!['debian','alpine'].includes(distro))throw Error('Unsupported distro');
- const path=dir+(distro==='debian'?'/data.ext4':'/data-alpine.ext4');
+ requireDistro(distro);
+ const path=dir+'/'+diskName(distro);
  if(fs.existsSync(path))gb=fs.statSync(path).size/2**30;
  if(!sizes.includes(gb))throw Error('Invalid data disk size. Preserved original.');
  const SIZE=gb*2**30;
