@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Madshei
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EngineRegistry,wasmAdapter} from './engine.mjs';
+test('registry rejects unknown and duplicate adapters',async()=>{
+ const r=new EngineRegistry(),e={id:'fixture',probe:()=>({available:false}),start(){throw Error('must not start')}};
+ r.register(e);assert.throws(()=>r.register(e),/Duplicate/);
+ await assert.rejects(r.start('missing',{}),/Unknown/);
+ await assert.rejects(r.start('fixture',{}),/Unavailable/);
+ assert.equal((await r.list())[0].available,false);
+});
+test('probe failures are reported',async()=>{
+ const r=new EngineRegistry();r.register({id:'broken',probe(){throw Error('unsupported')},start(){}});
+ assert.deepEqual(await r.list(),[{id:'broken',available:false,reason:'unsupported'}]);
+});
+test('V8 adapter preserves network policy and refuses concurrent guests',async()=>{
+ let args;const host={WebAssembly:{Suspending(){},promising(){}},bootBorzux(...a){args=a;this.bx={ended:false,ready:true,send(){},drain(){return 'fixture'},diagnostics(){return 'fixture'},sync(){},stop(){this.ended=true}}}};
+ const r=new EngineRegistry();r.register(wasmAdapter(host));
+ await assert.rejects(r.start('v8-wasm',{directory:'/tmp/fixture'}),/network policy/);
+ const vm=await r.start('v8-wasm',{directory:'/tmp/fixture',memoryMiB:512,cpus:2,online:false,diskGiB:4});
+ assert.deepEqual(args,['/tmp/fixture',512,2,false,4,800,80,24]);
+ assert.equal(vm.read(),'fixture');assert.equal(vm.status().ready,true);
+ await assert.rejects(r.start('v8-wasm',{directory:'/tmp/fixture',online:false}),/already active/);
+ vm.stop();assert.equal(vm.status().ended,true);
+});

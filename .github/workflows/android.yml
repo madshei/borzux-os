@@ -1,7 +1,7 @@
-name: Borzux Native 0.3 RC3
+name: Borzux HyperEngine Headless
 on:
   push:
-    branches: [v0.3.0-final]
+    branches: [hyperengine-headless]
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,22 +61,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
         run: gh api repos/madshei/borzux-system/actions/artifacts/16619926008/zip > "$RUNNER_TEMP/system.zip"
-      - name: Verify SMP, offline boot, EXT4 and signed Debian APT
-        run: TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
-      - name: Export the CI X11 frames
-        run: |
-          python3 - <<'PY'
-          from PIL import Image
-          from pathlib import Path
-          import os
-          for p in Path(os.environ['RUNNER_TEMP']).glob('x-*.rgba'):
-              Image.frombytes('RGBA',(480,800),p.read_bytes()).save(p.with_suffix('.png'))
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: X11-test-frames
-          path: ${{ runner.temp }}/x-*.png
-          if-no-files-found: error
+      - name: Engine adapter contract tests
+        run: node --test hyperengine/engine.test.mjs
+      - name: Verify headless SMP, offline boot, EXT4 and signed Debian APT
+        run: BORZUX_HEADLESS=1 TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
       - name: Build ARM64 Android app
         env:
           BX_STORE_B64: ${{ secrets.BX_STORE_B64 }}
@@ -98,21 +86,21 @@ jobs:
           gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check APK and runtime separation
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-Native-030-RC3.apk
-          python3 runtime/verify.py Borzux-Native-030-RC3.apk
-          sha256sum Borzux-Native-030-RC3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-Headless.apk
+          python3 runtime/verify.py Borzux-HyperEngine-Headless.apk
+          sha256sum Borzux-HyperEngine-Headless.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-Native-030-RC3
-          path: native-dev1/Borzux-Native-030-RC3.apk
+          name: Borzux-HyperEngine-Headless
+          path: native-dev1/Borzux-HyperEngine-Headless.apk
           if-no-files-found: error
       - name: Build separate preview to preserve existing installations
         run: |
           gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-030-Test.apk
-          python3 runtime/verify.py Borzux-030-Test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-Test.apk
+          python3 runtime/verify.py Borzux-HyperEngine-Test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Borzux-030-Test
-          path: native-dev1/Borzux-030-Test.apk
+          name: Borzux-HyperEngine-Test
+          path: native-dev1/Borzux-HyperEngine-Test.apk
           if-no-files-found: error

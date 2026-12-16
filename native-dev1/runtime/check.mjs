@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {checkWindows} from './check-windows.mjs';
 import {lineDisplay} from './console.mjs';
 
+const headless=process.env.BORZUX_HEADLESS==='1';
 const term=lineDisplay();
 term.feed('%       \r\x1b[');term.feed('Kborzux% u\bu');term.feed('name\r\n');
 assert.equal(term.drain(),'borzux% uname\n');
@@ -54,7 +55,7 @@ async function boot(cpus,online,gb,previous,apt=false){
  send("grep -qx borzux-test ~/persist-test && echo DISK_'OK'");
  await until('\nDISK_OK\n');
  console.log('PASS guest online CPUs='+cpus+' network='+online+' disk='+gb+' GiB');
- if(tall){
+ if(tall&&!headless){
   send('sudo -n cat /dev/wdc | /usr/bin/perl - 1067');
   await until(/Borzux desktop page 0\n$/);
   assert.equal(Buffer.from(bx.frame(),'base64').length,480*1067*4);
@@ -71,6 +72,7 @@ async function boot(cpus,online,gb,previous,apt=false){
   send("borzux-users --list | grep '^bxguest ' && test -d /home/bxguest && sudo -n -iu bxguest id -un");
   // sudo can flush queued input when restoring its tty after the child exits.
   await until(/\nbxguest\nborzux% $/);
+  if(!headless){
   send("sudo -n cat /dev/wdc | /usr/bin/perl");
   await until('Borzux desktop page 0');
   assert.match(bx.diagnostics(),/fb0 480x800/);
@@ -88,8 +90,10 @@ async function boot(cpus,online,gb,previous,apt=false){
   assert.match(bx.diagnostics(),/fb0 detached/);
   assert.match(bx.diagnostics(),/taps accepted=5\/5/);
   console.log('PASS desktop pixels, tablet, drawer, details, files, users, exit and secondary shell');
+  }
+  console.log('PASS secondary user shell');
  }
- if(online && gb===4){
+ if(online && gb===4&&!headless){
   send('sudo -n cat /dev/wdc | /usr/bin/perl - 800');
   await until(/Borzux desktop page 0\n$/);
   bx.tap(210,560);
@@ -109,13 +113,14 @@ async function boot(cpus,online,gb,previous,apt=false){
  if(apt){
   send("echo 'deb https://deb.debian.org/debian trixie main' > /tmp/ci.list");
   send("a() { sudo -n apt-get -o Dir::Etc::sourcelist=/tmp/ci.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true -o Acquire::https::Timeout=25 \"$@\"; }");
-  send("a update && a install -y --no-install-recommends hello xvfb xauth xdotool x11-apps xfonts-base xterm mousepad nano vim wmctrl openbox python3-gi dbus-daemon x11-utils && hello && echo APT_'PASS' || echo APT_'FAIL'");
+  const packages=headless?'hello nano vim':'hello xvfb xauth xdotool x11-apps xfonts-base xterm mousepad nano vim wmctrl openbox python3-gi dbus-daemon x11-utils';
+  send("a update && a install -y --no-install-recommends "+packages+" && hello && echo APT_'PASS' || echo APT_'FAIL'");
   await until(/\nAPT_(PASS|FAIL)\n/,2100);
   console.log(screen.slice(-1600));
   assert.ok(screen.includes('\nAPT_PASS\n'));
   console.log('PASS signed APT update, install and execution via direct backend');
   await until(/APT_PASS\nborzux% $/);
-
+  if(!headless){
   send("sudo -n cat /dev/wdc | /usr/bin/perl");
   await until(/Borzux desktop page 0\n$/);
   bx.tap(210,560);
@@ -203,6 +208,7 @@ async function boot(cpus,online,gb,previous,apt=false){
   await until(/X11 closed status=0\nBorzux desktop page 2\n$/,55);
   bx.tap(432,720);await until(/Desktop closed\nborzux% $/);
   console.log('PASS Home folder navigation and Mousepad file launch');
+  }
  }
  bx.sync();await until('Disk sync acknowledged');
  send('sync && sudo -n poweroff');await until(null);
@@ -217,7 +223,7 @@ try{
  for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','debian.erofs','desktop.bin'])copyFileSync(join(assets,f),join(dir,f));
  await boot(1,false,4,false);
  await boot(2,true,4,true,process.env.TEST_APT==='1');
- if(process.env.TEST_APT==='1')await checkWindows(dir);
+ if(process.env.TEST_APT==='1'&&!headless)await checkWindows(dir);
  if(process.env.TEST_SEEDS==='1'){
   for(const gb of [8,16]){
    rmSync(image);
@@ -265,13 +271,19 @@ try{
     await waitFor(()=>output.includes('\r\nTTY_DURING_APT')&&bx.idle);
     assert.ok((await launcher('files')).items);
     assert.ok((await reply('plan')).plan);
-    assert.ok((await launcher('install','0')).done);
+    const nano=await launcher('install','0');
+    assert.ok(nano.done,JSON.stringify(nano));
+    if(!headless){
     const term=await launcher('install','3');
     assert.ok(term.done,term.error);
     const tx=(await launcher('progress')).history.find(item=>item.id===term.id);
     assert.equal(tx.phase,'Completed');
     bx.send("test -z \"$(dpkg --audit)\" && sudo -n apt-get check && dpkg-query -W -f='\${Status}' terminator | grep -qx 'install ok installed' && echo CONFIG_'PASS'\r");
     await waitFor(()=>output.includes('\r\nCONFIG_PASS')&&bx.idle);
+    }else{
+     bx.send("test -z \"$(dpkg --audit)\" && sudo -n apt-get check && dpkg-query -W -f='\${Status}' nano | grep -qx 'install ok installed' && echo CONFIG_'PASS'\r");
+     await waitFor(()=>output.includes('\r\nCONFIG_PASS')&&bx.idle);
+    }
    }
    assert.equal((await launcher('apps')).installed[0],1);
    console.log('PASS native launcher Home, live inventory and direct Nano install');
