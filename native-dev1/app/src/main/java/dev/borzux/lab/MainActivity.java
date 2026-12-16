@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
     private final Integer[] sizes={256,384,512,768,1024,1536,2048},cpus={1,2,4,6,8},disks={4,8,16};
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
     private boolean online;
-    private String distro="debian";
+    private String distro="";
     private static final String[] DISTROS={"debian","alpine","kali","ubuntu","archlinux"};
     private static final String[] DISTRO_LABELS={"Debian","Alpine Linux","Kali Linux","Ubuntu","Arch Linux Minimal"};
     private File image(String id){return new File(getNoBackupFilesDir(),id.equals("debian")?"data.ext4":"data-"+id+".ext4");}
@@ -68,14 +68,14 @@ public final class MainActivity extends Activity {
         for(int n:cpus)if(n==preferred&&n<=Runtime.getRuntime().availableProcessors())cpuCount=n;
         diskGiB=pref.getInt("diskGiB",4);if(!java.util.Arrays.asList(disks).contains(diskGiB))diskGiB=4;
         online=pref.getBoolean("directNetwork",true);
-        String saved=pref.getString("distro","debian");distro=java.util.Arrays.asList(DISTROS).contains(saved)?saved:"debian";
+        String saved=pref.getString("distro","");distro=installed(saved)?saved:firstInstalled();
         LinearLayout root=new LinearLayout(this);home=root;root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff000000);
         TextView heading=text("Borzux HyperEngine · Headless",18);heading.setPadding(dp(12),dp(8),dp(8),dp(8));root.addView(heading);
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
-        LinearLayout distroControls=new LinearLayout(this);root.addView(distroControls);distrosButton=button(distroControls,"Distributions · Import image",this::distributions);
+        LinearLayout distroControls=new LinearLayout(this);root.addView(distroControls);distrosButton=button(distroControls,"Distributions",this::distributions);
         start=button(controls,"Boot",this::boot);stop=button(controls,"Power",this::power);
         resources=button(controls,"Settings",this::settings);button(controls,"Diag",this::diagnostics);
-        status=text("Ready to boot "+distro,14);root.addView(status);
+        status=text(distro.isEmpty()?"Install a distribution to begin":"Ready to boot "+distro,14);root.addView(status);
         usage=text("",12);root.addView(usage);
         terminal=new NativeTerminal(this,this::type);
         root.addView(terminal,new LinearLayout.LayoutParams(-1,0,1));
@@ -95,11 +95,13 @@ public final class MainActivity extends Activity {
         }
         terminal.modifierChanged=()->{mods[0].setTextColor(terminal.ctrl()?0xff74ded6:0xffe6f4ff);mods[1].setTextColor(terminal.alt()?0xff74ded6:0xffe6f4ff);};
         setContentView(root);controls(false);summary();
+        if(distro.isEmpty())distributions();
     }
     private void controls(boolean running){
-        start.setEnabled(!running&&!importingBusy);distrosButton.setEnabled(!running);resources.setEnabled(!running&&!importingBusy);stop.setEnabled(running);terminal.setEnabled(running);
+        start.setEnabled(!running&&!importingBusy&&installed(distro));start.setVisibility(distro.isEmpty()?View.GONE:View.VISIBLE);distrosButton.setEnabled(!running);resources.setEnabled(!running&&!importingBusy&&installed(distro));stop.setEnabled(running);terminal.setEnabled(running);
     }
     private void summary(){
+        if(distro.isEmpty()){usage.setText("No distribution installed");return;}
         if(image().exists())diskGiB=(int)(image().length()>>30);
         usage.setText(distro+" / "+cpuCount+" CPU / "+memory+" MiB / "+diskGiB+" GiB / "+(online?"Online":"Offline"));
     }
@@ -109,24 +111,23 @@ public final class MainActivity extends Activity {
         s.setSelection(Math.max(0,java.util.Arrays.asList(choices).indexOf(value)));panel.addView(s);return s;
     }
     private void settings(){
-        if(worker!=null)return;
+        if(worker!=null||importingBusy||!installed(distro))return;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
-        panel.addView(text("Distribution",14));
-        Spinner distroPicker=new Spinner(this);
-        distroPicker.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,DISTRO_LABELS));
-        distroPicker.setSelection(java.util.Arrays.asList(DISTROS).indexOf(distro));panel.addView(distroPicker);
+        panel.addView(text("Machine · "+label(distro),16));
         int max=Runtime.getRuntime().availableProcessors(),count=1;while(count<cpus.length&&cpus[count]<=max)count++;
         Spinner c=pick(panel,"Virtual CPUs",java.util.Arrays.copyOf(cpus,count),cpuCount);
         Spinner m=pick(panel,"Memory (MiB)",sizes,memory);
         Spinner d=pick(panel,"Data disk (GiB; existing disks preserved)",disks,diskGiB);
-        distroPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){} public void onItemSelected(AdapterView<?> p,View v,int pos,long id){File selected=image(DISTROS[pos]);d.setEnabled(!selected.exists());if(selected.exists())d.setSelection(Math.max(0,java.util.Arrays.asList(disks).indexOf((int)(selected.length()>>30))));}});
+        d.setEnabled(!image().exists());
         Switch net=new Switch(this);net.setText("Direct network (including reachable LAN)");net.setChecked(online);panel.addView(net);
         new AlertDialog.Builder(this).setTitle("Machine settings").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",(dlg,w)->{
-            distro=DISTROS[distroPicker.getSelectedItemPosition()];
             cpuCount=(Integer)c.getSelectedItem();memory=(Integer)m.getSelectedItem();if(!image().exists())diskGiB=(Integer)d.getSelectedItem();online=net.isChecked();
             getPreferences(MODE_PRIVATE).edit().putInt("cpus",cpuCount).putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("diskGiB",diskGiB).putBoolean("directNetwork",online).putString("distro",distro).apply();summary();status.setText("Ready to boot "+distro);
         }).show();
     }
+    private boolean installed(String id){JSONObject e=catalog==null?null:catalog.optJSONObject(id);return e!=null&&rootfs(id).isFile()&&rootfs(id).length()==e.optLong("bytes");}
+    private String firstInstalled(){for(String id:DISTROS)if(installed(id))return id;return "";}
+    private String label(String id){int i=java.util.Arrays.asList(DISTROS).indexOf(id);return i<0?"No distribution":DISTRO_LABELS[i];}
     private File rootfs(String id){return new File(getNoBackupFilesDir(),id+".erofs");}
     private JSONObject entry(String id)throws IOException{
         JSONObject e=catalog.optJSONObject(id);if(e==null)throw new IOException("Missing image catalog");return e;
@@ -153,16 +154,17 @@ public final class MainActivity extends Activity {
     private Button compact(LinearLayout row,String label,Runnable action){
         Button b=new Button(this);styleButton(b,label);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(44));lp.setMargins(dp(4),dp(2),dp(4),dp(2));row.addView(b,lp);b.setOnClickListener(v->action.run());return b;
     }
-    private void returnHome(){if(libraryOpen){setContentView(home);libraryOpen=false;}}
+    private void returnHome(){if(libraryOpen){setContentView(home);libraryOpen=false;controls(worker!=null);}}
+    private void closeLibrary(){if(firstInstalled().isEmpty()){if(!importingBusy)finish();return;}returnHome();}
     private void distributions(){
         if(worker!=null)return;
         if(libraryOpen)return;
         libraryOpen=true;
         library=new LinearLayout(this);library.setOrientation(LinearLayout.VERTICAL);library.setBackgroundColor(0xff000000);library.setPadding(dp(16),dp(16),dp(16),dp(12));
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);library.addView(top);
-        compact(top,"‹",this::returnHome);
+        if(!firstInstalled().isEmpty())compact(top,"‹",this::closeLibrary);
         TextView title=text("Distributions",23);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView sub=text("Choose your Linux environment",13);sub.setTextColor(0xff879bad);library.addView(sub);
+        TextView sub=text(firstInstalled().isEmpty()?"Install your first Linux environment":"Manage and launch Linux environments",13);sub.setTextColor(0xff879bad);library.addView(sub);
         ScrollView scroll=new ScrollView(this);library.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
         for(int i=0;i<DISTROS.length;i++){
@@ -173,9 +175,10 @@ public final class MainActivity extends Activity {
             details.addView(text(DISTRO_LABELS[i],17));
             TextView meta=text(String.format(java.util.Locale.ROOT,"ARM64 · %.2f MB download",e.optLong("downloadBytes")/1000000.0),12);meta.setTextColor(0xff95adc1);details.addView(meta);
             details.addView(text(String.format(java.util.Locale.ROOT,"%.2f MB installed",e.optLong("bytes")/1000000.0),11));
-            boolean present=rootfs(id).isFile()&&rootfs(id).length()==e.optLong("bytes");
-            Button action=compact(row,present?"Boot":"↓",()->{if(importingBusy)return;if(present){returnHome();selectDistro(id);boot();}else downloadImage(id);});
+            boolean present=installed(id);
+            Button action=compact(row,present?"Boot":"↓",()->{if(importingBusy)return;if(present){selectDistro(id);returnHome();terminal.post(this::boot);}else downloadImage(id);});
             action.setContentDescription(present?"Boot "+DISTRO_LABELS[i]:"Download "+DISTRO_LABELS[i]);
+            if(present){TextView state=text(id.equals(distro)?"Installed · selected":"Installed",11);state.setTextColor(0xff74ded6);details.addView(state);compact(row,"Select",()->{if(!importingBusy){selectDistro(id);returnHome();}});}
             row.setOnLongClickListener(v->{if(!importingBusy)chooseImage(id);return true;});
         }
         compact(library,"Import local image",()->{if(!importingBusy)new AlertDialog.Builder(this).setTitle("Import distribution").setItems(DISTRO_LABELS,(d,i)->chooseImage(DISTROS[i])).show();});
@@ -191,7 +194,7 @@ public final class MainActivity extends Activity {
     private void progress(String message,int value){
         runOnUiThread(()->{if(isDestroyed())return;status.setText(message);if(transferText!=null){transferPanel.setVisibility(View.VISIBLE);transferText.setText(message);transferProgress.setProgress(value);}});
     }
-    private void selectDistro(String id){distro=id;getPreferences(MODE_PRIVATE).edit().putString("distro",id).apply();summary();status.setText("Ready to boot "+id);}
+    private void selectDistro(String id){if(!installed(id))return;distro=id;getPreferences(MODE_PRIVATE).edit().putString("distro",id).apply();summary();controls(worker!=null);status.setText("Ready to boot "+label(id));}
     private void downloadImage(String id){
         if(worker!=null||importingBusy)return;
         importingBusy=true;pauseDownload=false;cancelDownload=false;controls(false);
@@ -278,7 +281,7 @@ public final class MainActivity extends Activity {
                 android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;
             }catch(Exception e){message="Import failed: "+e.getMessage();}finally{tmp.delete();}
             final String resultText=message;final boolean installed=ok;
-            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed)selectDistro(id);status.setText(resultText);}});
+            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
         },"BorzuxImageImport").start();
     }
     private void diagnostics(){
@@ -317,7 +320,7 @@ public final class MainActivity extends Activity {
     }
     private void boot(){
         if(worker!=null||importingBusy)return;summary();
-        if(!rootfs(distro).isFile()){distributions();return;}
+        if(!installed(distro)){distributions();return;}
         if(cpuCount>1&&memory<512){status.setText("SMP needs at least 512 MiB");return;}
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
         if(info.lowMemory||info.availMem-info.threshold<(memory+192L+48L*(cpuCount-1))*1048576){status.setText("Low Android memory; choose smaller preset");return;}
@@ -373,6 +376,6 @@ public final class MainActivity extends Activity {
         finally{String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
     }
     @Override protected void onPause(){syncRequested=true;super.onPause();}
-    @Override public void onBackPressed(){if(libraryOpen)returnHome();else if(worker!=null)power();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(libraryOpen)closeLibrary();else if(worker!=null)power();else super.onBackPressed();}
     @Override protected void onDestroy(){stopping=true;if(loginDialog!=null)loginDialog.dismiss();terminal.finish();super.onDestroy();}
 }
