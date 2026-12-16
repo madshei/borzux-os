@@ -747,7 +747,7 @@ public final class MainActivity extends Activity {
                 try{
                     node.getExecutor(script()).executeVoid();
                     phase="Kernel startup";
-                    node.getExecutor("bootBorzux("+JSONObject.quote(dir.getAbsolutePath())+","+memory+","+cpuCount+","+online+","+diskGiB+","+screenHeight+","+columns+","+rows+")").executeVoid();
+                    node.getExecutor("globalThis.borzuxSession=borzuxEngine.start(\"v8-wasm\",{directory:"+JSONObject.quote(dir.getAbsolutePath())+",memoryMiB:"+memory+",cpus:"+cpuCount+",online:"+online+",diskGiB:"+diskGiB+",height:"+screenHeight+",columns:"+columns+",rows:"+rows+"})").executeVoid();
                     long next=0,nextKey=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();boolean shown=false;String lastLogin="";
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("bx.sync()").executeVoid();}

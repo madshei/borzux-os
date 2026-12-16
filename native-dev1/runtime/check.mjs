@@ -16,26 +16,35 @@ term.feed('abc\rXY\x1b[K');assert.equal(term.drain(),'borzux% uname\nXY');
 await import(pathToFileURL(resolve(process.argv[2])));
 const dir=mkdtempSync(join(tmpdir(),'bx-ci-'));
 const image=join(dir,'data.ext4');
+assert.equal(borzuxEngine.version,1);
+assert.equal((await borzuxEngine.list()).find(e=>e.id==='v8-wasm')?.available,true);
+assert.throws(()=>borzuxEngine.start('missing',{}),/Unknown engine/);
+function startEngine(memoryMiB,cpus,online,diskGiB,height,columns=0,rows=20){
+ return borzuxEngine.start('v8-wasm',{directory:dir,memoryMiB,cpus,online,diskGiB,height,columns,rows});
+}
 async function boot(cpus,online,gb,previous,apt=false){
  const tall=gb===8;
- bootBorzux(dir,apt?1024:cpus===1?384:512,cpus,online,gb,tall?1067:800);
+ const session=startEngine(apt?1024:cpus===1?384:512,cpus,online,gb,tall?1067:800);
+ assert.equal(session.engine,'v8-wasm');
+ assert.throws(()=>startEngine(512,1,false,gb,800),/already active/);
  let screen='';
  async function until(tag,seconds=50){
   const limit=Date.now()+seconds*1000;
   while(Date.now()<limit){
-   const part=bx.drain();if(part)screen=part;
+   const part=session.read();if(part)screen=part;
    if(tag instanceof RegExp ? tag.test(screen) : tag ? screen.includes(tag) : bx.ended)return;
    if(bx.ended)break;
    await wait(35);
   }
   console.error(screen.slice(-3300));throw Error('Missing guest result '+tag);
  }
- const send=s=>bx.send(s+'\r');
+ const send=s=>session.send(s+'\r');
  await until('borzux% ');
  send("echo private_'fixture_729'");
  await until('\nprivate_fixture_729\n');
  assert.doesNotMatch(bx.diagnostics(),/private_|fixture_729|borzux%|\/home\//);
- assert.match(bx.diagnostics(),/Session ready=true/);
+ assert.match(session.diagnostics(),/Session ready=true/);
+ assert.equal(session.status().ready,true);
  send('uname -sr; uname -m; id -u; cat /etc/debian_version');
  await until('\n13.7\n');
  assert.match(screen,/Linux 7\.3\.8\+\n(?:aarch64\n1000\n13\.7)/);
@@ -211,12 +220,14 @@ async function boot(cpus,online,gb,previous,apt=false){
   console.log('PASS Home folder navigation and Mousepad file launch');
   }
  }
- bx.sync();await until('Disk sync acknowledged');
+ session.sync();await until('Disk sync acknowledged');
  send('sync && sudo -n poweroff');await until(null);
  assert.match(bx.diagnostics(),/sync=acknowledged/);
  assert.match(bx.diagnostics(),/clean=true/);
  console.log('PASS structured diagnostics, console exclusion, sync and shutdown');
  assert.ok(bx.clean&&!bx.failed,screen.slice(-850));
+ assert.deepEqual(session.status(),{ready:true,ended:true,clean:true,failed:false});
+ console.log('PASS HyperEngine real guest lifecycle and concurrent-start refusal');
  assert.equal(statSync(image).size,gb*2**30);
 }
 try{
@@ -236,7 +247,8 @@ try{
  if(process.env.TEST_APT==='1'){
   rmSync(image);
   for(let turn=0;turn<2;turn++){
-   bootBorzux(dir,512,2,true,4,1067,48,18);
+   const session=startEngine(512,2,true,4,1067,48,18);
+   assert.equal(session.engine,'v8-wasm');
    let output='';
    const waitFor=async(done,iterations=6000)=>{
     for(let i=0;i<iterations;i++){
@@ -325,7 +337,7 @@ try{
   }
  }
  writeFileSync(image,'invalid fixture');
- assert.throws(()=>bootBorzux(dir),/Invalid data/);
+ assert.throws(()=>startEngine(512,1,false,4,800),/Invalid data/);
  assert.equal(readFileSync(image,'utf8'),'invalid fixture');
  console.log('PASS EXT4 persistence, sync, shutdown, damaged disk refusal and console');
 }finally{rmSync(dir,{recursive:true,force:true})}

@@ -19,3 +19,6 @@ Engine registry API version 1 is an initial JavaScript contract; not yet wired t
 In loving memory of my brother.
 
 Headless package management uses Debian's actual CLI (APT/dpkg). Desktop package transaction integration is deferred to the graphics workstream; the known failure remains reproducible with BORZUX_HEADLESS=1 BORZUX_LEGACY_TRANSACTIONS=1 TEST_APT=1. The headless gate requires fresh installation, clean audit, executable verification, simulated rejection and package persistence across reboot. See HYPERENGINE-TEST-REPORT.md.
+
+## H1 integration
+H0 baseline: f8a667e3e41020877c57b575209ee4a4febfcc3f, CI 49740873531 success; archived branch hyperengine-h0-baseline. H1 wires the versioned registry into the packaged host bundle, Android boot entry point and real guest integration checks. Existing bx UI bridge remains for backwards compatibility. Tests check discovery, unknown engine rejection, duplicate guest refusal, console, sync, status, clean shutdown and damaged disk rejection. No QEMU/KVM backend is registered until implemented. The sync entry point is only for synchronous adapters; async backends must use the async registry. CI pending. No device validation yet.

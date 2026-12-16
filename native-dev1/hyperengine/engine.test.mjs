@@ -24,3 +24,12 @@ test('V8 adapter preserves network policy and refuses concurrent guests',async()
  await assert.rejects(r.start('v8-wasm',{directory:'/tmp/fixture',online:false}),/already active/);
  vm.stop();assert.equal(vm.status().ended,true);
 });
+
+test('synchronous registry supports JNI and rejects unknown engines',()=>{
+ const r=new EngineRegistry();
+ r.register({id:'fixture',probe:()=>({available:true}),start:c=>c});
+ assert.deepEqual(r.startSync('fixture',{online:false}),{online:false});
+ assert.throws(()=>r.startSync('missing',{}),/Unknown/);
+ r.register({id:'async-probe',probe:async()=>({available:true}),start(){throw Error('must not start')}});
+ assert.throws(()=>r.startSync('async-probe',{}),/Asynchronous probe/);
+});

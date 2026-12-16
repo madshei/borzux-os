@@ -1,3 +1,4 @@
+import {EngineRegistry,wasmAdapter,API_VERSION} from './engine.mjs';
 import {desktopTasks} from './tasks.mjs';
 import {shellChannel} from './interactive.mjs';
 import {typeKeys} from './keyboard.mjs';
@@ -118,3 +119,13 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
   vm.boot().then(finish,e=>finish({kind:'error',reason:String(e)}));
  }catch(e){finish({kind:'error'});throw e}
 };
+
+// Synchronous entry point for the Android JNI bridge; async registry remains
+// available for future external backends. Legacy bx remains for existing UI.
+const engineRegistry=new EngineRegistry();
+engineRegistry.register(wasmAdapter());
+globalThis.borzuxEngine=Object.freeze({
+ version:API_VERSION,
+ list:()=>engineRegistry.list(),
+ start:(id,config)=>engineRegistry.startSync(id,config)
+});

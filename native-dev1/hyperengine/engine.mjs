@@ -14,6 +14,16 @@ export class EngineRegistry {
    catch(err){return {id:e.id,available:false,reason:String(err.message??err)}}
   }));
  }
+ startSync(id,config){
+  const e=this.#engines.get(id);
+  if(!e)throw Error('Unknown engine: '+id);
+  const p=e.probe();
+  if(p?.then)throw Error('Asynchronous probe requires start()');
+  if(p.available!==true)throw Error('Unavailable engine: '+id+' '+(p.reason??''));
+  const vm=e.start(config);
+  if(vm?.then)throw Error('Asynchronous adapter requires start()');
+  return vm;
+ }
  async start(id,config){
   const e=this.#engines.get(id);
   if(!e)throw Error('Unknown engine: '+id);
@@ -30,9 +40,9 @@ export function wasmAdapter(host=globalThis){
    if(!c||typeof c.directory!=='string'||!c.directory)throw TypeError('Missing guest directory');
    if(typeof c.online!=='boolean')throw TypeError('Explicit network policy required');
    if(host.bx&&!host.bx.ended)throw Error('A guest is already active');
-   host.bootBorzux(c.directory,c.memoryMiB,c.cpus,c.online,c.diskGiB,800,c.columns??80,c.rows??24);
+   host.bootBorzux(c.directory,c.memoryMiB,c.cpus,c.online,c.diskGiB,c.height??800,c.columns??80,c.rows??24);
    const vm=host.bx;
-   return Object.freeze({send:s=>vm.send(s),read:()=>vm.drain(),status:()=>({ready:vm.ready,ended:vm.ended,clean:vm.clean,failed:vm.failed}),diagnostics:()=>vm.diagnostics(),sync:()=>vm.sync(),stop:()=>vm.stop()});
+   return Object.freeze({engine:'v8-wasm',send:s=>vm.send(s),read:()=>vm.drain(),status:()=>({ready:vm.ready,ended:vm.ended,clean:vm.clean,failed:vm.failed}),diagnostics:()=>vm.diagnostics(),sync:()=>vm.sync(),stop:()=>vm.stop()});
   }
  };
 }
