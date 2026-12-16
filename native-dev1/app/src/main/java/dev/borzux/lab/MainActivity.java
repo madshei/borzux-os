@@ -145,14 +145,44 @@ public final class MainActivity extends Activity {
             details.addView(text(DISTRO_LABELS[i],16));
             details.addView(text(String.format(java.util.Locale.ROOT,"ARM64 · %.2f MB image",e.optLong("bytes")/1000000.0),12));
             Button action=new Button(this);action.setAllCaps(false);boolean present=rootfs(id).isFile()&&rootfs(id).length()==e.optLong("bytes");
-            action.setText(present?"Boot":"Import");row.addView(action);
-            action.setOnClickListener(v->{dialog.dismiss();if(present){selectDistro(id);boot();}else chooseImage(id);});
-            if(present){Button replace=new Button(this);replace.setText("Replace");row.addView(replace);replace.setOnClickListener(v->{dialog.dismiss();chooseImage(id);});}
+            action.setText(present?"Boot":"Download");row.addView(action);
+            action.setOnClickListener(v->{dialog.dismiss();if(present){selectDistro(id);boot();}else downloadImage(id);});
+            Button replace=new Button(this);replace.setText("Import");row.addView(replace);replace.setOnClickListener(v->{dialog.dismiss();chooseImage(id);});
         }
         panel.addView(text("Import the extracted .erofs image from the matching H2.1 artifact. Existing data disks are preserved.",12));
         dialog.show();
     }
     private void selectDistro(String id){distro=id;getPreferences(MODE_PRIVATE).edit().putString("distro",id).apply();summary();status.setText("Ready to boot "+id);}
+    private void downloadImage(String id){
+        if(worker!=null||importingBusy)return;
+        importingBusy=true;controls(false);resources.setEnabled(false);
+        status.setText("Downloading "+id+"…");
+        new Thread(()->{
+            File dir=getNoBackupFilesDir(),tmp=new File(dir,id+".erofs.download");
+            String message="Image installed";boolean ok=false;
+            java.net.HttpURLConnection conn=null;
+            try(RandomAccessFile lock=new RandomAccessFile(new File(dir,"guest.lock"),"rw");FileLock held=lock.getChannel().tryLock()){
+                if(held==null)throw new IOException("Guest running");
+                JSONObject e=entry(id);long size=e.getLong("bytes");
+                if(dir.getUsableSpace()<size)throw new IOException("Insufficient storage");
+                java.net.URL url=new java.net.URL(e.getString("url"));
+                if(!"https".equals(url.getProtocol())||!"github.com".equals(url.getHost()))throw new IOException("Invalid download source");
+                conn=(java.net.HttpURLConnection)url.openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(30000);
+                if(conn.getResponseCode()!=200)throw new IOException("Download HTTP "+conn.getResponseCode());
+                long total=0,last=0;
+                try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
+                    byte[] buf=new byte[131072];int n;
+                    while((n=in.read(buf))!=-1){total+=n;if(total>size)throw new IOException("Image too large");out.write(buf,0,n);
+                        long now=android.os.SystemClock.elapsedRealtime();if(now-last>500){last=now;final long count=total;runOnUiThread(()->{if(!isDestroyed())status.setText("Downloading "+id+" · "+(100*count/size)+"%");});}}
+                    out.getFD().sync();
+                }
+                verifyImage(tmp,id);
+                android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;
+            }catch(Exception e){message="Download failed: "+e.getMessage();}finally{if(conn!=null)conn.disconnect();tmp.delete();}
+            final String resultText=message;final boolean installed=ok;
+            runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);if(installed)selectDistro(id);status.setText(resultText);}});
+        },"BorzuxImageDownload").start();
+    }
     private void chooseImage(String id){
         importing=id;
         android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);

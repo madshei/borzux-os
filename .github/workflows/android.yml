@@ -4,7 +4,7 @@ on:
     branches: [hyperengine-headless]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   native:
     runs-on: ubuntu-latest
@@ -116,3 +116,10 @@ jobs:
           name: Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}-Test
           path: native-dev1/Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}-Test.apk
           if-no-files-found: error
+      - name: Publish versioned preview image downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="h2.1-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Borzux H2.1 Build $GITHUB_RUN_NUMBER" --notes "Headless modular test preview. Images are verified by the APK catalog. Not a stable release." distro-images/*.erofs Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}*.apk
