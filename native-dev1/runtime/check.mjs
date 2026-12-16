@@ -43,6 +43,13 @@ async function boot(cpus,online,gb,previous,apt=false){
  await until('\nprivate_fixture_729\n');
  assert.doesNotMatch(bx.diagnostics(),/private_|fixture_729|borzux%|\/home\//);
  assert.match(session.diagnostics(),/Session ready=true/);
+ const perf=bx.performanceStats();
+ assert.equal(perf.requestedCpus,cpus);
+ assert.ok(perf.jitPerCpu.length>=1);
+ assert.ok(Number.isFinite(perf.jit.compileMs));
+ assert.ok(perf.baseIO.read.ops>0);
+ assert.ok(perf.baseIO.read.bytes>0);
+ assert.match(session.diagnostics(),/Performance \{/);
  assert.equal(session.status().ready,true);
  assert.equal(bx.devices().display,false);
  assert.equal(bx.devices().gpu,false);

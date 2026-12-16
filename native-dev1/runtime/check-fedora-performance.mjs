@@ -20,11 +20,16 @@ async function until(fn,seconds=600){
 let output='';
 async function run(label,command){
  output='';
+ const before=bx.performanceStats();
  const start=performance.now();
  // Separate command echo from the result marker and time the entire operation.
  session.send("("+command+") && printf '\\nBX_"+label+"_%s\\n' PASS || printf '\\nBX_"+label+"_%s\\n' FAIL\r");
  await until(()=>new RegExp('\\nBX_'+label+'_(PASS|FAIL)\\r?\\n').test(output)&&bx.idle);
  console.log(label+' elapsed_ms='+Math.round(performance.now()-start)+'\n'+output.slice(-5000)+'\n'+bx.diagnostics());
+ const after=bx.performanceStats();
+ assert.ok(after.wallMs>=before.wallMs);
+ for(const key of ['compiled','failed','refused','compileMs'])assert.ok(Number.isFinite(after.jit[key])&&after.jit[key]>=before.jit[key],key);
+ console.log('PERF_STAGE '+JSON.stringify({label,before,after}));
  assert.match(output,new RegExp('\\nBX_'+label+'_PASS\\r?\\n'));
 }
 async function boot(cpus,online){
@@ -46,6 +51,7 @@ try{
  for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','fedora.erofs'])copyFileSync(join(process.argv[3],f),join(dir,f));
  await boot(1,true);
  await run('MAKECACHE','sudo -n dnf --repo=fedora makecache');
+ await run('METADATA_ID','sudo -n find /var/cache/libdnf5 -type f -name repomd.xml -exec sha256sum {} +');
  await run('UP_QUERY','set -o pipefail; sudo -n dnf -C --repo=fedora repoquery nano | grep nano');
  await run('INSTALL','sudo -n dnf -y --setopt=install_weak_deps=False install nano && nano --version && rpm -q nano');
  await halt();

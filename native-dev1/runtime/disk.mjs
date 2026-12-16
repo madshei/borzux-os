@@ -5,6 +5,20 @@ import {decodeKwsparse} from './js/core/kwsparse.ts';
 import {F_FLUSH, FlushTracker} from './js/core/block.ts';
 
 const sizes=[4,8,16];
+// Counts guest block requests, not individual host syscalls. Timings are cumulative.
+export function ioMeter(){
+ const counters=Object.fromEntries(['read','write','flush'].map(k=>[k,{ops:0,bytes:0,ms:0,maxMs:0,errors:0}]));
+ return {
+  measure(kind,views,fn){
+   const c=counters[kind],start=performance.now();
+   c.ops++;
+   try{const result=fn();for(const v of views)c.bytes+=v.length;return result}
+   catch(e){c.errors++;throw e}
+   finally{const ms=performance.now()-start;c.ms+=ms;c.maxMs=Math.max(c.maxMs,ms)}
+  },
+  snapshot(){return Object.fromEntries(Object.entries(counters).map(([k,v])=>[k,{...v}]))}
+ };
+}
 function transfer(fd,off,views,writing,limit){
  for(const v of views){
   if(!Number.isSafeInteger(off)||off<0||off+v.length>limit)throw Error('Disk bounds');
@@ -46,6 +60,7 @@ export function openData(dir,module,log,gb=4,distro='debian'){
     throw Error('Invalid data disk. Preserved original; boot refused.');
  }catch(e){fs.closeSync(fd);throw e}
  let failed=false;
+ const meter=ioMeter();
  function guard(fn){
   try{return fn()}catch(e){if(!failed)log('Data disk I/O failure: '+e.message);failed=true;throw e}
  }
@@ -54,9 +69,10 @@ export function openData(dir,module,log,gb=4,distro='debian'){
   get failed(){return failed},
   get flushSeq(){return tracker.flushSeq},
   whenFlushed(after){return tracker.whenFlushed(after)},
-  read(off,views){guard(()=>transfer(fd,off,views,false,SIZE))},
-  write(off,views){guard(()=>transfer(fd,off,views,true,SIZE))},
-  flush(){const seq=tracker.begin();guard(()=>fs.fsyncSync(fd));tracker.done(seq)},
+  metrics:()=>meter.snapshot(),
+  read(off,views){meter.measure('read',views,()=>guard(()=>transfer(fd,off,views,false,SIZE)))},
+  write(off,views){meter.measure('write',views,()=>guard(()=>transfer(fd,off,views,true,SIZE)))},
+  flush(){const seq=tracker.begin();meter.measure('flush',[],()=>guard(()=>fs.fsyncSync(fd)));tracker.done(seq)},
   close(){try{this.flush()}finally{fs.closeSync(fd)}}
  };
 }

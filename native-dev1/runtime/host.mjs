@@ -5,7 +5,7 @@ import {platform} from './platform.mjs';
 import {Kernel} from './js/core/kernel.ts';
 import {openSync,fstatSync,readSync,readFileSync,closeSync} from 'node:fs';
 import {TextDecoder} from 'node:util';
-import {openData} from './disk.mjs';
+import {openData,ioMeter} from './disk.mjs';
 import {lineDisplay,nativePrompt} from './console.mjs';
 
 globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20,distro='debian'){
@@ -30,6 +30,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
  log('Requested CPUs '+cpus+' / '+(online?'direct TCP, UDP, DNS':'offline'));
  const data=openData(dir,module,log,gb,distro);
  mark("disk");
+ const baseMeter=ioMeter();
  let fd,vm;
  function finish(result){
   if(ended)return;
@@ -44,10 +45,10 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
  try{
   fd=openSync(dir+'/'+distro+'.erofs','r');
   const base={size:fstatSync(fd).size,flags:1,readOnly:true,
-   read(off,views){for(const v of views)for(let i=0;i<v.length;){
+   read(off,views){baseMeter.measure('read',views,()=>{for(const v of views)for(let i=0;i<v.length;){
     const n=readSync(fd,v,i,v.length-i,off);
     if(!n)throw Error('Short EROFS read');i+=n;off+=n;
-   }},write(){throw Error('Read-only base')}};
+   }})},write(){throw Error('Read-only base')}};
   const disks=[base,data];
   if(bootstrap){
   const bytes=readFileSync(dir+'/shell.bin');
@@ -74,7 +75,16 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
      tail='';setTimeout(()=>{if(!ended)vm.sendInput('0')},40);
     }
    }});
+  // Numeric, session-local counters only; no paths, commands or guest content.
+  function performanceStats(){
+   return {wallMs:performance.now()-zero,hostArch:process.arch,hostPlatform:process.platform,
+    requestedCpus:cpus,effectiveCpus:vm.cpus,cpuLimit:vm.cpuLimit?.reason??null,
+    memory64:vm.memory64,sharedMemory:vm.sharedMemory,
+    jit:vm.jitStatsAll(),jitPerCpu:vm.jitStatsPerCpu(),
+    scheduler:{...vm.stats},baseIO:baseMeter.snapshot(),dataIO:data.metrics()};
+  }
   globalThis.bx={
+   performanceStats,
    get login(){return tty?.login??''},loginInput(id,text){return tty?.loginInput(id,text)??false},
    // Never collect console text, commands, frame contents or network endpoints.
    diagnostics(){
@@ -87,7 +97,8 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
      'Disk failed='+data.failed+' / sync='+(syncing?'pending':syncResult),
      n?'Packets rx='+n.rx+' tx='+n.tx+' / DNS '+n.dns+' TCP '+n.tcpOpened+' UDP '+n.udpOpened:'Network offline',
      'Headless / guest display='+vm.devicesPresent().display+' / GPU='+vm.devicesPresent().gpu,
-     'Runtime stages (since Node boot) '+stages.join(', ')
+     'Runtime stages (since Node boot) '+stages.join(', '),
+     'Performance '+JSON.stringify(performanceStats())
     ].join('\n');
    },
    devices(){return vm.devicesPresent()},
