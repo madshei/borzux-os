@@ -54,7 +54,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        try(InputStream in=getAssets().open("distro-catalog.json")){catalog=new JSONObject(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){catalog=new JSONObject();}
+        try(InputStream in=getAssets().open("distro-catalog.json")){ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1){if(bytes.size()+n>65536)throw new IOException("Catalog too large");bytes.write(buffer,0,n);}catalog=new JSONObject(new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){catalog=new JSONObject();}
         if(state!=null)importing=state.getString("importing");
         android.content.SharedPreferences pref=getPreferences(MODE_PRIVATE);
         int i=pref.getInt("ramIndex",2);memory=sizes[i>=0&&i<sizes.length?i:2];
@@ -136,7 +136,8 @@ public final class MainActivity extends Activity {
     private void distributions(){
         if(worker!=null||importingBusy)return;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Linux distributions").setView(panel).setNegativeButton("Close",null).create();
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Linux distributions").setView(scroll).setNegativeButton("Close",null).create();
         for(int i=0;i<DISTROS.length;i++){
             String id=DISTROS[i];JSONObject e=catalog.optJSONObject(id);if(e==null)continue;
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);panel.addView(row);
@@ -144,7 +145,7 @@ public final class MainActivity extends Activity {
             details.addView(text(DISTRO_LABELS[i],16));
             details.addView(text(String.format(java.util.Locale.ROOT,"ARM64 · %.2f MB image",e.optLong("bytes")/1000000.0),12));
             Button action=new Button(this);action.setAllCaps(false);boolean present=rootfs(id).isFile()&&rootfs(id).length()==e.optLong("bytes");
-            action.setText(present?"Select":"Import");row.addView(action);
+            action.setText(present?"Boot":"Import");row.addView(action);
             action.setOnClickListener(v->{dialog.dismiss();if(present){selectDistro(id);boot();}else chooseImage(id);});
             if(present){Button replace=new Button(this);replace.setText("Replace");row.addView(replace);replace.setOnClickListener(v->{dialog.dismiss();chooseImage(id);});}
         }
