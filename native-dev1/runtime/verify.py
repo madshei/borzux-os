@@ -2,11 +2,15 @@ from pathlib import Path
 import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
     names=apk.namelist()
-    for asset in ('aurora.png','desktop.bin','debian.erofs','kernel.wasm','host.cjs','cpu.cjs','smp.wasm','data8.bin','data16.bin'):
+    for asset in ('shell.bin','debian.erofs','kernel.wasm','host.cjs','cpu.cjs','smp.wasm','data8.bin','data16.bin'):
         assert apk.read('assets/'+asset)==(Path('app/src/main/assets')/asset).read_bytes()
+    assert not any(n in names for n in ('assets/desktop.bin','assets/aurora.png','assets/apps.tsv'))
     assert any(n.startswith('lib/arm64-v8a/') and 'javet' in n and n.endswith('.so') for n in names)
     assert not any(n.endswith(('.html','.htm')) or n.startswith('assets/runtime/') for n in names)
     for n in names:
         if n.startswith('classes') and n.endswith('.dex'):
-            assert b'Landroid/webkit/WebView;' not in apk.read(n), 'WebView reference in DEX'
+            dex=apk.read(n)
+            assert b'Landroid/webkit/WebView;' not in dex, 'WebView reference in DEX'
+            for cls in (b'DesktopHome;',b'GraphicalDisplay;',b'WorkspaceView;',b'Glass;'):
+                assert b'Ldev/borzux/lab/'+cls not in dex, 'Desktop class present: '+str(cls)
 print('Verified native ARM64 runtime, host, UP and SMP kernels and Debian with no WebView references.')

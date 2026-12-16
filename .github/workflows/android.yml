@@ -41,22 +41,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test XDG entry discovery and launch
-        run: /usr/bin/python3 tests/test_entries.py
-      - name: Verify transaction evidence and ARM64 catalog
-        run: |
-          prove tests/transactions.t
-          curl --fail --location --retry 3 https://deb.debian.org/debian/dists/trixie/main/binary-arm64/Packages.xz -o "$RUNNER_TEMP/Packages.xz"
-          python3 tests/check_catalog.py "$RUNNER_TEMP/Packages.xz"
-      - name: Prepare desktop artwork tools
-        run: |
-          python3 -m pip install --only-binary=:all: Pillow==11.3.0 numpy==2.2.6
-          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || sudo apt-get install -y fonts-dejavu-core
-      - name: Prepare offline Debian application icons
-        run: |
-          if curl --fail --location --retry 2 --max-time 60 https://deb.debian.org/debian/dists/trixie/main/dep11/icons-64x64.tar.gz -o "$RUNNER_TEMP/debian-icons.tgz"; then
-            python3 runtime/catalog-icons.py "$RUNNER_TEMP/debian-icons.tgz" runtime/apps.tsv app/src/main/res/drawable-nodpi
-          fi
       - name: Fetch pinned System ZIP
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
@@ -64,7 +48,7 @@ jobs:
       - name: Engine adapter contract tests
         run: node --test hyperengine/engine.test.mjs
       - name: Verify headless SMP, offline boot, EXT4 and signed Debian APT
-        run: BORZUX_HEADLESS=1 TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
+        run: TEST_APT=1 TEST_SEEDS=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" bash runtime/build.sh
       - name: Build ARM64 Android app
         env:
           BX_STORE_B64: ${{ secrets.BX_STORE_B64 }}

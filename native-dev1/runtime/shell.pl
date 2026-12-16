@@ -1,5 +1,4 @@
 sub setup_shell {
-    start_desktop_workers();
     my $length=unpack('V',block(4));
     die "Invalid shell archive" unless $length && $length<16000000;
     my $home=$ENV{HOME};

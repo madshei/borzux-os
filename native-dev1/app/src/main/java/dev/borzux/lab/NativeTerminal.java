@@ -163,16 +163,17 @@ final class NativeTerminal extends EmulatorView {
             public void onDestroyActionMode(ActionMode m){mode=null;drag=0;selectCells(-1,-1,-1,-1);}
         },ActionMode.TYPE_FLOATING);
     }
+    private static void showDialog(android.app.AlertDialog.Builder builder){builder.show();}
     private void more(){
         String[] items={"Select URL","Share transcript","Smaller text","Larger text",getKeepScreenOn()?"Allow screen sleep":"Keep screen on"};
-        Glass.show(new android.app.AlertDialog.Builder(getContext()).setTitle("Terminal").setItems(items,(d,i)->{
+        showDialog(new android.app.AlertDialog.Builder(getContext()).setTitle("Terminal").setItems(items,(d,i)->{
             if(i==0){
                 java.util.LinkedHashSet<String> urls=new java.util.LinkedHashSet<>();
                 java.util.regex.Matcher m=Patterns.WEB_URL.matcher(session.getTranscriptText());
                 while(m.find())urls.add(m.group());
                 String[] list=urls.toArray(new String[0]);
                 if(list.length==0){Toast.makeText(getContext(),"No links in transcript",Toast.LENGTH_SHORT).show();return;}
-                Glass.show(new android.app.AlertDialog.Builder(getContext()).setTitle("Copy link").setItems(list,(dlg,n)->
+                showDialog(new android.app.AlertDialog.Builder(getContext()).setTitle("Copy link").setItems(list,(dlg,n)->
                     getContext().getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("URL",list[n]))));
             }else if(i==1){
                 String text=session.getTranscriptText();
@@ -190,7 +191,7 @@ final class NativeTerminal extends EmulatorView {
         if(value==null)return;
         String s=value.toString().replace("\r\n","\n").replace('\r','\n').replaceAll("[\\x00-\\x08\\x0b-\\x1f\\x7f]","");
         if(s.contains("\n")){
-            Glass.show(new android.app.AlertDialog.Builder(getContext()).setTitle("Paste multiple lines?")
+            showDialog(new android.app.AlertDialog.Builder(getContext()).setTitle("Paste multiple lines?")
                 .setMessage(s).setNegativeButton("Cancel",null).setPositiveButton("Paste",(d,w)->send.accept(s)));
         }else send.accept(s);
     }

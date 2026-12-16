@@ -1,7 +1,5 @@
 import {EngineRegistry,wasmAdapter,API_VERSION} from './engine.mjs';
-import {desktopTasks} from './tasks.mjs';
 import {shellChannel} from './interactive.mjs';
-import {typeKeys} from './keyboard.mjs';
 import {platform} from './platform.mjs';
 import {Kernel} from './js/core/kernel.ts';
 import {openSync,fstatSync,readSync,readFileSync,closeSync} from 'node:fs';
@@ -10,11 +8,11 @@ import {openData} from './disk.mjs';
 import {lineDisplay} from './console.mjs';
 
 globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20){
- if(!Number.isInteger(height)||height<800||height>1120)throw Error('Invalid portrait height');
+ // Height retained only for old engine callers; no guest display is configured.
  if(![1,2,4,6,8].includes(cpus)||typeof online!=='boolean')throw Error('Invalid machine configuration');
  if(![256,384,512,768,1024,1536,2048].includes(memoryMiB))throw Error('Invalid RAM preset');
  const zero=performance.now(),stages=[];
- let allocated=0,syncResult='none',frames=0,taps=0,accepted=0,exit='running',attachments=0;
+ let allocated=0,syncResult='none',exit='running';
  function mark(name){stages.push(name+' @'+Math.round(performance.now()-zero)+'ms')}
  const W=WebAssembly;
  if(typeof W.Suspending!=='function'||typeof W.promising!=='function')throw Error('Missing JSPI');
@@ -47,14 +45,12 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     const n=readSync(fd,v,i,v.length-i,off);
     if(!n)throw Error('Short EROFS read');i+=n;off+=n;
    }},write(){throw Error('Read-only base')}};
-  const bytes=readFileSync(dir+'/desktop.bin');
-  const desktop={size:bytes.length,flags:1,readOnly:true,
+  const bytes=readFileSync(dir+'/shell.bin');
+  const shell={size:bytes.length,flags:1,readOnly:true,
    read(offset,views){for(const v of views){v.set(bytes.subarray(offset,offset+v.length));offset+=v.length}},
-   write(){throw Error('Read-only desktop')}};
-  const tasks=desktopTasks();
-  let previous=null,rgba;
-  vm=new Kernel({display:{width:480,height},onDisplay:m=>{if(m)attachments++},module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
-   disks:cols?[base,data,desktop,tasks.disk]:[base,data,desktop],log,onStage:(stage,detail)=>{
+   write(){throw Error('Read-only shell bootstrap')}};
+  vm=new Kernel({module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
+   disks:[base,data,shell],log,onStage:(stage,detail)=>{
     if(stage==='memory')allocated=detail.mib;
     if(['memory','instantiate','start','exit'].includes(stage))mark(stage);
     log(stage);
@@ -68,44 +64,21 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     }
    }});
   globalThis.bx={
-   task:tasks.request,taskReply:tasks.poll,
    get login(){return tty?.login??''},loginInput(id,text){return tty?.loginInput(id,text)??false},
    // Never collect console text, commands, frame contents or network endpoints.
    diagnostics(){
-    const n=io.net?.stats,m=vm.display.mode;
+    const n=io.net?.stats;
     return [
      'Node '+process.version+' / V8 '+process.versions.v8+' / JSPI OK',
      'Kernel '+(cpus>1?'SMP':'UP')+' / allocated '+allocated+' MiB / host CPU threads '+(1+io.workers),
      'Session ready='+ready+' / exit='+exit+' / clean='+clean,
      'Disk failed='+data.failed+' / sync='+(syncing?'pending':syncResult),
      n?'Packets rx='+n.rx+' tx='+n.tx+' / DNS '+n.dns+' TCP '+n.tcpOpened+' UDP '+n.udpOpened:'Network offline',
-     'fb0 '+(m?m.width+'x'+m.height+' stride='+m.stride:'detached')+' / opens '+attachments+' / frames '+frames,
-     'Keyboard open='+vm.evdev.state.keyboard+' / tablet open='+vm.evdev.tabletOpen+' / taps accepted='+accepted+'/'+taps,
+     'Headless / guest display='+vm.devicesPresent().display+' / GPU='+vm.devicesPresent().gpu,
      'Runtime stages (since Node boot) '+stages.join(', ')
     ].join('\n');
    },
-   frame(){
-    const m=vm.display.mode;
-    if(!m||m.width!==480||m.height!==height){previous=null;return '-'}
-    const px=vm.display.pixels();
-    if(!px)return '-';
-    if(previous&&previous.equals(px))return '';
-    previous=Buffer.from(px);
-    rgba=vm.display.readRGBA(rgba)?.data;
-    if(rgba)frames++;
-    return rgba?Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength).toString('base64'):'-';
-   },
-   get keyboard(){return !ended && vm.evdev.state.keyboard},
-   keys(text){return !ended && typeKeys(vm.evdev,text)},
-   tap(x,y){
-    taps++;
-    if(!ended&&vm.display.mode&&x>=0&&x<480&&y>=0&&y<height){
-     // Reassert both axes after reopening evdev, even on a repeated tap.
-     vm.evdev.moveTo((x+.25)/480,(y+.25)/height);
-     vm.evdev.moveTo((x+.5)/480,(y+.5)/height);
-     if(vm.evdev.tabletButton(272,true))accepted++;vm.evdev.tabletButton(272,false);
-    }
-   },
+   devices(){return vm.devicesPresent()},
    info(){const n=io.net?.stats;return (1+io.workers)+' CPU threads · '+(n?'DNS '+n.dns+' · TCP '+n.tcpOpened+' · UDP '+n.udpOpened:'Offline')},
    drain:tty?tty.drain:screen.drain,get ttyReady(){return tty?.ready??ready},get idle(){return !!tty?.idle},send(s){if(!ended){tty?.sent();vm.sendInput(s)}},
    get ready(){return ready},get ended(){return ended},get clean(){return clean},
