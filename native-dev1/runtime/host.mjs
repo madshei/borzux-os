@@ -46,12 +46,16 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
     const n=readSync(fd,v,i,v.length-i,off);
     if(!n)throw Error('Short EROFS read');i+=n;off+=n;
    }},write(){throw Error('Read-only base')}};
+  const disks=[base,data];
+  if(distro==='debian'){
   const bytes=readFileSync(dir+'/shell.bin');
   const shell={size:bytes.length,flags:1,readOnly:true,
    read(offset,views){for(const v of views){v.set(bytes.subarray(offset,offset+v.length));offset+=v.length}},
    write(){throw Error('Read-only shell bootstrap')}};
+   disks.push(shell);
+  }
   vm=new Kernel({module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
-   disks:[base,data,shell],log,onStage:(stage,detail)=>{
+   disks,log,onStage:(stage,detail)=>{
     if(stage==='memory')allocated=detail.mib;
     if(['memory','instantiate','start','exit'].includes(stage))mark(stage);
     log(stage);
