@@ -31,7 +31,10 @@ async function boot(cpus,online){
  output='';
  session=borzuxEngine.start('v8-wasm',{directory:dir,distro:'fedora',memoryMiB:2048,cpus,online,diskGiB:4,columns:80,rows:24});
  await until(()=>bx.ready&&bx.idle,120);
- await run('CPU'+cpus,'test "$(nproc)" = '+cpus);
+ // The first prompt can precede secondary CPU bring-up (see check.mjs).
+ // Preserve strict topology checks; allow at most 25 seconds for convergence.
+ const topology=cpus===1?'0':'0-'+(cpus-1);
+ await run('CPU'+cpus,'for i in $(seq 1 25); do [ "$(nproc)" = '+cpus+' ] && [ "$(cat /sys/devices/system/cpu/online)" = '+topology+' ] && break; sleep 1; done; nproc; cat /sys/devices/system/cpu/online; test "$(nproc)" = '+cpus+' && test "$(cat /sys/devices/system/cpu/online)" = '+topology);
 }
 async function halt(){
  assert.equal(bx.requestPoweroff(),true);
@@ -42,16 +45,16 @@ async function halt(){
 try{
  for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','fedora.erofs'])copyFileSync(join(process.argv[3],f),join(dir,f));
  await boot(1,true);
- await run('DOWNLOAD','sudo -n dnf --repo=fedora makecache');
- await run('UP_QUERY','sudo -n dnf -C --repo=fedora repoquery nano | grep -q nano');
+ await run('MAKECACHE','sudo -n dnf --repo=fedora makecache');
+ await run('UP_QUERY','set -o pipefail; sudo -n dnf -C --repo=fedora repoquery nano | grep nano');
  await run('INSTALL','sudo -n dnf -y --setopt=install_weak_deps=False install nano && nano --version && rpm -q nano');
  await halt();
  await boot(2,false);
- await run('SMP_QUERY','sudo -n dnf -C --repo=fedora repoquery nano | grep -q nano');
+ await run('SMP_QUERY','set -o pipefail; sudo -n dnf -C --repo=fedora repoquery nano | grep nano');
  await run('PERSIST','nano --version && rpm -q nano');
  await halt();
  await boot(1,false);
- await run('UP_WARM_QUERY','sudo -n dnf -C --repo=fedora repoquery nano | grep -q nano');
+ await run('UP_WARM_QUERY','set -o pipefail; sudo -n dnf -C --repo=fedora repoquery nano | grep nano');
  await halt();
  console.log('PASS Fedora persistent online/offline UP/SMP DNF5 workload');
 }finally{
