@@ -72,6 +72,10 @@ build_meson() {
 }
 build_autoconf libffi --disable-multi-os-directory
 build_autoconf pcre2 --disable-jit
+# GLib's own pinned fallback supplies libintl on Bionic, even with NLS disabled.
+# Stage verified source locally rather than enabling Meson network downloads.
+test ! -e "$root/src/glib/subprojects/proxy-libintl-0.5"
+mv "$root/src/proxylibintl" "$root/src/glib/subprojects/proxy-libintl-0.5"
 build_meson glib -Dnls=disabled -Dintrospection=disabled -Dlibmount=disabled -Dtests=false
 build_meson pixman -Dlibpng=disabled
 # libfdt has a small C-only build; avoid unrelated device-tree tools.

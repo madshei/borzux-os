@@ -31,3 +31,15 @@ References:
 
 WASM Build 105 remains the production reference. Fedora performance and real
 data migration remain open. No production pins, signing or disks changed.
+
+## Cross-build attempt 2
+
+Run 50080863331 failed at GLib's mandatory intl dependency on Bionic, after
+source checks and libffi/PCRE2 builds. GLib 2.90.2's own wrap file pins
+proxy-libintl 0.5 and its SHA-256. Stage that verified source locally;
+keep --wrap-mode nodownload. Source provenance:
+https://github.com/GNOME/glib/blob/2.90.2/subprojects/proxy-libintl.wrap
+
+Development run 50080988420 passed Android API 35 x86_64 instrumentation:
+JNI, packaged PIE process, anonymous RW to RX and split W^X all PASS.
+Physical ARM64 execution and full QEMU Android execution remain open.
