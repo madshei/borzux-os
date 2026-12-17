@@ -1,5 +1,7 @@
 import unittest
-from resolve_elf_offsets import resolve
+from runpy import run_path
+from pathlib import Path
+resolve = run_path(str(Path(__file__).with_name('resolve-elf-offsets.py')))['resolve']
 class ResolveTest(unittest.TestCase):
     def test_offsets(self):
         report="LOAD 0x1000 0x3000 0x3000 0x100 0x200 R E 0x1000\n 1: 00003010 16 FUNC GLOBAL DEFAULT 1 f\n"

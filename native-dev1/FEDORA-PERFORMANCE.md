@@ -45,3 +45,6 @@ separate work if these experiments do not establish a useful candidate.
 
 ## Build 103 result / Build 104
 Profiler-off DOM/stream/warm totals: default 4.303 s, no-chain 4.602 s, v2 4.924 s, v2-no-chain 5.306 s. Keep defaults. Build 104 resolves Android libxml2 sample offsets against executable PT_LOAD mappings of the pinned Fedora ELF; gaps without containing function symbols remain unresolved. No production speedup claimed. Next candidate must be based on measured execution evidence.
+
+## Build 105 consolidated qualification
+Fix resolver test import (hyphenated filename). Add seven-distro four-mode matrix on disposable CI disks: UP online, SMP offline, SMP online, UP offline; signed package-manager installation, secondary account and access checks, persistence, disk isolation and clean shutdown. Existing tests remain mandatory. No production JIT change: Build 103 did not establish a faster candidate. H2.2 remains open until matrix, Android and performance acceptance evidence are reviewed; a CI pass alone is not Android qualification. Do not remove existing user data.
