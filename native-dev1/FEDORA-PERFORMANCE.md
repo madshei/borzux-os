@@ -42,3 +42,6 @@ requested chaining is not proof of effective kernel chaining. Compare guest
 real time and correctness, not host compile time alone. No production default
 or kernel pin is changed. Stats-only kernel and exact symbol resolution remain
 separate work if these experiments do not establish a useful candidate.
+
+## Build 103 result / Build 104
+Profiler-off DOM/stream/warm totals: default 4.303 s, no-chain 4.602 s, v2 4.924 s, v2-no-chain 5.306 s. Keep defaults. Build 104 resolves Android libxml2 sample offsets against executable PT_LOAD mappings of the pinned Fedora ELF; gaps without containing function symbols remain unresolved. No production speedup claimed. Next candidate must be based on measured execution evidence.

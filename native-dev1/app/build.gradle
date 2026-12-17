@@ -8,7 +8,7 @@ android {
         resValue 'string', 'diag_build', "Build " + (System.getenv('GITHUB_RUN_NUMBER') ?: 'local') + " / " + (System.getenv('GITHUB_SHA') ?: 'local').take(10)
         minSdk 29
         targetSdk 35
-        versionCode 42
+        versionCode 43
         versionName '0.3.0-h2.1-modular-preview'
         ndk { abiFilters 'arm64-v8a' }
     }
