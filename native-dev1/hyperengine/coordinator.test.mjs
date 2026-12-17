@@ -50,3 +50,16 @@ test('unavailable probe releases, uncertain launch quarantines',async()=>{
  const q=createHyperEngine(hostFixture(),[broken]);await assert.rejects(q.startAsync('native-smoke',dev),/uncertain launch/);
  assert.throws(()=>q.start('v8-wasm',wasm),/already active/);
 });
+
+test('reject a legacy host VM outside coordinator ownership',async()=>{
+ const host=hostFixture();host.bootBorzux();
+ const native=adapter('native-smoke'),r=createHyperEngine(host,[native]);
+ await assert.rejects(r.startAsync('native-smoke',dev),/already active outside/);
+ assert.equal(native.count(),0);
+ host.bx.stop();assert.equal((await r.startAsync('native-smoke',dev)).engine,'native-smoke');
+});
+test('invalid adapter session never releases ownership',async()=>{
+ const r=createHyperEngine(hostFixture(),[{id:'native-smoke',probe:()=>({available:true}),start:()=>({engine:'other',status:()=>({ended:true})})}]);
+ await assert.rejects(r.startAsync('native-smoke',dev),/quarantined/);
+ assert.throws(()=>r.start('v8-wasm',wasm),/already active/);
+});

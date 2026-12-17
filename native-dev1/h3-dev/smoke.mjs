@@ -16,10 +16,10 @@ function fileAvailable(path, executable) {
     } catch { return false; }
 }
 
-export function createSmokeRegistry({native, qemu, image, linuxKernel, initrd, timeoutMs = 20000}) {
+export function createSmokeAdapters({native, qemu, image, linuxKernel, initrd, timeoutMs = 20000}) {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000)
         throw new RangeError('Invalid smoke timeout');
-    const registry = new EngineRegistry();
+    const adapters = [];
     // Single in-process lease for this development registry. No disk ownership
     // is claimed: fixtures cannot attach any disk, directory, or network device.
     let active = false;
@@ -95,19 +95,26 @@ export function createSmokeRegistry({native, qemu, image, linuxKernel, initrd, t
             }
         };
     }
-    registry.register(adapter('native-smoke', native, [], [], process.arch));
-    registry.register(adapter('qemu-tcg-smoke', qemu, [
+    adapters.push(adapter('native-smoke', native, [], [], process.arch));
+    adapters.push(adapter('qemu-tcg-smoke', qemu, [
         '-no-user-config', '-nodefaults', '-machine', 'virt', '-cpu', 'cortex-a57',
         '-accel', 'tcg', '-smp', '1', '-m', '128M', '-display', 'none',
         '-monitor', 'none', '-serial', 'stdio', '-nic', 'none', '-no-reboot',
         '-kernel', image
     ], [image], 'aarch64'));
-    if (linuxKernel !== undefined || initrd !== undefined) registry.register(adapter('qemu-linux-smoke', qemu, [
+    if (linuxKernel !== undefined || initrd !== undefined) adapters.push(adapter('qemu-linux-smoke', qemu, [
         '-no-user-config', '-nodefaults', '-machine', 'virt', '-cpu', 'cortex-a57',
         '-accel', 'tcg', '-smp', '1', '-m', '512M', '-display', 'none',
         '-monitor', 'none', '-serial', 'stdio', '-nic', 'none', '-no-reboot',
         '-kernel', linuxKernel, '-initrd', initrd,
         '-append', 'console=ttyAMA0 rdinit=/init quiet panic=0'
     ], [linuxKernel, initrd], 'aarch64', true));
+    return adapters;
+}
+
+// Compatibility entry point for the existing standalone fixture tests.
+export function createSmokeRegistry(options) {
+    const registry = new EngineRegistry();
+    for (const adapter of createSmokeAdapters(options)) registry.register(adapter);
     return registry;
 }

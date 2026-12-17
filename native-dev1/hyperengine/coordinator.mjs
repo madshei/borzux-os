@@ -15,6 +15,7 @@ export function createHyperEngine(host=globalThis, developmentAdapters=[]) {
  let owner=null;
  function acquire(id,config) {
   if(!adapters.has(id))throw Error('Unknown engine: '+id);
+  if(host.bx&&host.bx.ended!==true&&!owner)throw Error('A guest is already active outside the coordinator');
   if(owner) {
    if(!owner.session||owner.session.status().ended!==true)throw Error('A guest is already active');
    owner=null;

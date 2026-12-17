@@ -19,3 +19,15 @@ Delivery: verified APK and corresponding-source links, explicit installation
 and testing instructions. GitHub Actions artifacts are ZIP containers, not
 direct APK downloads. No fabricated download URL, no production key publication,
 no production release or migration.
+
+## 6.2 registry acceptance
+
+The production factory continues to register WASM only. Development adapters
+are injected explicitly and share the same coordinator, including the actual
+Linux-host native and TCG smoke adapters (not mock availability). The new CI
+test requires a real ARM64 host, discovery of all three entries with honest
+WASM unavailability in that fixture, real native and TCG execution through
+the common startAsync interface, and successful termination. WASM remains
+covered by its existing contract tests; the full packaged seven-distro
+regression is required in 6.7. Legacy active host VMs also block admission.
+Android backend wiring is 6.3–6.4 and not claimed by this registry milestone.
