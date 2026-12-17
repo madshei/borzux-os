@@ -7,6 +7,8 @@ on:
       - '.github/workflows/h3-qemu-port.yml'
       - 'native-dev1/h3-android-probe/**'
       - 'native-dev1/tests/QemuBootTest.java'
+      - 'native-dev1/tests/QemuProcessTest.java'
+      - 'native-dev1/tests/qemu-launch-fixture.c'
       - 'native-dev1/h3-dev/run-android-probe.sh'
       - 'native-dev1/h3-dev/build-android-probe.sh'
   workflow_dispatch:
@@ -27,6 +29,15 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuBootTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest
+      - name: Validate ELF gate positive and negative fixtures
+        working-directory: native-dev1
+        run: python3 h3-dev/qemu-android/test-verify-elf.py
+      - name: Exercise actual subprocess success, bad exit, timeout and output cap
+        working-directory: native-dev1
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/qemu-launch-fixture.c -o "$RUNNER_TEMP/qemu-launch-fixture"
+          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuProcessTest.java
+          java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuProcessTest "$RUNNER_TEMP/qemu-launch-fixture"
   cross-build:
     needs: launcher-contract
     runs-on: ubuntu-24.04

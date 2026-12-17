@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+// Test-only subprocess: validates the fixed launcher flags, never emulates Linux.
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <stdlib.h>
+static int pair(int argc, char **argv, const char *key, const char *value) {
+    for (int i=1;i+1<argc;i++) if (!strcmp(argv[i],key) && !strcmp(argv[i+1],value)) return 1;
+    return 0;
+}
+int main(int argc, char **argv) {
+    if (!pair(argc,argv,"-nic","none") || !pair(argc,argv,"-accel","tcg,split-wx=on")
+        || !pair(argc,argv,"-display","none") || !pair(argc,argv,"-monitor","none")) return 7;
+    for(int i=1;i<argc;i++) if(!strcmp(argv[i],"-drive") || !strcmp(argv[i],"-netdev") || !strcmp(argv[i],"-virtfs")) return 8;
+    const char *mode = strrchr(argv[0], '/');
+    mode = mode ? mode+1 : argv[0];
+    FILE *f=fopen("fixture.pid","w");
+    if (!f) return 9;
+    fprintf(f,"%ld\n",(long)getpid()); fclose(f);
+    if (!strcmp(mode,"timeout")) { for (;;) pause(); }
+    if (!strcmp(mode,"flood")) {
+        for(int i=0;i<200000;i++) if(putchar('X')==EOF) return 10;
+        return fflush(stdout)!=0;
+    }
+    puts("BORZUX_H3_LINUX_OK");
+    return !strcmp(mode,"bad-exit") ? 1 : 0;
+}

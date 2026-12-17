@@ -77,3 +77,17 @@ Ubuntu 24.04 x64; pin that runner label. Run 50083162539 did not schedule jobs;
 remove the runner.temp reference from job-level environment and use RUNNER_TEMP
 only inside steps. The Java verdict test is an independent prerequisite job
 so it can report without waiting for QEMU compilation. No production changes.
+
+## Packaging and lifecycle qualification
+
+The ELF gate now reads ELF64 program headers directly, checks ABI, exact
+Android interpreter, non-executable stack, GNU_RELRO, immediate binding,
+entry in an executable file-backed LOAD, no W+X LOAD, 16 KiB segment
+alignment and bounds, no dynamic search path or text relocations, and a
+system-library allowlist. Negative fixtures must be rejected. This is a
+structural gate, not device execution or complete security assurance.
+
+The fixed launcher tests now run real trusted subprocess fixtures for normal
+exit, incorrect exit, timeout and excess output; check process termination.
+These are lifecycle checks, not Linux guest boots. Timeout and forced kill
+are never clean shutdown. No user disks, production engine or APK publication.

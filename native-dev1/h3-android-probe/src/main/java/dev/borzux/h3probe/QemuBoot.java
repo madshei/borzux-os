@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 /** CI-only fixed diskless Linux boot. No untrusted arguments, disk or NIC. */
@@ -51,17 +52,30 @@ final class QemuBoot {
             thread.start();
             if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS))
                 throw new IOException("QEMU boot timeout");
-            String output = reader.get(5, TimeUnit.SECONDS);
+            String output;
+            try { output = reader.get(5, TimeUnit.SECONDS); }
+            catch (ExecutionException e) { throw new IOException("QEMU console read failed", e.getCause()); }
             if (!verified(process.exitValue(), output)) throw new IOException("QEMU Linux boot failed: exit=" +
                 process.exitValue() + " console=" + output.substring(Math.max(0, output.length() - 1500)));
             return output;
         } finally {
-            if (process.isAlive()) {
-                process.destroyForcibly();
-                if (!process.waitFor(5, TimeUnit.SECONDS)) throw new IOException("QEMU process did not terminate");
+            boolean interrupted = Thread.interrupted();
+            boolean stopped = false;
+            try {
+                if (process.isAlive()) process.destroyForcibly();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (process.isAlive() && System.nanoTime() < deadline) {
+                    try { process.waitFor(100, TimeUnit.MILLISECONDS); }
+                    catch (InterruptedException e) { interrupted = true; }
+                }
+                stopped = !process.isAlive();
+            } finally {
+                reader.cancel(true);
+                try { thread.join(1000); }
+                catch (InterruptedException e) { interrupted = true; }
+                if (interrupted) Thread.currentThread().interrupt();
             }
-            reader.cancel(true);
-            thread.join(1000);
+            if (!stopped) throw new IOException("QEMU process did not terminate");
         }
     }
     static boolean verified(int code, String output) {
