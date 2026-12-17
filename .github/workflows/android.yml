@@ -6,7 +6,61 @@ on:
 permissions:
   contents: write
 jobs:
+  arm64-reference:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: native-dev1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: sudo apt-get update && sudo apt-get install -y erofs-utils binutils
+      - name: Fetch pinned Fedora and runtime kernel
+        env:
+          GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/arm-assets"
+          gh api repos/madshei/borzux-system/actions/artifacts/17038624766/zip > "$RUNNER_TEMP/fedora.zip"
+          echo "544e0a5429e3e07a2400df7d89e943ebbc663b43ec6afcf643c03601f572ca12  $RUNNER_TEMP/fedora.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/fedora.zip" fedora.erofs > "$RUNNER_TEMP/arm-assets/fedora.erofs"
+          gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$RUNNER_TEMP/system.zip"
+          echo "8f6eb5304f12e693187318abb5d4c716a298edf7d363d4142298ae85574c0b56  $RUNNER_TEMP/system.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/system.zip" unkernel-up.wasm.gz | gzip -d > "$RUNNER_TEMP/arm-assets/kernel.wasm"
+          unzip -p "$RUNNER_TEMP/system.zip" unkernel-smp.wasm.gz | gzip -d > "$RUNNER_TEMP/arm-assets/smp.wasm"
+      - name: Native ARM64 XML reference
+        run: |
+          set -o pipefail
+          bash runtime/check-native-xml.sh "$RUNNER_TEMP/arm-assets/fedora.erofs" "$RUNNER_TEMP/libxml2-symbols.txt" 2>&1 | tee "$RUNNER_TEMP/native-xml.log"
+      - name: Build identical WASM runtime
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/sdk"
+          git init -q "$sdk"
+          git -C "$sdk" fetch -q --depth=1 https://github.com/madshei/borzux-kernel.git 5164cd981975274d0a8d585191bad15662a5eaa9
+          git -C "$sdk" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$sdk" rev-parse HEAD)" = 5164cd981975274d0a8d585191bad15662a5eaa9
+          cp runtime/{host,interactive,console,disk,platform}.mjs "$sdk/"
+          cp hyperengine/{engine,distros}.mjs "$sdk/"
+          npx --yes esbuild@0.25.12 "$sdk/host.mjs" --bundle --platform=node --format=cjs --target=node24 --outfile="$RUNNER_TEMP/arm-assets/host.cjs"
+          npx --yes esbuild@0.25.12 "$sdk/js/node/cpu-entry.ts" --bundle --platform=node --format=cjs --target=node24 --outfile="$RUNNER_TEMP/arm-assets/cpu.cjs"
+      - name: WASM XML on same ARM64 runner
+        run: |
+          set -o pipefail
+          BX_XML_ONLY=1 node runtime/check-fedora-performance.mjs "$RUNNER_TEMP/arm-assets/host.cjs" "$RUNNER_TEMP/arm-assets" 2>&1 | tee "$RUNNER_TEMP/wasm-xml.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Borzux-ARM64-XML-Reference
+          path: |
+            ${{ runner.temp }}/native-xml.log
+            ${{ runner.temp }}/wasm-xml.log
+            ${{ runner.temp }}/libxml2-symbols.txt
+          if-no-files-found: error
   native:
+    needs: arm64-reference
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:

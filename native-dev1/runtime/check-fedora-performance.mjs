@@ -56,6 +56,7 @@ try{
  await run('XML_FIXTURE', "set -e; f=/tmp/bx-primary.xml; { printf '%s\\n' '<metadata xmlns=\"http://linux.duke.edu/metadata/common\" xmlns:rpm=\"http://linux.duke.edu/metadata/rpm\" packages=\"12000\">'; for ((i=1;i<=12000;i++)); do printf '<package type=\"rpm\"><name>bx-%05d</name><arch>aarch64</arch><version epoch=\"0\" ver=\"1.2.3\" rel=\"1\"/><checksum type=\"sha256\" pkgid=\"YES\">%064d</checksum><summary>Fixed benchmark package</summary><description>Deterministic XML &amp; metadata</description><packager>Borzux</packager><url>https://example.invalid/</url><time file=\"1\" build=\"1\"/><size package=\"100\" installed=\"200\" archive=\"300\"/><location href=\"pkg/%05d.rpm\"/><format><rpm:license>MIT</rpm:license><rpm:provides><rpm:entry name=\"bx-%05d\"/></rpm:provides></format></package>\\n' \"$i\" \"$i\" \"$i\" \"$i\"; done; printf '%s\\n' '</metadata>'; } > \"$f\"; sha256sum \"$f\"; wc -c \"$f\"; test -s \"$f\"");
  // Fedora provides libxml2 through DNF. Use its Python bindings or xmllint
  // only when already present; otherwise the isolated native harness is needed.
+ await run('XML_BINARY_ID','sha256sum /usr/bin/xmllint /usr/lib64/libxml2.so.16.1.4 /usr/lib64/libc.so.6');
  await run('XML_TOOLS', 'command -v xmllint || true; command -v python3 || true; rpm -q libxml2 libsolv libsolvext || true; ls -l /usr/lib64/libxml2.so*');
  await run('XML_IDENTITY', "test $(wc -c </tmp/bx-primary.xml) = 7188133 && printf '%s\\n' 'a2044eee1217e631211b2f942ca48831f32da69c285b8810b6490e4d5e7d5e45  /tmp/bx-primary.xml' | sha256sum -c - && command -v xmllint && xmllint --version");
  assert.equal(bx.performanceStats().guestProfile.status,profile?'active':'off');
@@ -64,6 +65,7 @@ try{
  }
  await halt();
  }
+ if(process.env.BX_XML_ONLY==='1'){console.log('PASS isolated XML benchmark');}else{
  await boot(1,true);
  await run('MAKECACHE','sudo -n dnf --repo=fedora makecache');
  await run('METADATA_ID','sudo -n find /var/cache/libdnf5 -type f -name repomd.xml -exec sha256sum {} +');
@@ -91,6 +93,7 @@ try{
  }
  assert.equal(process.env.KW_JIT_COST,undefined);
  console.log('PASS Fedora persistent online/offline UP/SMP DNF5 workload');
+ }
 }finally{
  if(session&&!bx.ended){bx.stop();for(let i=0;i<100&&!bx.ended;i++)await wait(50);}
  rmSync(dir,{recursive:true,force:true});
