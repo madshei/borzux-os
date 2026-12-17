@@ -38,6 +38,7 @@ jobs:
           bash -n h3-dev/run-android-probe.sh
           python3 -m py_compile h3-dev/qemu-android/patch-bionic.py h3-dev/qemu-android/verify-elf.py
           python3 h3-dev/qemu-android/test-build-contract.py
+          python3 h3-dev/qemu-android/test-statx-guard.py
       - name: Verify fixed QEMU launcher verdict contract
         working-directory: native-dev1
         run: |

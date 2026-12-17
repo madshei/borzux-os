@@ -118,3 +118,15 @@ cross-build. Target static dependency metadata is requested with pkg-config
 --static; the final binary remains dynamically linked Android PIE. Stage 4
 Android guest boot is opt-in via workflow_dispatch input run_android_boot;
 pushes qualify the two cross-builds and ELF gates only. No release artifact.
+
+## Android API 29 statx compatibility
+
+Run 50103598109 applied the shared-memory patch on both ABIs and reached
+compilation, failing in block/file-posix.c because statx is unavailable at
+API 29. Bionic declares statx starting at API 30 (NDK r27 sys/stat.h).
+Guard only the optional STATX_DIOALIGN probe; retain existing ioctl and
+alignment fallback logic, do not raise minSdk or introduce syscall shims.
+Check the exact upstream context and preprocess Linux/API 29/30/35 cases.
+The preceding run's H3 development CI 50103598044 passed all three jobs.
+The new port CI still must prove full compilation and ELF validation.
+Reference: https://android.googlesource.com/platform/bionic/+/master/libc/include/sys/stat.h

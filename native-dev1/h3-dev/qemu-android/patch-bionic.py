@@ -47,3 +47,11 @@ replace("util/oslib-posix.c", """                         "failed to resize POSI
 #endif
 }""")
 print("BIONIC_SHM_COMPAT_PATCH_APPLIED")
+
+# Android exposes statx only from API 30. Preserve QEMU's existing alignment
+# probes on API 29; do not guess alignment, add syscall shims or raise minSdk.
+replace("block/file-posix.c", "#if defined(__linux__) && defined(STATX_DIOALIGN)\n    struct statx stx;",
+    "#if defined(__linux__) && defined(STATX_DIOALIGN) && \\\n    (!defined(__ANDROID__) || __ANDROID_API__ >= 30)\n    struct statx stx;")
+replace("block/file-posix.c", "#endif /* defined(__linux__) && defined(STATX_DIOALIGN) */",
+    "#endif /* STATX_DIOALIGN and libc statx availability */")
+print("BIONIC_STATX_API29_PATCH_APPLIED")
