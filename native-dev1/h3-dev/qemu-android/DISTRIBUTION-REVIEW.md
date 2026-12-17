@@ -65,3 +65,17 @@ stage-order test (filename count 2, actual patch execution count 1). The
 regression test now distinguishes the invocation from a provenance copy and
 still rejects a duplicate invocation. No QEMU build flags or security gates
 were relaxed. Source collection and physical device qualification remain open.
+
+## Paired development test delivery
+
+CI #14 collected all six exact Ubuntu source packages (linux, linux-signed,
+glibc, gcc-13, gcc-13-cross, cross-toolchain-base) and all seven upstream
+archives. To enable the explicitly requested isolated physical-device test,
+retain the actual source archives, license notices, build instructions,
+provenance and verified relocatable QEMU link objects. The source artifact
+must upload successfully before the phone APK artifact; both have equal
+retention and access in the same Actions run. No GitHub Release, production
+signature or signing key is published. This limited development delivery
+supersedes the earlier no-artifact rule only for the paired CI artifacts.
+The broader production distribution/legal audit remains open; this is not
+legal certification. The physical-device test is still an independent gate.

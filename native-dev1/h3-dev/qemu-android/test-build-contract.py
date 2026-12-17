@@ -18,7 +18,7 @@ class BuildContract(unittest.TestCase):
             'python3 "$here/patch-bionic.py" "$root/src/qemu"',
             'build_autoconf libffi',
             '"$root/src/qemu/configure"',
-            'ninja -j"$jobs" qemu-system-aarch64',
+            'ninja -d keeprsp -j"$jobs" qemu-system-aarch64',
             'python3 "$here/verify-elf.py"',
             'echo "ANDROID_QEMU_CROSSBUILD_PASS $abi"',
         ]

@@ -128,7 +128,7 @@ cd "$root/build/qemu"
     --enable-pixman --disable-user --disable-kvm --disable-plugins --disable-rust \
     --disable-docs --disable-tools --disable-containers --disable-download \
     --prefix="$prefix" --extra-cflags="$CFLAGS $CPPFLAGS" --extra-ldflags="$LDFLAGS"
-ninja -j"$jobs" qemu-system-aarch64
+ninja -d keeprsp -j"$jobs" qemu-system-aarch64
 python3 "$here/verify-elf.py" "$ndk/llvm-readelf" qemu-system-aarch64 "$abi"
 sha256sum qemu-system-aarch64
 if [[ -n "${BX_SOURCE_REVIEW_DIR:-}" ]]; then
@@ -137,6 +137,8 @@ if [[ -n "${BX_SOURCE_REVIEW_DIR:-}" ]]; then
     ninja -t commands qemu-system-aarch64 > "$review/provenance/qemu-build-commands.txt"
     "$ndk/llvm-readelf" -h -lW -dW qemu-system-aarch64 > "$review/provenance/qemu-elf.txt"
     sha256sum qemu-system-aarch64 > "$review/provenance/qemu-sha256.txt"
+    # Preserve the actual objects, archives and linker inputs for LGPL relinking.
+    python3 "$here/prepare-relink.py" "$root" "$review" "$ndk" "$abi"
 fi
 if [[ -n "${BX_QEMU_OUT:-}" ]]; then
     mkdir -p "$BX_QEMU_OUT"
