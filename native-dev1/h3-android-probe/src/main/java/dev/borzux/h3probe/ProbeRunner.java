@@ -63,11 +63,13 @@ final class ProbeRunner {
         try {
             require(c.getPackageName().equals("dev.borzux.h3probe"), "Unexpected target");
             require(c.getApplicationInfo().targetSdkVersion == 35, "Unexpected target SDK");
-            require(Process.myUid() >= 10000 && AndroidCapabilities.uid() == Process.myUid()
-                && AndroidCapabilities.pid() == Process.myPid(), "Not ordinary Android app UID");
-            require(c.checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_DENIED,
-                "Internet permission must be denied");
-            require(NativeProbe.checksum() == 8390656L, "Native checksum mismatch");
+            boolean ordinaryUid = Process.myUid() >= 10000 && AndroidCapabilities.uid() == Process.myUid()
+                && AndroidCapabilities.pid() == Process.myPid();
+            boolean offlinePermission = c.checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_DENIED;
+            require(ordinaryUid, "Not ordinary Android app UID");
+            require(offlinePermission, "Internet permission must be denied");
+            boolean jniChecksum = NativeProbe.checksum() == 8390656L;
+            require(jniChecksum, "Native checksum mismatch");
             String abi = AndroidCapabilities.abi();
             require(abi.equals("arm64-v8a") || abi.equals("x86_64"), "Unexpected ABI");
             result.putString("native_abi", abi);
@@ -90,7 +92,19 @@ final class ProbeRunner {
             require(rx >= 0 && split >= 0, "Generated code returned incorrect value");
             EngineCoordinator engines = new EngineCoordinator();
             File nativeDir = new File(c.getApplicationInfo().nativeLibraryDir);
-            engines.register(new NativeEngineAdapter(nativeDir));
+            NativeEngineAdapter nativeAdapter = new NativeEngineAdapter(nativeDir);
+            engines.register(nativeAdapter);
+            String primaryAbi = android.os.Build.SUPPORTED_ABIS.length == 0 ? "" : android.os.Build.SUPPORTED_ABIS[0];
+            File qemuExe = new File(nativeDir, "libborzux_h3_qemu.so");
+            CapabilityPolicy.Facts initialFacts = new CapabilityPolicy.Facts(
+                android.os.Build.VERSION.SDK_INT, abi, primaryAbi, ordinaryUid, offlinePermission,
+                jniChecksum, rx, split, nativeAdapter.available(), qemuExe.isFile() && qemuExe.canExecute(),
+                false, "user".equals(android.os.Build.TYPE), physicalOnly);
+            CapabilityPolicy.Decision nativeDecision = CapabilityPolicy.nativeEngine(initialFacts);
+            result.putString("native_capability", nativeDecision.reason());
+            require(nativeDecision.available(), nativeDecision.reason());
+            result.putString("capability_api_version", "1");
+            result.putString("qemu_capability", qemuBoot ? "pending-fixture-check" : "not-requested");
             File work = null, kernel = null, initrd = null;
             boolean mayCleanup = true;
             try {
@@ -99,6 +113,15 @@ final class ProbeRunner {
                     work = java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(), "qemu-").toFile();
                     kernel = stage(c, work, "linux.Image");
                     initrd = stage(c, work, "initramfs.cpio");
+                    CapabilityPolicy.Facts stagedFacts = new CapabilityPolicy.Facts(
+                        initialFacts.sdk(), initialFacts.processAbi(), initialFacts.primaryAbi(),
+                        initialFacts.ordinaryUid(), initialFacts.offlinePermission(), initialFacts.jniChecksum(),
+                        initialFacts.rwToRx(), initialFacts.splitWx(), initialFacts.nativeExecutable(),
+                        initialFacts.qemuExecutable(), kernel.isFile() && initrd.isFile(),
+                        initialFacts.userBuild(), initialFacts.physicalOnly());
+                    CapabilityPolicy.Decision qemuDecision = CapabilityPolicy.qemuEngine(stagedFacts);
+                    result.putString("qemu_capability", qemuDecision.reason());
+                    require(qemuDecision.available(), qemuDecision.reason());
                     engines.register(new QemuEngineAdapter(nativeDir, work, split == 0, 150000));
                     require(Boolean.TRUE.equals(engines.list().get("qemu-linux-smoke")), "QEMU adapter unavailable");
                     result.putString("qemu_sha256", sha256(new File(nativeDir, "libborzux_h3_qemu.so")));

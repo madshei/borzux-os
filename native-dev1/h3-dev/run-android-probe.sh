@@ -21,6 +21,8 @@ grep -q '^INSTRUMENTATION_RESULT: native_jni=PASS' "$RUNNER_TEMP/h3-android-inst
 grep -q '^INSTRUMENTATION_RESULT: packaged_process=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: engine_api_version=1' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: native_adapter=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -q '^INSTRUMENTATION_RESULT: capability_api_version=1' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -q '^INSTRUMENTATION_RESULT: native_capability=trusted-fixture-eligible' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: result=BORZUX_H3_ANDROID_NATIVE_PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -Eq '^INSTRUMENTATION_RESULT: rw_to_rx=(PASS|UNAVAILABLE errno_or_error=[1-9][0-9]*)' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -Eq '^INSTRUMENTATION_RESULT: split_wx=(PASS|UNAVAILABLE errno_or_error=[1-9][0-9]*)' "$RUNNER_TEMP/h3-android-instrumentation.txt"
@@ -39,6 +41,8 @@ if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
     done < "$RUNNER_TEMP/qemu-package-sha256.txt"
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_adapter=PASS' "$report.normalized"
     grep -Fx 'INSTRUMENTATION_RESULT: engine_exclusion=PASS' "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_RESULT: qemu_capability=trusted-fixture-eligible' "$report.normalized"
+    echo H3_ANDROID_CAPABILITY_DETECTION_PASS
     echo H3_ANDROID_ADAPTER_INTEGRATION_PASS
     echo ANDROID_QEMU_STAGE4_PASS
 fi

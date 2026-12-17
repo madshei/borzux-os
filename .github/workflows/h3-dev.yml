@@ -77,6 +77,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,NativeEngineAdapter}.java tests/NativeEngineAdapterTest.java
           java -ea -cp "$RUNNER_TEMP" dev.borzux.h3probe.NativeEngineAdapterTest
+      - name: Test capability admission matrix
+        run: |
+          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/CapabilityPolicy.java tests/CapabilityPolicyTest.java
+          java -ea -cp "$RUNNER_TEMP" dev.borzux.h3probe.CapabilityPolicyTest
       - name: Test shared Java storage lease across processes
         run: |
           javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/GuestLease.java tests/GuestLeaseTest.java

@@ -64,3 +64,16 @@ The probe checks mutual exclusion in both directions. Host tests exercise
 the real launcher and adapter; actual Android boot must emit qemu_adapter and
 engine_exclusion PASS. No persistent disk, network, arbitrary arguments or
 automatic fallback. QMP and a production dispatch bridge remain open.
+
+## 6.5 Capability detection candidate
+
+CapabilityPolicy distinguishes trusted-fixture eligibility from executed
+success. It evaluates real Android API, process ABI, primary ABI, ordinary
+app UID/PID match, denied Internet permission, JNI checksum, executable
+memory integrity, packaged executables and staged fixtures. Split W^X is
+mandatory for QEMU, not for the native fixed executable. Physical-only
+screening requires ARM64 and user build, but is not hardware attestation.
+A 16-case Java matrix tests positive and negative admission. Actual Android
+instrumentation must additionally report capability_api_version=1 and
+trusted-fixture-eligible for the selected engines. No automatic selection,
+KVM claim, root, SELinux bypass, or production storage access. CI pending.
