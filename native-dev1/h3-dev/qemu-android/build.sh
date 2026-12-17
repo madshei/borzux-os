@@ -91,7 +91,7 @@ done
 mkdir "$root/build/qemu"
 cd "$root/build/qemu"
 "$root/src/qemu/configure" \
-    --cross-prefix="$ndk/aarch64-linux-android-" --cc="$CC" --cxx="$CXX" --host-cc=gcc \
+    --cross-prefix="$ndk/aarch64-linux-android-" --cc="$CC" --cxx="$CXX" --host-cc=gcc --python="$(command -v python3)" \
     --target-list=aarch64-softmmu --without-default-features --enable-tcg --enable-fdt=system \
     --enable-pixman --disable-user --disable-kvm --disable-plugins --disable-rust \
     --disable-docs --disable-tools --disable-containers --disable-download \

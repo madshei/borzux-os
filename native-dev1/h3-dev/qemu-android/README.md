@@ -43,3 +43,15 @@ https://github.com/GNOME/glib/blob/2.90.2/subprojects/proxy-libintl.wrap
 Development run 50080988420 passed Android API 35 x86_64 instrumentation:
 JNI, packaged PIE process, anonymous RW to RX and split W^X all PASS.
 Physical ARM64 execution and full QEMU Android execution remain open.
+
+## Cross-build attempt 3
+
+Run 50082048443 verified all seven source archives and built GLib, libffi,
+PCRE2, Pixman and libfdt. It reached QEMU configure but mkvenv offline could
+not supply setuptools/wheel for QEMU's tooling group. Use Python 3.12.12
+and explicitly pinned host-only tooling versions, including QEMU 11.1.4's
+specified Meson/pycotap/qemu.qmp versions. Keep QEMU configure offline.
+Source: https://github.com/qemu/qemu/blob/v11.1.4/pythondeps.toml
+Host Python package versions are pinned; wheel hashes and upstream signature
+qualification remain release gates. This is a build-tool fix, not a Bionic
+or TCG security relaxation.
