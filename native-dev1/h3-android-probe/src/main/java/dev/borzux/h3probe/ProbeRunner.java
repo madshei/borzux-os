@@ -57,23 +57,6 @@ final class ProbeRunner {
     private static void require(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
     }
-    private static String child(Context context) throws Exception {
-        File executable = new File(context.getApplicationInfo().nativeLibraryDir, "libborzux_h3_exec.so");
-        require(executable.isFile(), "Packaged executable absent");
-        java.lang.Process p = new ProcessBuilder(executable.getAbsolutePath())
-            .redirectErrorStream(true).start();
-        try {
-            require(p.waitFor(5, TimeUnit.SECONDS), "Native process timeout");
-            require(p.exitValue() == 0, "Native process exit " + p.exitValue());
-            try (InputStream in = p.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                for (int b; (b = in.read()) != -1;) {
-                    require(output.size() < 64, "Unexpected child output");
-                    output.write(b);
-                }
-                return new String(output.toByteArray(), StandardCharsets.US_ASCII);
-            }
-        } finally { if (p.isAlive()) p.destroyForcibly(); }
-    }
     // Serializes the activity and instrumentation in the same process.
     static synchronized Result run(Context c, boolean qemuBoot, boolean physicalOnly) {
         Bundle result = new Bundle();
@@ -100,7 +83,13 @@ final class ProbeRunner {
                 // Metadata is screening information, not hardware attestation.
             }
             result.putString("native_jni", "PASS");
-            require(child(c).equals("BORZUX_H3_OK\n"), "Native child output mismatch");
+            EngineCoordinator engines = new EngineCoordinator();
+            engines.register(new NativeEngineAdapter(new File(c.getApplicationInfo().nativeLibraryDir)));
+            require(Boolean.TRUE.equals(engines.list().get("native-smoke")), "Native adapter unavailable");
+            EngineCoordinator.Session nativeSession = engines.start("native-smoke", true, false);
+            require(nativeSession.await().equals("BORZUX_H3_OK\n") && nativeSession.ended(), "Native session failed");
+            result.putString("engine_api_version", Integer.toString(EngineCoordinator.API_VERSION));
+            result.putString("native_adapter", "PASS");
             result.putString("packaged_process", "PASS");
             int rx = AndroidCapabilities.executableMemory();
             int split = AndroidCapabilities.splitMemory();

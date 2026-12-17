@@ -73,6 +73,10 @@ jobs:
           export BX_H3_LINUX="$RUNNER_TEMP/linux.Image"
           export BX_H3_INITRD="$RUNNER_TEMP/initramfs.cpio"
           node --test h3-dev/linux.test.mjs
+      - name: Test Android native adapter lifecycle on host
+        run: |
+          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,NativeEngineAdapter}.java tests/NativeEngineAdapterTest.java
+          java -ea -cp "$RUNNER_TEMP" dev.borzux.h3probe.NativeEngineAdapterTest
       - name: Test shared Java storage lease across processes
         run: |
           javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/GuestLease.java tests/GuestLeaseTest.java

@@ -31,3 +31,21 @@ the common startAsync interface, and successful termination. WASM remains
 covered by its existing contract tests; the full packaged seven-distro
 regression is required in 6.7. Legacy active host VMs also block admission.
 Android backend wiring is 6.3–6.4 and not claimed by this registry milestone.
+
+6.2 real registry gate PASS: CI 50160546453 job 154681979626 emitted
+H3_UNIFIED_REGISTRY_REAL_ADAPTERS_PASS. Other Android jobs were still running
+when this result was recorded.
+
+## 6.3 Native Android adapter (implementation candidate)
+
+The isolated Android probe now launches the same packaged native fixture
+through a Java API-v1 development coordinator/session contract. The JNI
+checksum remains independent evidence. Admission explicitly requires offline
+development, known engine ID, availability, and exclusive session ownership.
+The adapter accepts no user command, guest directory or arbitrary arguments.
+Output is bounded; cancellation, timeout, nonzero exit or wrong marker cannot
+pass. Ownership is retained until process and reader termination are observed;
+uncertain launch quarantines the coordinator. Host subprocess lifecycle tests
+and actual Android instrumentation must pass before 6.3 is closed.
+This is the Android-side counterpart to the JS registry, not yet a unified
+production dispatch bridge. QEMU adapter integration follows in 6.4.

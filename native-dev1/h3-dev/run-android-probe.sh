@@ -19,6 +19,8 @@ timeout "${deadline}s" adb shell am instrument -w -r "${extra[@]}" dev.borzux.h3
 grep -q '^INSTRUMENTATION_RESULT: native_abi=x86_64' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: native_jni=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: packaged_process=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -q '^INSTRUMENTATION_RESULT: engine_api_version=1' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -q '^INSTRUMENTATION_RESULT: native_adapter=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: result=BORZUX_H3_ANDROID_NATIVE_PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -Eq '^INSTRUMENTATION_RESULT: rw_to_rx=(PASS|UNAVAILABLE errno_or_error=[1-9][0-9]*)' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -Eq '^INSTRUMENTATION_RESULT: split_wx=(PASS|UNAVAILABLE errno_or_error=[1-9][0-9]*)' "$RUNNER_TEMP/h3-android-instrumentation.txt"
