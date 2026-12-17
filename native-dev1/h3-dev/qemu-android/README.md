@@ -107,3 +107,14 @@ Upstream references:
 https://github.com/qemu/qemu/blob/v11.1.4/meson.build
 https://github.com/qemu/qemu/blob/v11.1.4/util/oslib-posix.c
 https://github.com/qemu/qemu/blob/v11.1.4/util/memfd.c
+
+## Stages 1–3: build and review
+
+Run 50084496970 failed on both ABIs before the Bionic patch was executed:
+build.sh contained a duplicated configure/build tail and unterminated grep
+quote. Restore a single ordered pipeline and apply the source patch immediately
+after checksum verification. Add bash -n and build-contract tests before any
+cross-build. Target static dependency metadata is requested with pkg-config
+--static; the final binary remains dynamically linked Android PIE. Stage 4
+Android guest boot is opt-in via workflow_dispatch input run_android_boot;
+pushes qualify the two cross-builds and ELF gates only. No release artifact.

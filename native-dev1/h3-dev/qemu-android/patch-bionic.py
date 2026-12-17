@@ -15,7 +15,7 @@ def replace(path, old, new):
 replace("meson.build", """rt = not_found
 if host_os != 'windows'
   have_shm_open = cc.has_function('shm_open')""", """# Bionic has no POSIX named shared memory or separate librt.
-borzux_android = cc.get_define('__ANDROID__') != ''
+borzux_android = cc.get_define('__ANDROID__') == '1'
 rt = not_found
 if host_os != 'windows' and not borzux_android
   have_shm_open = cc.has_function('shm_open')""")

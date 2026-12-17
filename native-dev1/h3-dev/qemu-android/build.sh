@@ -3,6 +3,7 @@
 # Copyright (C) 2026 Madshei
 # Experimental upstream source cross-build; no package publication.
 set -euo pipefail
+bash -n "$0"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(mktemp -d "${RUNNER_TEMP:-/tmp}/borzux-qemu.XXXXXXXX")"
 trap 'echo "Cross-build workspace: $root"' EXIT
@@ -38,6 +39,10 @@ while read -r name version url hash; do
     tar -xf "$archive" -C "$root/src/$name" --strip-components=1 --no-same-owner --no-same-permissions
     printf 'SOURCE_VERIFIED %s %s\n' "$name" "$version"
 done < "$here/sources.lock"
+
+# Verify and patch the pinned upstream tree before compiling dependencies.
+"$CC" -dM -E -x c /dev/null | grep -Fx '#define __ANDROID__ 1'
+python3 "$here/patch-bionic.py" "$root/src/qemu"
 
 # No native host library discovery for target dependencies.
 cat > "$root/android.cross" <<EOF
@@ -94,24 +99,15 @@ for lib in glib-2.0 gthread-2.0 pixman-1; do
     "$PKG_CONFIG" --static --cflags --libs "$lib"
     case "$("$PKG_CONFIG" --variable=libdir "$lib")" in "$prefix"/*) ;; *) exit 1 ;; esac
 done
-# Verify the Android compiler really defines the target macro before patching.
-"$CC" -dM -E -x c /dev/null | grep -E '^#define __ANDROID__ 1
-"$root/src/qemu/configure" \
-    --cross-prefix="$ndk/$triple-" --cc="$CC" --cxx="$CXX" --host-cc=gcc --python="$(command -v python3)" \
-    --target-list=aarch64-softmmu --without-default-features --enable-tcg --enable-fdt=system \
-    --enable-pixman --disable-user --disable-kvm --disable-plugins --disable-rust \
-    --disable-docs --disable-tools --disable-containers --disable-download \
-    --prefix="$prefix" --extra-cflags="$CFLAGS $CPPFLAGS" --extra-ldflags="$LDFLAGS"
-ninja -j"$jobs" qemu-system-aarch64
-python3 "$here/verify-elf.py" "$ndk/llvm-readelf" qemu-system-aarch64 "$abi"
-sha256sum qemu-system-aarch64
-if [[ -n "${BX_QEMU_OUT:-}" ]]; then
-    mkdir -p "$BX_QEMU_OUT"
-    install -m 755 qemu-system-aarch64 "$BX_QEMU_OUT/qemu-system-aarch64"
-fi
-echo "ANDROID_QEMU_CROSSBUILD_PASS $abi"
-
-python3 "$here/patch-bionic.py" "$root/src/qemu"
+# Request private dependency flags for our static target libraries, without
+# making the final Android executable fully static (Android PIE is required).
+real_pkg_config="$PKG_CONFIG"
+cat > "$root/pkg-config-static" <<EOF
+#!/bin/sh
+exec "$real_pkg_config" --static "\$@"
+EOF
+chmod 755 "$root/pkg-config-static"
+export PKG_CONFIG="$root/pkg-config-static"
 mkdir "$root/build/qemu"
 cd "$root/build/qemu"
 "$root/src/qemu/configure" \
