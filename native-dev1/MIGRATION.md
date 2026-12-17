@@ -1,0 +1,33 @@
+# H2.2 legacy disk rescue (Android 12 / debug previews)
+
+Build 96 and earlier debug-signed APKs may not update to the permanent owner
+certificate. Never uninstall or clear their data as a workaround. Android
+automatic backup is disabled and guest files live under no_backup. A differently
+signed package cannot read them directly.
+
+The read-only export helper uses authorized Android Debug Bridge and run-as,
+which works only for debuggable packages if supported by the device. It is not
+a bypass for Android sandbox security and needs no root. A phone-only Termux
+setup may use Android 11+ wireless debugging on a trusted Wi-Fi network; OEM
+restrictions can prevent this. See https://developer.android.com/tools/adb.
+
+1. Cleanly shut down the guest through Power; confirm Clean shutdown. Exit
+   Borzux and force stop it in Android Settings. Do not clear storage.
+2. In Termux install android-tools and python. Pair and connect to the phone
+   through Developer options > Wireless debugging; use the distinct pairing
+   and connection ports shown by Android. Do not share pairing codes.
+3. Check adb devices and adb -s SERIAL shell run-as dev.borzux.lab id.
+   Stop if run-as fails; do not uninstall.
+4. Save the helper to Termux private storage, and run:
+   bash export-legacy-disk.sh SERIAL fedora fedora-build96.ext4.gz
+   Replace SERIAL with the exact connected device identifier. Each distro is
+   exported separately. The helper validates source size, EXT4 magic, full
+   SHA-256, and source stability. It never writes to the original app.
+5. Keep the verified gzip archive private and make an encrypted offline backup.
+   It can contain passwords, keys and personal guest files. Do not upload it
+   to GitHub or chat. Disable wireless debugging after the operation.
+
+This is an export-only rescue utility. Restore into a permanently signed APK
+must be separately designed and qualified (including sparse file geometry,
+matching EROFS base, no-overwrite handling and clean boot). A successful export
+does not by itself establish that migration works. Do not delete the old app.
