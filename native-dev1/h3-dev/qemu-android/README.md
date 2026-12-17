@@ -91,3 +91,19 @@ The fixed launcher tests now run real trusted subprocess fixtures for normal
 exit, incorrect exit, timeout and excess output; check process termination.
 These are lifecycle checks, not Linux guest boots. Timeout and forced kill
 are never clean shutdown. No user disks, production engine or APK publication.
+
+## Bionic shared memory compatibility
+
+Run 50083463921 reached Meson configure for both Android ABIs but failed at
+mandatory librt discovery because Bionic has neither named POSIX shm_open
+nor librt. QEMU 11.1.4 already provides qemu_memfd_create, with CLOEXEC,
+ftruncate and error cleanup. Restrict qemu_shm_alloc on Android to that
+anonymous descriptor implementation, propagating failure instead of creating
+named temporary files. Skip librt only for __ANDROID__, disable ivshmem on
+that target, and retain the non-Android code unchanged. Exact source contexts
+must match before applying. No Termux patch code imported, no SELinux change.
+The patch is a build candidate and still needs compile and execution evidence.
+Upstream references:
+https://github.com/qemu/qemu/blob/v11.1.4/meson.build
+https://github.com/qemu/qemu/blob/v11.1.4/util/oslib-posix.c
+https://github.com/qemu/qemu/blob/v11.1.4/util/memfd.c

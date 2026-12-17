@@ -94,6 +94,24 @@ for lib in glib-2.0 gthread-2.0 pixman-1; do
     "$PKG_CONFIG" --static --cflags --libs "$lib"
     case "$("$PKG_CONFIG" --variable=libdir "$lib")" in "$prefix"/*) ;; *) exit 1 ;; esac
 done
+# Verify the Android compiler really defines the target macro before patching.
+"$CC" -dM -E -x c /dev/null | grep -E '^#define __ANDROID__ 1
+"$root/src/qemu/configure" \
+    --cross-prefix="$ndk/$triple-" --cc="$CC" --cxx="$CXX" --host-cc=gcc --python="$(command -v python3)" \
+    --target-list=aarch64-softmmu --without-default-features --enable-tcg --enable-fdt=system \
+    --enable-pixman --disable-user --disable-kvm --disable-plugins --disable-rust \
+    --disable-docs --disable-tools --disable-containers --disable-download \
+    --prefix="$prefix" --extra-cflags="$CFLAGS $CPPFLAGS" --extra-ldflags="$LDFLAGS"
+ninja -j"$jobs" qemu-system-aarch64
+python3 "$here/verify-elf.py" "$ndk/llvm-readelf" qemu-system-aarch64 "$abi"
+sha256sum qemu-system-aarch64
+if [[ -n "${BX_QEMU_OUT:-}" ]]; then
+    mkdir -p "$BX_QEMU_OUT"
+    install -m 755 qemu-system-aarch64 "$BX_QEMU_OUT/qemu-system-aarch64"
+fi
+echo "ANDROID_QEMU_CROSSBUILD_PASS $abi"
+
+python3 "$here/patch-bionic.py" "$root/src/qemu"
 mkdir "$root/build/qemu"
 cd "$root/build/qemu"
 "$root/src/qemu/configure" \
