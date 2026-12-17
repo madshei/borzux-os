@@ -31,3 +31,18 @@ This is an export-only rescue utility. Restore into a permanently signed APK
 must be separately designed and qualified (including sparse file geometry,
 matching EROFS base, no-overwrite handling and clean boot). A successful export
 does not by itself establish that migration works. Do not delete the old app.
+
+## Manifest verification
+
+New exports create a companion .json manifest with distribution, logical size,
+EXT4 SHA-256 and original EROFS SHA-256. Keep both files together privately.
+An incomplete pair is not a valid backup. Verify with:
+
+```sh
+python3 verify-legacy-backup.py fedora-build96.ext4.gz fedora-build96.ext4.gz.json --distro fedora --base-sha256 TRUSTED_BASE_SHA256
+```
+
+Replace TRUSTED_BASE_SHA256 with the independently verified target EROFS hash
+from the trusted distribution catalog, not the manifest. This checks identity
+and integrity, not authenticity of an untrusted archive or filesystem health.
+No restore is performed. Keep the original application installed.

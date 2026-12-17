@@ -17,6 +17,7 @@ esac
 }
 package=dev.borzux.lab
 remote="no_backup/$disk"
+base="no_backup/$distro.erofs"
 a=(adb -s "$serial")
 remote_check() {
   local result
@@ -32,9 +33,18 @@ remote_hash() {
 remote_check
 size="$("${a[@]}" shell run-as "$package" stat -c %s "$remote" | tr -d '\r')"
 case "$size" in 4294967296|8589934592|17179869184) ;; *) echo "Unexpected disk geometry: $size" >&2; exit 1 ;; esac
+base_hash() {
+  local result
+  result="$("${a[@]}" shell run-as "$package" sha256sum "$base" | tr -d '\r')"
+  [[ "$result" =~ ^([0-9a-f]{64})[[:space:]] ]] || { echo "Cannot read EROFS hash" >&2; return 1; }
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+[[ ! -e "$out.json" && ! -L "$out.json" ]] || { echo "Manifest already exists" >&2; exit 1; }
 before="$(remote_hash)"
+base_before="$(base_hash)"
 tmp="$(mktemp "${out}.partial.XXXXXX")"
-trap 'rm -f -- "$tmp"' EXIT
+manifest="$(mktemp "${out}.json.partial.XXXXXX")"
+trap 'rm -f -- "$tmp" "$manifest"' EXIT
 echo "Exporting $distro ($size logical bytes); source remains untouched." >&2
 "${a[@]}" exec-out run-as "$package" cat "$remote" | gzip -1 > "$tmp"
 # Verify the full logical length, ext4 magic and digest without a 4-16 GiB
@@ -63,7 +73,17 @@ PY
 remote_check
 after="$(remote_hash)"
 [[ "$before" == "$after" ]] || { echo "Source changed; backup rejected" >&2; exit 1; }
-# Atomic no-clobber publication in the same directory.
+# Verify base identity too; the overlay must match its original base.
+[[ "$(base_hash)" == "$base_before" ]] || { echo "Base changed; backup rejected" >&2; exit 1; }
+python3 - "$manifest" "$distro" "$size" "$before" "$base_before" <<'PY'
+import json, sys
+p, distro, size, disk, base = sys.argv[1:]
+with open(p, "w") as f:
+    json.dump(dict(version=1, distro=distro, logical_bytes=int(size), disk_sha256=disk, erofs_sha256=base), f, indent=2)
+    f.write("\n")
+PY
+# Publish manifest first; an interrupted pair is not considered a valid backup.
+ln -- "$manifest" "$out.json"
 ln -- "$tmp" "$out"
 echo "Verified backup: $out"
 echo "Keep original app and backup. Restore is a separate, unqualified operation."
