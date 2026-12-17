@@ -183,3 +183,13 @@ matching fixture hashes. A report parser rejects missing, duplicate, wrong ABI,
 wrong hash or failed results. Physical-device execution remains unverified
 until an authorized real-device test report is returned. Debug-only probe is
 not a production security qualification. No root, no SELinux change.
+
+## Phone-only entry point
+
+The standalone activity uses the same fixed ProbeRunner as instrumentation.
+The user explicitly starts the ARM64 test and copies a report; no ADB is
+required for the test itself once a qualified APK is available. The activity
+requires ARM64 and an ordinary user build, does not claim hardware attestation
+or SELinux verification from the UI, and never starts automatically. The
+separate ADB path still screens SELinux and emulator flags. No public binary
+upload: see DISTRIBUTION-REVIEW.md for the open corresponding-source gate.
