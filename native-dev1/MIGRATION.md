@@ -46,3 +46,17 @@ Replace TRUSTED_BASE_SHA256 with the independently verified target EROFS hash
 from the trusted distribution catalog, not the manifest. This checks identity
 and integrity, not authenticity of an untrusted archive or filesystem health.
 No restore is performed. Keep the original application installed.
+
+## Sparse restore staging
+
+The restore helper reconstructs a new verified sparse EXT4 file in private
+Termux storage (requires Python 3.11+ and a filesystem supporting hard links).
+It does not install into Android or overwrite any existing disk.
+
+```sh
+python3 restore-legacy-backup.py fedora-build96.ext4.gz fedora-build96.ext4.gz.json restored-fedora.ext4 --distro fedora --base-sha256 TRUSTED_BASE_SHA256
+```
+
+Keep the original app and backup. Destination app import and clean boot are
+separate qualification steps. This checks integrity, not filesystem health.
+Run synthetic tests with python3 native-dev1/tools/test-restore-legacy-backup.py.

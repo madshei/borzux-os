@@ -13,7 +13,7 @@ DISTROS = {"debian", "alpine", "kali", "ubuntu", "archlinux", "fedora", "void"}
 SIZES = {4 << 30, 8 << 30, 16 << 30}
 CHUNK = 1 << 20
 
-def verify(archive, manifest, distro, base_sha256):
+def read_manifest(manifest, distro, base_sha256):
     if Path(manifest).stat().st_size > 4096:
         raise ValueError("Manifest too large")
     m = json.loads(Path(manifest).read_text(encoding="utf-8"))
@@ -29,6 +29,11 @@ def verify(archive, manifest, distro, base_sha256):
             raise ValueError("Invalid digest")
     if not re.fullmatch(r"[a-f0-9]{64}", base_sha256) or m["erofs_sha256"] != base_sha256:
         raise ValueError("EROFS base mismatch")
+    return m
+
+def verify(archive, manifest, distro, base_sha256):
+    m = read_manifest(manifest, distro, base_sha256)
+    size = m["logical_bytes"]
     h = hashlib.sha256()
     total = 0
     with gzip.open(archive, "rb") as f:
