@@ -49,3 +49,18 @@ uncertain launch quarantines the coordinator. Host subprocess lifecycle tests
 and actual Android instrumentation must pass before 6.3 is closed.
 This is the Android-side counterpart to the JS registry, not yet a unified
 production dispatch bridge. QEMU adapter integration follows in 6.4.
+
+6.3 development CI 50160961461: 3/3 successful jobs, host lifecycle PASS,
+Android API35 x86_64 sandbox native_adapter=PASS, engine_api_version=1.
+Scoped native adapter gate passed; physical integrated path and production
+dispatch bridge still pending.
+
+## 6.4 QEMU adapter candidate
+
+QemuBoot now exposes a bounded Session while preserving the previous fixed
+QEMU invocation and verdict. Native and QEMU are registered in the same Java
+development coordinator, with explicit admission and observed termination.
+The probe checks mutual exclusion in both directions. Host tests exercise
+the real launcher and adapter; actual Android boot must emit qemu_adapter and
+engine_exclusion PASS. No persistent disk, network, arbitrary arguments or
+automatic fallback. QMP and a production dispatch bridge remain open.

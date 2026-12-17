@@ -83,38 +83,68 @@ final class ProbeRunner {
                 // Metadata is screening information, not hardware attestation.
             }
             result.putString("native_jni", "PASS");
-            EngineCoordinator engines = new EngineCoordinator();
-            engines.register(new NativeEngineAdapter(new File(c.getApplicationInfo().nativeLibraryDir)));
-            require(Boolean.TRUE.equals(engines.list().get("native-smoke")), "Native adapter unavailable");
-            EngineCoordinator.Session nativeSession = engines.start("native-smoke", true, false);
-            require(nativeSession.await().equals("BORZUX_H3_OK\n") && nativeSession.ended(), "Native session failed");
-            result.putString("engine_api_version", Integer.toString(EngineCoordinator.API_VERSION));
-            result.putString("native_adapter", "PASS");
-            result.putString("packaged_process", "PASS");
             int rx = AndroidCapabilities.executableMemory();
             int split = AndroidCapabilities.splitMemory();
             result.putString("rw_to_rx", rx == 0 ? "PASS" : "UNAVAILABLE errno_or_error=" + rx);
             result.putString("split_wx", split == 0 ? "PASS" : "UNAVAILABLE errno_or_error=" + split);
             require(rx >= 0 && split >= 0, "Generated code returned incorrect value");
-            if (qemuBoot) {
-                require(split == 0, "QEMU split-W^X prerequisite unavailable");
-                File work = java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(), "qemu-").toFile();
-                File kernel = new File(work, "linux.Image"), initrd = new File(work, "initramfs.cpio");
-                try {
-                    stage(c, work, kernel.getName());
-                    stage(c, work, initrd.getName());
-                    File executable = new File(c.getApplicationInfo().nativeLibraryDir, "libborzux_h3_qemu.so");
-                    result.putString("qemu_sha256", sha256(executable));
+            EngineCoordinator engines = new EngineCoordinator();
+            File nativeDir = new File(c.getApplicationInfo().nativeLibraryDir);
+            engines.register(new NativeEngineAdapter(nativeDir));
+            File work = null, kernel = null, initrd = null;
+            boolean mayCleanup = true;
+            try {
+                if (qemuBoot) {
+                    require(split == 0, "QEMU split-W^X prerequisite unavailable");
+                    work = java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(), "qemu-").toFile();
+                    kernel = stage(c, work, "linux.Image");
+                    initrd = stage(c, work, "initramfs.cpio");
+                    engines.register(new QemuEngineAdapter(nativeDir, work, split == 0, 150000));
+                    require(Boolean.TRUE.equals(engines.list().get("qemu-linux-smoke")), "QEMU adapter unavailable");
+                    result.putString("qemu_sha256", sha256(new File(nativeDir, "libborzux_h3_qemu.so")));
                     result.putString("kernel_sha256", sha256(kernel));
                     result.putString("initrd_sha256", sha256(initrd));
+                }
+                require(Boolean.TRUE.equals(engines.list().get("native-smoke")), "Native adapter unavailable");
+                EngineCoordinator.Session nativeSession = engines.start("native-smoke", true, false);
+                if (qemuBoot) {
+                    boolean blocked = false;
+                    try { engines.start("qemu-linux-smoke", true, false); }
+                    catch (IllegalStateException expected) { blocked = true; }
+                    require(blocked, "Concurrent QEMU start was not rejected");
+                }
+                require(nativeSession.await().equals("BORZUX_H3_OK\n") && nativeSession.ended(), "Native session failed");
+                result.putString("engine_api_version", Integer.toString(EngineCoordinator.API_VERSION));
+                result.putString("native_adapter", "PASS");
+                result.putString("packaged_process", "PASS");
+                if (qemuBoot) {
                     long started = android.os.SystemClock.elapsedRealtime();
-                    String console = QemuBoot.run(executable, kernel, initrd, work, 150000);
-                    require(QemuBoot.verified(0, console), "Guest marker absent");
+                    mayCleanup = false;
+                    EngineCoordinator.Session qemuSession = engines.start("qemu-linux-smoke", true, false);
+                    String console;
+                    try {
+                        boolean blocked = false;
+                        try { engines.start("native-smoke", true, false); }
+                        catch (IllegalStateException expected) { blocked = true; }
+                        require(blocked, "Concurrent native start was not rejected");
+                        console = qemuSession.await();
+                    } finally {
+                        if (!qemuSession.ended()) qemuSession.stop();
+                        mayCleanup = qemuSession.ended();
+                    }
+                    require(qemuSession.ended() && QemuBoot.verified(0, console), "Guest session failed");
+                    result.putString("engine_exclusion", "PASS");
+                    result.putString("qemu_adapter", "PASS");
                     result.putString("qemu_guest_marker", "BORZUX_H3_LINUX_OK");
                     result.putString("qemu_boot_elapsed_ms", Long.toString(android.os.SystemClock.elapsedRealtime() - started));
                     result.putString("qemu_linux", "BORZUX_H3_ANDROID_QEMU_LINUX_PASS");
-                } finally {
-                    kernel.delete(); initrd.delete(); work.delete();
+                }
+            } finally {
+                // Never delete a staged fixture while process termination is uncertain.
+                if (mayCleanup) {
+                    if (kernel != null) kernel.delete();
+                    if (initrd != null) initrd.delete();
+                    if (work != null) work.delete();
                 }
             }
             result.putString("result", "BORZUX_H3_ANDROID_NATIVE_PASS");

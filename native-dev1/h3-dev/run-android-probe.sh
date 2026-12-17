@@ -37,5 +37,8 @@ if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
         [[ "$entry" =~ ^(qemu|kernel|initrd)_sha256=[a-f0-9]{64}$ ]]
         grep -Fx "INSTRUMENTATION_RESULT: $entry" "$report.normalized"
     done < "$RUNNER_TEMP/qemu-package-sha256.txt"
+    grep -Fx 'INSTRUMENTATION_RESULT: qemu_adapter=PASS' "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_RESULT: engine_exclusion=PASS' "$report.normalized"
+    echo H3_ANDROID_ADAPTER_INTEGRATION_PASS
     echo ANDROID_QEMU_STAGE4_PASS
 fi

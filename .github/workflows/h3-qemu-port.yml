@@ -49,7 +49,7 @@ jobs:
       - name: Verify fixed QEMU launcher verdict contract
         working-directory: native-dev1
         run: |
-          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuBootTest.java
+          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,QemuBoot,QemuEngineAdapter,NativeEngineAdapter}.java tests/QemuBootTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest
       - name: Validate ELF gate positive and negative fixtures
         working-directory: native-dev1
@@ -58,8 +58,9 @@ jobs:
         working-directory: native-dev1
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/qemu-launch-fixture.c -o "$RUNNER_TEMP/qemu-launch-fixture"
-          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuProcessTest.java
+          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,QemuBoot,QemuEngineAdapter,NativeEngineAdapter}.java tests/QemuProcessTest.java tests/QemuAdapterTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuProcessTest "$RUNNER_TEMP/qemu-launch-fixture"
+          java -ea -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuAdapterTest "$RUNNER_TEMP/qemu-launch-fixture"
   cross-build:
     needs: launcher-contract
     runs-on: ubuntu-24.04
@@ -162,7 +163,7 @@ jobs:
           mkdir -p h3-android-probe/build/generated/probe-libs/x86_64
           install -m 755 "$RUNNER_TEMP/qemu-port/qemu-system-aarch64" h3-android-probe/build/generated/probe-libs/x86_64/libborzux_h3_qemu.so
           bash h3-dev/qemu-android/prepare-linux-fixture.sh
-          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuBootTest.java
+          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,QemuBoot,QemuEngineAdapter,NativeEngineAdapter}.java tests/QemuBootTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest
           bash h3-dev/build-android-probe.sh
           python3 h3-dev/qemu-android/verify-probe-package.py \

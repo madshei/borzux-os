@@ -10,12 +10,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** CI-only fixed diskless Linux boot. No untrusted arguments, disk or NIC. */
 final class QemuBoot {
     static final int OUTPUT_LIMIT = 131072;
     private QemuBoot() {}
     static String run(File executable, File kernel, File initrd, File work, long timeoutMs) throws Exception {
+        return launch(executable, kernel, initrd, work, timeoutMs).await();
+    }
+    static EngineCoordinator.Session launch(File executable, File kernel, File initrd, File work, long timeoutMs) throws Exception {
         if (!executable.isFile() || !kernel.isFile() || !initrd.isFile() || !work.isDirectory())
             throw new IOException("Missing trusted QEMU fixture");
         if (timeoutMs < 1 || timeoutMs > 180000) throw new IllegalArgumentException("Invalid timeout");
@@ -33,50 +37,69 @@ final class QemuBoot {
         builder.environment().put("TMPDIR", work.getAbsolutePath());
         builder.environment().put("LC_ALL", "C");
         Process process = builder.start();
-        FutureTask<String> reader = new FutureTask<>(() -> {
-            try (InputStream in = process.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[4096];
-                for (int n; (n = in.read(buffer)) != -1;) {
-                    if (n > OUTPUT_LIMIT - out.size()) {
-                        process.destroyForcibly();
-                        throw new IOException("QEMU output limit exceeded");
-                    }
-                    out.write(buffer, 0, n);
-                }
-                return new String(out.toByteArray(), StandardCharsets.UTF_8);
-            }
-        });
-        Thread thread = new Thread(reader, "BorzuxQemuOutput");
-        thread.setDaemon(true);
-        try {
+        try { return new BootSession(process, timeoutMs); }
+        catch (Exception | Error failure) { process.destroyForcibly(); throw failure; }
+    }
+
+    private static final class BootSession implements EngineCoordinator.Session {
+        private final Process process;
+        private final FutureTask<String> reader;
+        private final Thread thread;
+        private final long deadline;
+        private final AtomicBoolean cancelled = new AtomicBoolean();
+        private volatile boolean ended;
+        BootSession(Process process, long timeoutMs) throws IOException {
+            this.process = process;
+            deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
             process.getOutputStream().close();
-            thread.start();
-            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS))
-                throw new IOException("QEMU boot timeout");
-            String output;
-            try { output = reader.get(5, TimeUnit.SECONDS); }
-            catch (ExecutionException e) { throw new IOException("QEMU console read failed", e.getCause()); }
-            if (!verified(process.exitValue(), output)) throw new IOException("QEMU Linux boot failed: exit=" +
-                process.exitValue() + " console=" + output.substring(Math.max(0, output.length() - 1500)));
-            return output;
-        } finally {
-            boolean interrupted = Thread.interrupted();
-            boolean stopped = false;
-            try {
-                if (process.isAlive()) process.destroyForcibly();
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                while (process.isAlive() && System.nanoTime() < deadline) {
-                    try { process.waitFor(100, TimeUnit.MILLISECONDS); }
-                    catch (InterruptedException e) { interrupted = true; }
+            reader = new FutureTask<>(() -> {
+                try (InputStream in = process.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[4096];
+                    for (int n; (n = in.read(buffer)) != -1;) {
+                        if (n > OUTPUT_LIMIT - out.size()) {
+                            process.destroyForcibly();
+                            throw new IOException("QEMU output limit exceeded");
+                        }
+                        out.write(buffer, 0, n);
+                    }
+                    return new String(out.toByteArray(), StandardCharsets.UTF_8);
                 }
-                stopped = !process.isAlive();
+            });
+            thread = new Thread(reader, "BorzuxQemuOutput");
+            thread.setDaemon(true);
+            thread.start();
+        }
+        public String engine() { return "qemu-linux-smoke"; }
+        public boolean ended() { return ended; }
+        public void stop() { if (!ended) { cancelled.set(true); process.destroyForcibly(); } }
+        public synchronized String await() throws Exception {
+            if (ended) throw new IllegalStateException("Session already consumed");
+            try {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0 || !process.waitFor(remaining, TimeUnit.NANOSECONDS))
+                    throw new IOException("QEMU boot timeout");
+                String output;
+                try { output = reader.get(5, TimeUnit.SECONDS); }
+                catch (ExecutionException e) { throw new IOException("QEMU console read failed", e.getCause()); }
+                if (cancelled.get() || !verified(process.exitValue(), output))
+                    throw new IOException("QEMU Linux boot failed or cancelled: exit=" + process.exitValue() +
+                        " console=" + output.substring(Math.max(0, output.length() - 1500)));
+                return output;
             } finally {
-                reader.cancel(true);
-                try { thread.join(1000); }
-                catch (InterruptedException e) { interrupted = true; }
-                if (interrupted) Thread.currentThread().interrupt();
+                boolean interrupted = Thread.interrupted();
+                try {
+                    if (process.isAlive()) process.destroyForcibly();
+                    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    while (process.isAlive() && System.nanoTime() < until) {
+                        try { process.waitFor(100, TimeUnit.MILLISECONDS); }
+                        catch (InterruptedException error) { interrupted = true; }
+                    }
+                    reader.cancel(true);
+                    try { thread.join(1000); } catch (InterruptedException error) { interrupted = true; }
+                    ended = !process.isAlive() && !thread.isAlive();
+                    if (!ended) throw new IOException("QEMU termination not confirmed");
+                } finally { if (interrupted) Thread.currentThread().interrupt(); }
             }
-            if (!stopped) throw new IOException("QEMU process did not terminate");
         }
     }
     static boolean verified(int code, String output) {
