@@ -48,4 +48,8 @@ if [[ "${TEST_H22_MATRIX:-0}" == 1 ]]; then
  done
 fi
 
+if [[ "${TEST_H3_UNIFIED:-0}" == 1 ]]; then
+ node h3-dev/check-unified-runtime.mjs "$assets/host.cjs" "$assets"
+fi
+
 python3 runtime/modular.py "$assets" "$PWD/distro-images"

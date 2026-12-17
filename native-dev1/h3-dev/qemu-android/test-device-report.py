@@ -14,6 +14,10 @@ fields = {
     "native_abi":"arm64-v8a", "native_jni":"PASS", "packaged_process":"PASS",
     "split_wx":"PASS", "rw_to_rx":"PASS", "result":"BORZUX_H3_ANDROID_NATIVE_PASS",
     "qemu_guest_marker":"BORZUX_H3_LINUX_OK", "qemu_linux":"BORZUX_H3_ANDROID_QEMU_LINUX_PASS",
+    "engine_api_version":"1", "native_adapter":"PASS", "qemu_adapter":"PASS",
+    "engine_exclusion":"PASS", "capability_api_version":"1",
+    "native_capability":"trusted-fixture-eligible", "qemu_capability":"trusted-fixture-eligible",
+    "qmp_shutdown":"guest-shutdown",
     "qemu_boot_elapsed_ms":"5742", **expected,
 }
 def report(values):
@@ -23,7 +27,7 @@ class DeviceReportTest(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(device.verify_report(report(fields),expected),5742)
     def test_reject(self):
-        for key,value in [("native_abi","x86_64"),("split_wx","UNAVAILABLE errno_or_error=1"),("qemu_sha256","0"*64),("qemu_boot_elapsed_ms","0"),("qemu_guest_marker","missing"),("failure","error")]:
+        for key,value in [("native_abi","x86_64"),("split_wx","UNAVAILABLE errno_or_error=1"),("qemu_sha256","0"*64),("qemu_boot_elapsed_ms","0"),("qemu_guest_marker","missing"),("failure","error"),("qmp_shutdown","host-signal"),("engine_exclusion","FAIL")]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 device.verify_report(report({**fields,key:value}),expected)
         for key in fields:

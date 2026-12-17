@@ -5,6 +5,8 @@ on:
     paths:
       - 'native-dev1/runtime/**'
       - 'native-dev1/hyperengine/**'
+      - 'native-dev1/h3-dev/check-unified-runtime.mjs'
+      - 'native-dev1/h3-dev/smoke.mjs'
       - '.github/workflows/h3-wasm-regression.yml'
   workflow_dispatch:
 permissions:
@@ -25,13 +27,22 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install existing runtime fixture tools
-        run: sudo apt-get update && sudo apt-get install -y erofs-utils e2fsprogs
+        run: sudo apt-get update && sudo apt-get install -y erofs-utils e2fsprogs gcc binutils-aarch64-linux-gnu qemu-system-arm
       - name: Verify unchanged engine contract
         run: node --test hyperengine/engine.test.mjs hyperengine/coordinator.test.mjs runtime/console.test.mjs
+      - name: Build trusted native and AArch64 TCG fixtures
+        run: |
+          set -euxo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror h3-dev/native-probe.c -o "$RUNNER_TEMP/native-probe"
+          aarch64-linux-gnu-as h3-dev/qemu-probe.S -o "$RUNNER_TEMP/qemu-probe.o"
+          aarch64-linux-gnu-ld -T h3-dev/qemu-probe.ld "$RUNNER_TEMP/qemu-probe.o" -o "$RUNNER_TEMP/qemu-probe.elf"
       - name: Execute pinned seven-distro WASM baseline and H2.2 matrix
         env:
           GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
         run: |
           set -euo pipefail
-          TEST_APT=1 TEST_SEEDS=1 TEST_FEDORA=1 TEST_H22_MATRIX=1 bash runtime/build.sh
+          export BX_H3_NATIVE="$RUNNER_TEMP/native-probe"
+          export BX_H3_QEMU="$(command -v qemu-system-aarch64)"
+          export BX_H3_IMAGE="$RUNNER_TEMP/qemu-probe.elf"
+          TEST_H3_UNIFIED=1 TEST_APT=1 TEST_SEEDS=1 TEST_FEDORA=1 TEST_H22_MATRIX=1 bash runtime/build.sh
           echo H3_WASM_PINNED_REGRESSION_PASS

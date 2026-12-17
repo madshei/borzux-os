@@ -52,6 +52,10 @@ def verify_report(report, expected):
         "native_abi": "arm64-v8a", "native_jni": "PASS", "packaged_process": "PASS",
         "split_wx": "PASS", "result": "BORZUX_H3_ANDROID_NATIVE_PASS",
         "qemu_guest_marker": "BORZUX_H3_LINUX_OK", "qemu_linux": "BORZUX_H3_ANDROID_QEMU_LINUX_PASS",
+        "engine_api_version": "1", "native_adapter": "PASS", "qemu_adapter": "PASS",
+        "engine_exclusion": "PASS", "capability_api_version": "1",
+        "native_capability": "trusted-fixture-eligible", "qemu_capability": "trusted-fixture-eligible",
+        "qmp_shutdown": "guest-shutdown",
         **expected,
     }
     for key, value in required.items():
@@ -59,6 +63,12 @@ def verify_report(report, expected):
             raise ValueError("Missing or incorrect result: " + key)
     if not re.fullmatch(r"PASS|UNAVAILABLE errno_or_error=[1-9][0-9]*", values.get("rw_to_rx", "")):
         raise ValueError("Missing executable memory result")
+    # UI evidence is not hardware attestation; the ADB runner checks its
+    # own device metadata independently. If UI metadata exists, enforce it.
+    if values.get("probe_entry") == "phone_ui":
+        sdk = values.get("android_sdk", "")
+        if not re.fullmatch(r"[0-9]+", sdk) or int(sdk) < 29 or values.get("android_build_type") != "user":
+            raise ValueError("Invalid physical UI screening metadata")
     elapsed = values.get("qemu_boot_elapsed_ms", "")
     if not re.fullmatch(r"[0-9]+", elapsed) or not 0 < int(elapsed) <= 165000:
         raise ValueError("Invalid elapsed boot time")

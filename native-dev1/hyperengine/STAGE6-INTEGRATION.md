@@ -100,3 +100,25 @@ Independent read-only development CI invokes the existing pinned seven-distro
 WASM runtime build and H2.2 matrix without production APK signing or release.
 The v1 unknown-engine error and legacy VM admission guard are preserved.
 CI and device evidence are pending; do not close either milestone yet.
+
+## 6.8 final review candidate
+
+The previous host registry tests did not execute real WASM with both
+real development adapters in the same coordinator. The regression CI now
+boots the pinned Alpine runtime, rejects cross-engine admission while
+WASM is active, shuts it down, runs actual native and bare-metal TCG
+fixtures through the same coordinator, then reboots Alpine and verifies
+the persisted marker and unrelated disk sentinel. The Linux-host native
+architecture is the CI runner architecture, not Android device proof.
+The existing seven-distribution matrix is retained unchanged.
+
+The ARM64 report verifier now requires the Stage 6 adapter, capability,
+exclusion and QMP shutdown markers, in addition to the three package
+fixture hashes. A Stage 5 report cannot qualify Stage 6. These checks are
+not attestation of the entire APK or physical hardware.
+
+Closure gates: host real-three-engine marker, pinned regression, Android
+QMP and adapter integration, paired ARM64 APK/source, device report on the
+new path, and review of the Android production dispatch boundary. No
+promotion or release, no implicit migration, no claim of completion while
+any gate remains open.
