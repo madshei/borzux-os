@@ -19,7 +19,7 @@ test('V8 adapter preserves network policy and refuses concurrent guests',async()
  const r=new EngineRegistry();r.register(wasmAdapter(host));
  await assert.rejects(r.start('v8-wasm',{directory:'/tmp/fixture'}),/network policy/);
  const vm=await r.start('v8-wasm',{directory:'/tmp/fixture',memoryMiB:512,cpus:2,online:false,diskGiB:4});
- assert.deepEqual(args,['/tmp/fixture',512,2,false,4,800,80,24,'debian']);
+ assert.deepEqual(args,['/tmp/fixture',512,2,false,4,800,80,24,'debian',0,false]);
  assert.equal(vm.read(),'fixture');assert.equal(vm.status().ready,true);
  await assert.rejects(r.start('v8-wasm',{directory:'/tmp/fixture',online:false}),/already active/);
  vm.stop();assert.equal(vm.status().ended,true);
@@ -51,3 +51,12 @@ test('all native-console distributions use the same session strategy',async()=>{
 test('Fedora is admitted as an isolated native-console guest',async()=>{const {validateWasmConfig}=await import('./engine.mjs');const {diskName,sessionStrategy}=await import('./distros.mjs');assert.equal(validateWasmConfig({directory:'/tmp/fixture',distro:'fedora',online:false}).distro,'fedora');assert.equal(diskName('fedora'),'data-fedora.ext4');assert.equal(sessionStrategy('fedora'),'native-console');});
 
 test('Void is admitted as an isolated native-console guest',async()=>{const {validateWasmConfig}=await import('./engine.mjs');const {diskName,sessionStrategy}=await import('./distros.mjs');assert.equal(validateWasmConfig({directory:'/tmp/fixture',distro:'void',online:false}).distro,'void');assert.equal(diskName('void'),'data-void.ext4');assert.equal(sessionStrategy('void'),'native-console');});
+
+test('experimental profiling config is explicit and UP-only for pinned JIT cost',async()=>{
+ const {validateWasmConfig}=await import('./engine.mjs');
+ const base={directory:'/tmp/fixture',online:false};
+ assert.equal(validateWasmConfig(base).jitCost,0);
+ assert.equal(validateWasmConfig(base).instructionProfile,false);
+ assert.equal(validateWasmConfig({...base,jitCost:1,instructionProfile:true}).jitCost,1);
+ for(const c of [{jitCost:3},{jitCost:'1'},{instructionProfile:1},{cpus:2,jitCost:2}])assert.throws(()=>validateWasmConfig({...base,...c}),/profiling configuration|requires UP/);
+});

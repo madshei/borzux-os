@@ -8,8 +8,9 @@ import {TextDecoder} from 'node:util';
 import {openData,ioMeter} from './disk.mjs';
 import {lineDisplay,nativePrompt} from './console.mjs';
 
-globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20,distro='debian'){
+globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height=800,cols=0,rows=20,distro='debian',jitCost=0,instructionProfile=false){
  requireDistro(distro);
+ if(![0,1,2].includes(jitCost)||typeof instructionProfile!=='boolean'||(jitCost!==0&&cpus!==1))throw RangeError('Invalid profiling configuration');
  const bootstrap=sessionStrategy(distro)==='debian-bootstrap';
  // Height retained only for old engine callers; no guest display is configured.
  if(![1,2,4,6,8].includes(cpus)||typeof online!=='boolean')throw Error('Invalid machine configuration');
@@ -32,10 +33,12 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
  mark("disk");
  const baseMeter=ioMeter();
  let fd,vm;
+ const previousCost=process.env.KW_JIT_COST;
  function finish(result){
   if(ended)return;
   ended=true;
   exit=['halt','error','stop','trap','panic'].includes(result.kind)?result.kind:'other';
+  if(jitCost!==0){if(previousCost===undefined)delete process.env.KW_JIT_COST;else process.env.KW_JIT_COST=previousCost;}
   io.close();
   try{data.close();clean=remounted&&result.kind==='halt'&&!data.failed}
   catch(e){log('Final disk flush failed: '+e.message)}
@@ -57,7 +60,8 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    write(){throw Error('Read-only shell bootstrap')}};
    disks.push(shell);
   }
-  vm=new Kernel({module,cpus,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
+  if(jitCost!==0)process.env.KW_JIT_COST=String(jitCost);
+  vm=new Kernel({module,cpus,profile:instructionProfile?{hz:0,insns:1000000}:undefined,spawnCpu:io.spawnCpu,net:io.net,memoryMiB,cmdline:'console=hvc0 rdinit=/init kw.user=1000',
    disks,log,onStage:(stage,detail)=>{
     if(stage==='memory')allocated=detail.mib;
     if(['memory','instantiate','start','exit'].includes(stage))mark(stage);
@@ -75,11 +79,24 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
      tail='';setTimeout(()=>{if(!ended)vm.sendInput('0')},40);
     }
    }});
-  // Numeric, session-local counters only; no paths, commands or guest content.
+  // Opt-in instruction samples: only system library/executable basenames, never
+  // raw guest paths, command names, PIDs, addresses outside system binaries or user data.
+  function guestProfile(){
+   if(!instructionProfile)return {status:'off'};
+   if(!vm.profiler)return {status:ready?'unavailable':'pending'};
+   const r=vm.profiler.report();
+   const system=p=>/^\/(?:usr\/)?(?:lib64|lib|bin|sbin)\/(?:[A-Za-z0-9_.+-]+\/)*[A-Za-z0-9_.+-]+$/.test(p)&&!p.split('/').includes('..');
+   return {status:'active',period:r.insnPeriod,durationMs:r.durationMs,totals:r.totals,
+    files:r.files.filter(x=>system(x.path)).slice(0,12).map(x=>({file:x.path.split('/').pop(),samples:x.insnSamples})),
+    sites:r.sites.filter(x=>system(x.path)).slice(0,12).map(x=>({file:x.path.split('/').pop(),offset:x.off,samples:x.insnSamples}))};
+  }
+  // Session-local counters; instruction profiling is explicitly opt-in.
   function performanceStats(){
    return {wallMs:performance.now()-zero,hostArch:process.arch,hostPlatform:process.platform,
     requestedCpus:cpus,effectiveCpus:vm.cpus,cpuLimit:vm.cpuLimit?.reason??null,
     memory64:vm.memory64,sharedMemory:vm.sharedMemory,
+    jitCostPolicy:jitCost===0?(process.env.KW_JIT_COST??'auto'):String(jitCost),
+    guestProfile:guestProfile(),
     jit:vm.jitStatsAll(),jitPerCpu:vm.jitStatsPerCpu(),
     scheduler:{...vm.stats},baseIO:baseMeter.snapshot(),dataIO:data.metrics()};
   }

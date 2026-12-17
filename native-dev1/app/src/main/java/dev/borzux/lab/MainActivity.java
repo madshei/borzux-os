@@ -48,6 +48,8 @@ public final class MainActivity extends Activity {
     private final Integer[] sizes={256,384,512,768,1024,1536,2048},cpus={1,2,4,6,8},disks={4,8,16};
     private int memory=512,cpuCount=1,diskGiB=4,columns,rows;
     private boolean online;
+    private int jitCost=0;
+    private boolean instructionProfile=false;
     private String distro="";
     private static final String[] DISTROS={"debian","alpine","kali","ubuntu","archlinux","fedora","void"};
     private static final int[] DISTRO_ICONS={R.drawable.distro_debian,R.drawable.distro_alpinelinux,R.drawable.distro_kalilinux,R.drawable.distro_ubuntu,R.drawable.distro_archlinux,R.drawable.distro_fedora,R.drawable.distro_void};
@@ -133,8 +135,12 @@ public final class MainActivity extends Activity {
         Spinner d=pick(panel,"Data disk (GiB; existing disks preserved)",disks,diskGiB);
         d.setEnabled(!image().exists());
         Switch net=new Switch(this);net.setText("Direct network (including reachable LAN)");net.setChecked(online);panel.addView(net);
-        new AlertDialog.Builder(this).setTitle("Machine settings").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",(dlg,w)->{
-            cpuCount=(Integer)c.getSelectedItem();memory=(Integer)m.getSelectedItem();if(!image().exists())diskGiB=(Integer)d.getSelectedItem();online=net.isChecked();
+        panel.addView(text("Experimental JIT cost (UP only; resets on app restart)",14));
+        Spinner cost=new Spinner(this);cost.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Auto","Normal cost (1)","High cost (2)"}));cost.setSelection(jitCost);panel.addView(cost);
+        Switch profile=new Switch(this);profile.setText("Guest instruction profiling (experimental)");profile.setChecked(instructionProfile);panel.addView(profile);
+        ScrollView settingsScroll=new ScrollView(this);settingsScroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Machine settings").setView(settingsScroll).setNegativeButton("Cancel",null).setPositiveButton("Save",(dlg,w)->{
+            cpuCount=(Integer)c.getSelectedItem();memory=(Integer)m.getSelectedItem();if(!image().exists())diskGiB=(Integer)d.getSelectedItem();online=net.isChecked();jitCost=cpuCount==1?cost.getSelectedItemPosition():0;instructionProfile=profile.isChecked();
             getPreferences(MODE_PRIVATE).edit().putInt("cpus",cpuCount).putInt("ramIndex",java.util.Arrays.asList(sizes).indexOf(memory)).putInt("diskGiB",diskGiB).putBoolean("directNetwork",online).putString("distro",distro).apply();summary();status.setText("Ready to boot "+distro);
         }).show();
     }
@@ -396,7 +402,7 @@ public final class MainActivity extends Activity {
             try(NodeRuntime node=V8Host.getNodeInstance().createV8Runtime()){
                 try{
                     node.getExecutor(script()).executeVoid();phase="Kernel startup";
-                    node.getExecutor("globalThis.borzuxSession=borzuxEngine.start(\"v8-wasm\",{directory:"+JSONObject.quote(dir.getAbsolutePath())+",memoryMiB:"+memory+",cpus:"+cpuCount+",online:"+online+",diskGiB:"+diskGiB+",distro:"+JSONObject.quote(distro)+",columns:"+columns+",rows:"+rows+"})").executeVoid();
+                    node.getExecutor("globalThis.borzuxSession=borzuxEngine.start(\"v8-wasm\",{directory:"+JSONObject.quote(dir.getAbsolutePath())+",memoryMiB:"+memory+",cpus:"+cpuCount+",online:"+online+",diskGiB:"+diskGiB+",distro:"+JSONObject.quote(distro)+",columns:"+columns+",rows:"+rows+",jitCost:"+jitCost+",instructionProfile:"+instructionProfile+"})").executeVoid();
                     long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();String lastLogin="";
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("borzuxSession.sync()").executeVoid();}

@@ -32,9 +32,9 @@ async function run(label,command){
  console.log('PERF_STAGE '+JSON.stringify({label,before,after}));
  assert.match(output,new RegExp('\\nBX_'+label+'_PASS\\r?\\n'));
 }
-async function boot(cpus,online){
+async function boot(cpus,online,jitCost=0,instructionProfile=false){
  output='';
- session=borzuxEngine.start('v8-wasm',{directory:dir,distro:'fedora',memoryMiB:2048,cpus,online,diskGiB:4,columns:80,rows:24});
+ session=borzuxEngine.start('v8-wasm',{directory:dir,distro:'fedora',memoryMiB:2048,cpus,online,diskGiB:4,columns:80,rows:24,jitCost,instructionProfile});
  await until(()=>bx.ready&&bx.idle,120);
  // The first prompt can precede secondary CPU bring-up (see check.mjs).
  // Preserve strict topology checks; allow at most 25 seconds for convergence.
@@ -62,6 +62,19 @@ try{
  await boot(1,false);
  await run('UP_WARM_QUERY','set -o pipefail; sudo -n dnf -C --repo=fedora repoquery nano | grep nano');
  await halt();
+ // Identical persistent metadata; each policy gets a fresh UP boot and two queries.
+ for(const policy of [0,1,2]){
+  await boot(1,false,policy,true);
+  assert.equal(bx.performanceStats().jitCostPolicy,policy===0?'auto':String(policy));
+  await run('AB_META_'+policy,'sudo -n find /var/cache/libdnf5 -type f -name repomd.xml -exec sha256sum {} +');
+  await run('AB_COLD_'+policy,'set -o pipefail; sudo -n dnf -C --repo=fedora repoquery nano | grep nano');
+  await run('AB_WARM_'+policy,'set -o pipefail; sudo -n dnf -C --repo=fedora repoquery nano | grep nano');
+  const profile=bx.performanceStats().guestProfile;
+  assert.ok(['active','unavailable'].includes(profile.status));
+  console.log('GUEST_PROFILE '+JSON.stringify(profile));
+  await halt();
+ }
+ assert.equal(process.env.KW_JIT_COST,undefined);
  console.log('PASS Fedora persistent online/offline UP/SMP DNF5 workload');
 }finally{
  if(session&&!bx.ended){bx.stop();for(let i=0;i<100&&!bx.ended;i++)await wait(50);}

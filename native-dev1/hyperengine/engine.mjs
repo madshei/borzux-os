@@ -8,6 +8,10 @@ export function validateWasmConfig(c){
  if(typeof c.online!=='boolean')throw TypeError('Explicit network policy required');
  const config={...c,distro:c.distro??'debian',memoryMiB:c.memoryMiB??512,cpus:c.cpus??1,diskGiB:c.diskGiB??4};
  requireDistro(config.distro);
+ config.jitCost=c.jitCost??0;
+ config.instructionProfile=c.instructionProfile??false;
+ if(![0,1,2].includes(config.jitCost)||typeof config.instructionProfile!=='boolean')throw RangeError('Unsupported profiling configuration');
+ if(config.jitCost!==0&&config.cpus!==1)throw RangeError('Experimental JIT cost requires UP');
  for(const field of Object.keys(WASM_LIMITS))if(!WASM_LIMITS[field].includes(config[field]))throw RangeError('Unsupported '+field);
  if(config.cpus>1&&config.memoryMiB<512)throw RangeError('SMP requires at least 512 MiB');
  return config;
@@ -52,7 +56,7 @@ export function wasmAdapter(host=globalThis){
   start(c){
    c=validateWasmConfig(c);
    if(host.bx&&!host.bx.ended)throw Error('A guest is already active');
-   host.bootBorzux(c.directory,c.memoryMiB,c.cpus,c.online,c.diskGiB,c.height??800,c.columns??80,c.rows??24,c.distro);
+   host.bootBorzux(c.directory,c.memoryMiB,c.cpus,c.online,c.diskGiB,c.height??800,c.columns??80,c.rows??24,c.distro,c.jitCost,c.instructionProfile);
    const vm=host.bx;
    return Object.freeze({engine:'v8-wasm',send:s=>vm.send(s),read:()=>vm.drain(),status:()=>({ready:vm.ready,ended:vm.ended,clean:vm.clean,failed:vm.failed}),diagnostics:()=>vm.diagnostics(),sync:()=>vm.sync(),stop:()=>vm.stop()});
   }
