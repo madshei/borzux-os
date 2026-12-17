@@ -43,6 +43,18 @@ done < "$here/sources.lock"
 # Verify and patch the pinned upstream tree before compiling dependencies.
 "$CC" -dM -E -x c /dev/null | grep -Fx '#define __ANDROID__ 1'
 python3 "$here/patch-bionic.py" "$root/src/qemu"
+if [[ -n "${BX_SOURCE_REVIEW_DIR:-}" ]]; then
+    review="$BX_SOURCE_REVIEW_DIR"
+    mkdir -p "$review/upstream" "$review/provenance"
+    cp "$here/sources.lock" "$review/upstream/"
+    while read -r name version url hash; do
+        cp "$root/downloads/$name.tar" "$review/upstream/$name.tar"
+    done < "$here/sources.lock"
+    cp "$here/patch-bionic.py" "$review/provenance/"
+    "$CC" --version > "$review/provenance/ndk-compiler.txt"
+    python3 --version > "$review/provenance/python-version.txt"
+    python3 -m pip freeze > "$review/provenance/python-packages.txt"
+fi
 
 # No native host library discovery for target dependencies.
 cat > "$root/android.cross" <<EOF
@@ -119,6 +131,13 @@ cd "$root/build/qemu"
 ninja -j"$jobs" qemu-system-aarch64
 python3 "$here/verify-elf.py" "$ndk/llvm-readelf" qemu-system-aarch64 "$abi"
 sha256sum qemu-system-aarch64
+if [[ -n "${BX_SOURCE_REVIEW_DIR:-}" ]]; then
+    cp config-meson.cross "$review/provenance/qemu-config-meson.cross"
+    cp meson-info/intro-buildoptions.json "$review/provenance/qemu-buildoptions.json"
+    ninja -t commands qemu-system-aarch64 > "$review/provenance/qemu-build-commands.txt"
+    "$ndk/llvm-readelf" -h -lW -dW qemu-system-aarch64 > "$review/provenance/qemu-elf.txt"
+    sha256sum qemu-system-aarch64 > "$review/provenance/qemu-sha256.txt"
+fi
 if [[ -n "${BX_QEMU_OUT:-}" ]]; then
     mkdir -p "$BX_QEMU_OUT"
     install -m 755 qemu-system-aarch64 "$BX_QEMU_OUT/qemu-system-aarch64"

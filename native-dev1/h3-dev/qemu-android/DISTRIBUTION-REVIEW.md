@@ -41,3 +41,19 @@ paste device serials, account details or unrelated logs. Report verification
 requires the corresponding trusted APK and hash manifest. A report is evidence,
 not device attestation; record device model/API and SELinux status separately
 where feasible. The ADB route remains available for stronger device screening.
+
+## Automated review input collection
+
+The ARM64 job now retains the seven verified upstream archives, exact source
+and runtime package metadata from the actual guest build, QEMU Meson options
+and build commands, ELF evidence, guest link map and relinkable PID 1 object,
+NDK provenance and the source of the probe/build scripts. It requests exact
+Ubuntu source versions from signed noble Sources indices, extracts and checks
+the package identities. Missing versions fail closed; no latest substitution.
+The cross-runtime version mapping is checked by obtaining the matching source
+packages, but must also be reviewed against their packaging build rules.
+These are review inputs, not a declaration of full corresponding-source
+compliance. QEMU static dependency relinking materials and actual license
+notices still need review; the workflow deliberately does not upload binaries
+or review bundles containing binary objects. If an exact old source is not
+indexed, use an authenticated archive/snapshot after review, not a newer one.

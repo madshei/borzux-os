@@ -21,6 +21,12 @@ for deb in ./*.deb; do
     test "$(dpkg-deb -f "$deb" Architecture)" = arm64
     dpkg-deb -f "$deb" Package Version Architecture
     sha256sum "$deb"
+    if [[ -n "${BX_SOURCE_REVIEW_DIR:-}" ]]; then
+        mkdir -p "$BX_SOURCE_REVIEW_DIR/guest" "$BX_SOURCE_REVIEW_DIR/provenance"
+        dpkg-deb -f "$deb" > "$BX_SOURCE_REVIEW_DIR/provenance/guest-kernel-control.txt"
+        sha256sum "$deb" > "$BX_SOURCE_REVIEW_DIR/provenance/guest-kernel-deb-sha256.txt"
+        cp "$work/arm64.list" "$BX_SOURCE_REVIEW_DIR/provenance/guest-apt-sources.list"
+    fi
     dpkg-deb -x "$deb" extracted
 done
 kernel="$(find extracted/boot -name 'vmlinuz-*' -type f -print -quit)"
@@ -44,6 +50,15 @@ if not 64 < p.stat().st_size <= 96 * 1024 * 1024:
     raise SystemExit("Unexpected ARM64 Image size")
 print("ARM64_LINUX_IMAGE_PASS", p.stat().st_size)
 PY
-aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/linux-init.c -o "$work/linux-init"
+aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -c h3-dev/linux-init.c -o "$work/linux-init.o"
+aarch64-linux-gnu-gcc -static "$work/linux-init.o" -Wl,-Map,"$work/linux-init.map" -o "$work/linux-init"
+if [[ -n "${BX_SOURCE_REVIEW_DIR:-}" ]]; then
+    cp "$work/linux-init.o" "$BX_SOURCE_REVIEW_DIR/guest/"
+    cp "$work/linux-init.map" "$BX_SOURCE_REVIEW_DIR/provenance/"
+    aarch64-linux-gnu-gcc --version > "$BX_SOURCE_REVIEW_DIR/provenance/guest-compiler.txt"
+    for package in libc6-dev-arm64-cross libc6-arm64-cross "libgcc-$(aarch64-linux-gnu-gcc -dumpversion | cut -d. -f1)-dev-arm64-cross"; do
+        dpkg-query -W -f='${Package}\t${Version}\t${source:Package}\t${source:Version}\n' "$package"
+    done > "$BX_SOURCE_REVIEW_DIR/provenance/guest-runtime-packages.tsv"
+fi
 python3 h3-dev/make-initramfs.py "$work/linux-init" "$assets/initramfs.cpio"
 sha256sum "$assets/linux.Image" "$assets/initramfs.cpio"
