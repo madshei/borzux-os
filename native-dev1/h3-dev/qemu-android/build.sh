@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Madshei
+# Experimental upstream source cross-build; no package publication.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(mktemp -d "${RUNNER_TEMP:-/tmp}/borzux-qemu.XXXXXXXX")"
+trap 'echo "Cross-build workspace: $root"' EXIT
+prefix="$root/prefix"
+mkdir -p "$prefix" "$root/src" "$root/build" "$root/downloads"
+ndk="${ANDROID_HOME:?}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+test -x "$ndk/aarch64-linux-android29-clang"
+export CC="$ndk/aarch64-linux-android29-clang"
+export CXX="$ndk/aarch64-linux-android29-clang++"
+export AR="$ndk/llvm-ar" NM="$ndk/llvm-nm" RANLIB="$ndk/llvm-ranlib" STRIP="$ndk/llvm-strip"
+export PKG_CONFIG="$(command -v pkg-config)"
+export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
+unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
+export CFLAGS="-O2 -fPIC -fstack-protector-strong"
+export CXXFLAGS="$CFLAGS"
+export CPPFLAGS="-I$prefix/include"
+export LDFLAGS="-L$prefix/lib -Wl,-z,relro,-z,now,-z,max-page-size=16384"
+jobs="$(nproc)"
+"$CC" --version
+meson --version
+while read -r name version url hash; do
+    [[ "$name" =~ ^[a-z0-9]+$ && "$hash" =~ ^[a-f0-9]{64}$ && "$url" == https://* ]]
+    archive="$root/downloads/$name.tar"
+    curl --proto '=https' --tlsv1.2 --fail --location --retry 2 --output "$archive" "$url"
+    printf '%s  %s\n' "$hash" "$archive" | sha256sum --check --strict
+    mkdir "$root/src/$name"
+    tar -xf "$archive" -C "$root/src/$name" --strip-components=1 --no-same-owner --no-same-permissions
+    printf 'SOURCE_VERIFIED %s %s\n' "$name" "$version"
+done < "$here/sources.lock"
+
+# No native host library discovery for target dependencies.
+cat > "$root/android.cross" <<EOF
+[binaries]
+c = '$CC'
+cpp = '$CXX'
+ar = '$AR'
+strip = '$STRIP'
+pkg-config = '$PKG_CONFIG'
+[host_machine]
+system = 'android'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
+endian = 'little'
+[properties]
+needs_exe_wrapper = true
+pkg_config_libdir = ['$prefix/lib/pkgconfig', '$prefix/share/pkgconfig']
+[built-in options]
+c_args = ['-O2', '-fPIC', '-fstack-protector-strong', '-I$prefix/include']
+c_link_args = ['-L$prefix/lib', '-Wl,-z,relro,-z,now,-z,max-page-size=16384']
+EOF
+
+build_autoconf() (
+    name="$1"; shift
+    mkdir "$root/build/$name"
+    cd "$root/build/$name"
+    "$root/src/$name/configure" --host=aarch64-linux-android --build="$(gcc -dumpmachine)" \
+        --prefix="$prefix" --libdir="$prefix/lib" --disable-shared --enable-static "$@"
+    make -j"$jobs"
+    make install
+)
+build_meson() {
+    name="$1"; shift
+    meson setup "$root/build/$name" "$root/src/$name" --cross-file "$root/android.cross" \
+        --prefix "$prefix" --libdir lib --default-library static --wrap-mode nodownload "$@"
+    meson compile -C "$root/build/$name" -j "$jobs"
+    meson install -C "$root/build/$name"
+}
+build_autoconf libffi --disable-multi-os-directory
+build_autoconf pcre2 --disable-jit
+build_meson glib -Dnls=disabled -Dintrospection=disabled -Dlibmount=disabled -Dtests=false
+build_meson pixman -Dlibpng=disabled
+# libfdt has a small C-only build; avoid unrelated device-tree tools.
+make -C "$root/src/dtc" -j"$jobs" NO_PYTHON=1 CC="$CC" AR="$AR" libfdt/libfdt.a
+install -m 644 "$root/src/dtc/libfdt/libfdt.a" "$prefix/lib/"
+install -m 644 "$root/src/dtc/libfdt/"*.h "$prefix/include/"
+
+# Confirm target archives before invoking the QEMU configuration.
+for lib in glib-2.0 gthread-2.0 pixman-1; do
+    "$PKG_CONFIG" --static --cflags --libs "$lib"
+    case "$("$PKG_CONFIG" --variable=libdir "$lib")" in "$prefix"/*) ;; *) exit 1 ;; esac
+done
+mkdir "$root/build/qemu"
+cd "$root/build/qemu"
+"$root/src/qemu/configure" \
+    --cross-prefix="$ndk/aarch64-linux-android-" --cc="$CC" --cxx="$CXX" --host-cc=gcc \
+    --target-list=aarch64-softmmu --without-default-features --enable-tcg --enable-fdt=system \
+    --enable-pixman --disable-user --disable-kvm --disable-plugins --disable-rust \
+    --disable-docs --disable-tools --disable-containers --disable-download \
+    --prefix="$prefix" --extra-cflags="$CFLAGS $CPPFLAGS" --extra-ldflags="$LDFLAGS"
+ninja -j"$jobs" qemu-system-aarch64
+python3 "$here/verify-elf.py" "$ndk/llvm-readelf" qemu-system-aarch64
+sha256sum qemu-system-aarch64
+echo ANDROID_QEMU_CROSSBUILD_PASS
