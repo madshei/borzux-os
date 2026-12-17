@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {setTimeout as wait} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 await import(pathToFileURL(resolve(process.argv[2])));
+console.log('JIT_EXPERIMENT '+JSON.stringify({chain:process.env.KW_JIT_CHAIN??'default',v2:process.env.KW_JIT_V2??'default',tail:process.env.KW_JIT_TAIL??'default',node:process.version,v8:process.versions.v8,arch:process.arch,tailValidated:WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,10,6,1,4,0,18,0,11]))}));
 const dir=mkdtempSync(join(tmpdir(),'bx-fedora-benchmark-'));
 let session;
 async function until(fn,seconds=600){
@@ -30,6 +31,10 @@ async function run(label,command){
  assert.ok(after.wallMs>=before.wallMs);
  for(const key of ['compiled','failed','refused','compileMs'])assert.ok(Number.isFinite(after.jit[key])&&after.jit[key]>=before.jit[key],key);
  console.log('PERF_STAGE '+JSON.stringify({label,before,after}));
+ if(label.startsWith('XML_DOM')||label.startsWith('XML_STREAM')){
+  assert.equal(after.jit.failed,before.jit.failed,'JIT failure in '+label);
+  assert.equal(after.jit.refused,before.jit.refused,'JIT refusal in '+label);
+ }
  assert.match(output,new RegExp('\\nBX_'+label+'_PASS\\r?\\n'));
 }
 async function boot(cpus,online,jitCost=0,instructionProfile=false){

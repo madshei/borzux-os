@@ -27,3 +27,18 @@ The first DOM run is first parser invocation on the generated fixture, not a
 guaranteed cold filesystem cache. CI vs phone is not a controlled hardware
 comparison. Native ARM64 reference on the same hardware, profiler-off control,
 real metadata scaling and ELF symbol resolution remain future experiments.
+
+## Build 102 evidence and Build 103 experiment
+
+Same ARM64 runner native DOM/stream/repeat: 0.048/0.040/0.049 s.
+WASM with profiler off: 1.575/1.377/1.406 s. This is whole execution-path
+cost, not a measurement of WebAssembly alone.
+Pinned kernel js/core/jit.ts already exposes KW_JIT_CHAIN and KW_JIT_V2.
+The A64 emitter supports compiled region chaining and optional region module
+format v2. Test the existing mechanisms before inventing a new optimization.
+Build 103 adds separate fresh-process runs of chain off, v2 with chain requested,
+and v2 without chain, on the same ARM64 runner. Tail-call validation is logged;
+requested chaining is not proof of effective kernel chaining. Compare guest
+real time and correctness, not host compile time alone. No production default
+or kernel pin is changed. Stats-only kernel and exact symbol resolution remain
+separate work if these experiments do not establish a useful candidate.

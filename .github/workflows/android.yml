@@ -51,6 +51,18 @@ jobs:
         run: |
           set -o pipefail
           BX_XML_ONLY=1 node runtime/check-fedora-performance.mjs "$RUNNER_TEMP/arm-assets/host.cjs" "$RUNNER_TEMP/arm-assets" 2>&1 | tee "$RUNNER_TEMP/wasm-xml.log"
+      - name: Compare JIT chaining and region format on ARM64
+        run: |
+          set -euo pipefail
+          for variant in no-chain v2 v2-no-chain; do
+            case "$variant" in
+              no-chain) chain=0; v2=0 ;;
+              v2) chain=1; v2=1 ;;
+              v2-no-chain) chain=0; v2=1 ;;
+            esac
+            echo "JIT_VARIANT=$variant chain=$chain v2=$v2"
+            KW_JIT_CHAIN="$chain" KW_JIT_V2="$v2" BX_XML_ONLY=1 node runtime/check-fedora-performance.mjs "$RUNNER_TEMP/arm-assets/host.cjs" "$RUNNER_TEMP/arm-assets" 2>&1 | tee "$RUNNER_TEMP/jit-$variant.log"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Borzux-ARM64-XML-Reference
@@ -58,6 +70,7 @@ jobs:
             ${{ runner.temp }}/native-xml.log
             ${{ runner.temp }}/wasm-xml.log
             ${{ runner.temp }}/libxml2-symbols.txt
+            ${{ runner.temp }}/jit-*.log
           if-no-files-found: error
   native:
     needs: arm64-reference
