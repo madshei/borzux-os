@@ -94,40 +94,55 @@ jobs:
           name: Borzux-H2.2-Void-Image
           path: native-dev1/distro-images/void.erofs
           if-no-files-found: error
-      - name: Build ARM64 Android app
+      - name: Build and verify both APKs with permanent owner key
         env:
           BX_STORE_B64: ${{ secrets.BX_STORE_B64 }}
           BX_STORE_PASSWORD: ${{ secrets.BX_STORE_PASSWORD }}
           BX_KEY_ALIAS: ${{ secrets.BX_KEY_ALIAS }}
           BX_KEY_PASSWORD: ${{ secrets.BX_KEY_PASSWORD }}
+          BX_CERT_SHA256: ${{ vars.BX_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          if [[ -n "$BX_STORE_B64" ]]; then
-            umask 077
-            export BX_SIGN_FILE="$RUNNER_TEMP/owner.keystore"
-            trap 'rm -f "$BX_SIGN_FILE"' EXIT
-            printf '%s' "$BX_STORE_B64" | base64 -d > "$BX_SIGN_FILE"
-            unset BX_STORE_B64
-            echo "Signing with configured owner key"
-          else
-            echo "Debug key only. Keep existing data if signatures differ."
-          fi
+          for name in BX_STORE_B64 BX_STORE_PASSWORD BX_KEY_ALIAS BX_KEY_PASSWORD BX_CERT_SHA256; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required signing configuration: $name. APK publication blocked."
+              exit 1
+            fi
+          done
+          expected="$(printf '%s' "$BX_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid pinned certificate SHA-256"; exit 1; }
+          umask 077
+          export BX_SIGN_FILE="$(mktemp "$RUNNER_TEMP/borzux-owner.XXXXXX")"
+          trap 'rm -f "$BX_SIGN_FILE"' EXIT
+          printf '%s' "$BX_STORE_B64" | base64 -d > "$BX_SIGN_FILE"
+          unset BX_STORE_B64
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          verify_apk() {
+            local apk="$1" report actual
+            report="$("$signer" verify --min-sdk-version 29 --print-certs "$apk")"
+            actual="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+            [[ "$(printf '%s\n' "$report" | grep -c '^Signer #[0-9]* certificate SHA-256 digest: ')" == 1 && "$actual" == "$expected" ]] || {
+              echo "::error::APK signer differs from pinned Borzux certificate"; return 1;
+            }
+            python3 runtime/verify.py "$apk"
+            sha256sum "$apk"
+            printf '%s  %s\n' "$actual" "$apk" >> Borzux-Signing-Certificate.txt
+          }
           gradle --no-daemon :app:assembleDebug :app:lintDebug
-      - name: Check APK and runtime separation
-        run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}.apk
-          python3 runtime/verify.py Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}.apk
-          sha256sum Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}.apk
+          main="Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$main"
+          verify_apk "$main"
+          gradle --no-daemon -PparallelInstall :app:assembleDebug
+          preview="Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}-Test.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$preview"
+          verify_apk "$preview"
       - uses: actions/upload-artifact@v4
         with:
           name: Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}
-          path: native-dev1/Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}.apk
+          path: |
+            native-dev1/Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}.apk
+            native-dev1/Borzux-Signing-Certificate.txt
           if-no-files-found: error
-      - name: Build separate preview to preserve existing installations
-        run: |
-          gradle --no-daemon -PparallelInstall :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}-Test.apk
-          python3 runtime/verify.py Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}-Test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Borzux-HyperEngine-${{ env.BX_STAGE }}-Build${{ github.run_number }}-Test
@@ -139,4 +154,4 @@ jobs:
         run: |
           set -euo pipefail
           tag="h2.2-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Borzux H2.2 Build $GITHUB_RUN_NUMBER" --notes "Headless modular test preview. Images are verified by the APK catalog. Not a stable release." distro-images/*.zip Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}*.apk
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Borzux H2.2 Build $GITHUB_RUN_NUMBER" --notes "Headless modular test preview. Images are verified by the APK catalog. Not a stable release." distro-images/*.zip Borzux-HyperEngine-${BX_STAGE}-Build${GITHUB_RUN_NUMBER}*.apk Borzux-Signing-Certificate.txt
