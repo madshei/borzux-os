@@ -193,3 +193,12 @@ requires ARM64 and an ordinary user build, does not claim hardware attestation
 or SELinux verification from the UI, and never starts automatically. The
 separate ADB path still screens SELinux and emulator flags. No public binary
 upload: see DISTRIBUTION-REVIEW.md for the open corresponding-source gate.
+
+## Stage 5 result — PASS
+
+The developer-reported physical ARM64 Android API 31 user-build test passed
+with a 2814 ms diskless launch/boot/exit and three matching CI fixture hashes.
+See [Stage 5 evidence](STAGE5-QUALIFICATION.md). Paired CI artifacts were
+successfully delivered; this supersedes the earlier build-only status.
+The phone UI does not attest hardware or measure SELinux status. Stage 6
+integration is next; production remains unchanged.
