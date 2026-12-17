@@ -1,0 +1,71 @@
+name: H3 Native and QEMU development
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arm64-smoke:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native-dev1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install development-only QEMU and record version
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm gcc binutils
+          qemu-system-aarch64 --version
+          dpkg-query -W qemu-system-arm gcc binutils
+      - name: Build native ARM64 and bare-metal AArch64 fixtures
+        run: |
+          set -euxo pipefail
+          test "$(uname -m)" = aarch64
+          cc -std=c11 -O2 -Wall -Wextra -Werror h3-dev/native-probe.c -o "$RUNNER_TEMP/native-probe"
+          as h3-dev/qemu-probe.S -o "$RUNNER_TEMP/qemu-probe.o"
+          ld -T h3-dev/qemu-probe.ld "$RUNNER_TEMP/qemu-probe.o" -o "$RUNNER_TEMP/qemu-probe.elf"
+          readelf -h "$RUNNER_TEMP/native-probe" "$RUNNER_TEMP/qemu-probe.elf"
+          sha256sum "$RUNNER_TEMP/native-probe" "$RUNNER_TEMP/qemu-probe.elf"
+      - name: Real Linux ARM64 JNI execution
+        run: |
+          set -euxo pipefail
+          cc -DBX_JNI -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" h3-dev/native-probe.c -o "$RUNNER_TEMP/libborzux_h3_probe.so"
+          javac -d "$RUNNER_TEMP" h3-dev/NativeProbe.java
+          java -Djava.library.path="$RUNNER_TEMP" -cp "$RUNNER_TEMP" dev.borzux.lab.NativeProbe
+      - name: Run existing engine contract and real H3 execution tests
+        run: |
+          set -euxo pipefail
+          export BX_H3_NATIVE="$RUNNER_TEMP/native-probe"
+          export BX_H3_QEMU="$(command -v qemu-system-aarch64)"
+          export BX_H3_IMAGE="$RUNNER_TEMP/qemu-probe.elf"
+          node --test hyperengine/engine.test.mjs runtime/console.test.mjs h3-dev/smoke.test.mjs
+  android-abi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native-dev1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;27.2.12479018"
+      - name: Compile Android API 29 ARM64 JNI library (not device execution)
+        run: |
+          set -euxo pipefail
+          ndk="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/aarch64-linux-android29-clang" -DBX_JNI -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,--no-undefined h3-dev/native-probe.c -o "$RUNNER_TEMP/libborzux_h3_probe.so"
+          "$ndk/llvm-readelf" -h "$RUNNER_TEMP/libborzux_h3_probe.so" | tee "$RUNNER_TEMP/elf-header.txt"
+          grep -q AArch64 "$RUNNER_TEMP/elf-header.txt"
+          "$ndk/llvm-readelf" --dyn-syms --wide "$RUNNER_TEMP/libborzux_h3_probe.so" | grep Java_dev_borzux_lab_NativeProbe_checksum
+          sha256sum "$RUNNER_TEMP/libborzux_h3_probe.so"
