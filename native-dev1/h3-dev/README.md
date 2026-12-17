@@ -31,3 +31,26 @@ References:
 No kernel/system pin, WASM JIT default, image, signing, migration, Android MemoryGuard or existing disk name is changed. Build 105 CI 7/7 distributions and 28/28 scenarios remain historical baseline; the full matrix must pass again on integration. Fedora Android cache-only DNF timeout (120.606 s) and real legacy migration remain OPEN. Do not repeat phone tests without a new hypothesis. H6.1 identity/wiki, H7 core security gate, G11 entire-product security gate retained.
 
 In loving memory of my brother.
+
+## Second development slice
+
+The production WASM session now exposes console state, login input, terminal reply,
+poweroff request and asynchronous exit-sync confirmation through an additive API v1
+contract. Android uses that contract, not the global bx object. The legacy bx
+object remains for existing runtime checks. Forced stop is not a clean halt.
+
+GuestLease centralizes the existing app-private guest.lock for boot, image
+download and import; same-JVM canonical-path refusal occurs before a second file
+descriptor opens. Cross-process tests exercise actual OS locks. This is a
+conservative app-wide lease, not per-disk independent concurrency or a lock
+against uncooperative external programs. Future writers must acquire it before
+opening any writable guest image, and release only after closing storage.
+
+The development QEMU registry now optionally boots an independently sourced
+ARM64 Linux kernel with a generated diskless initramfs and static PID 1. PID 1
+requires Linux/aarch64, PID 1, root inside the guest, sysfs, and only loopback
+before emitting the success marker and requesting poweroff. No NIC, disk or host
+filesystem sharing is configured. The runner kernel package is logged and its
+image hashed, not a release pin. No change to production kernel or system pins.
+Android device execution, distribution boot, persistent storage, full matrix and
+release signing qualification are still required.

@@ -129,7 +129,10 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
    sync(){if(ended||syncing)return;syncing=true;
     vm.requestSync({timeout:8000}).then(ok=>{syncResult=ok&&!data.failed?'acknowledged':'unconfirmed';if(!ended)log(ok&&!data.failed?'Disk sync acknowledged':'Sync not confirmed')})
      .catch(e=>{syncResult='error';log(String(e))}).finally(()=>{syncing=false})},
-   prepareExit(){vm.requestSync({timeout:3000}).finally(()=>{globalThis.saved=true})},
+   prepareExit(){
+    if(ended){globalThis.saved=true;return Promise.resolve(clean&&!data.failed)}
+    return vm.requestSync({timeout:3000}).then(ok=>ok===true&&!data.failed,()=>false)
+     .finally(()=>{globalThis.saved=true})},
    stop(){if(!ended)vm.stop()}
   };
   vm.boot().then(finish,e=>finish({kind:'error',reason:String(e)}));
@@ -137,7 +140,7 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
 };
 
 // Synchronous entry point for the Android JNI bridge; async registry remains
-// available for future external backends. Legacy bx remains for existing UI.
+// available for future external backends. Legacy bx remains for existing runtime regression callers.
 const engineRegistry=new EngineRegistry();
 engineRegistry.register(wasmAdapter());
 globalThis.borzuxEngine=Object.freeze({

@@ -13,7 +13,6 @@ import com.caoccao.javet.enums.V8AwaitMode;
 import com.caoccao.javet.interop.NodeRuntime;
 import com.caoccao.javet.interop.V8Host;
 import java.io.*;
-import java.nio.channels.FileLock;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
@@ -264,8 +263,7 @@ public final class MainActivity extends Activity {
         new Thread(()->{
             File dir=getNoBackupFilesDir(),zip=new File(dir,id+".zip.download"),tmp=new File(dir,id+".erofs.download");
             String message="Image installed";boolean ok=false;
-            try(RandomAccessFile lock=new RandomAccessFile(new File(dir,"guest.lock"),"rw");FileLock held=lock.getChannel().tryLock()){
-                if(held==null)throw new IOException("Guest running");
+            try(GuestLease held=GuestLease.acquire(dir)){
                 JSONObject e=entry(id);long size=e.getLong("downloadBytes"),raw=e.getLong("bytes");
                 if(dir.getUsableSpace()<size+raw)throw new IOException("Insufficient storage");
                 java.net.URL url=new java.net.URL(e.getString("url"));
@@ -329,8 +327,7 @@ public final class MainActivity extends Activity {
         new Thread(()->{
             File dir=getNoBackupFilesDir(),tmp=new File(dir,id+".erofs.import");
             String message="Image installed";boolean ok=false;
-            try(RandomAccessFile lock=new RandomAccessFile(new File(dir,"guest.lock"),"rw");FileLock held=lock.getChannel().tryLock()){
-                if(held==null)throw new IOException("Guest running");
+            try(GuestLease held=GuestLease.acquire(dir)){
                 JSONObject e=entry(id);long size=e.getLong("bytes"),total=0;
                 if(dir.getUsableSpace()<size)throw new IOException("Insufficient storage");
                 try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(tmp)){
@@ -396,8 +393,7 @@ public final class MainActivity extends Activity {
     }
     private void runGuest(){
         String result="Stopped; check disk";File dir=getNoBackupFilesDir();
-        try(RandomAccessFile lock=new RandomAccessFile(new File(dir,"guest.lock"),"rw");FileLock held=lock.getChannel().tryLock()){
-            if(held==null)throw new IOException("Disk already in use");
+        try(GuestLease held=GuestLease.acquire(dir)){
             unpack(dir,cpuCount>1?"smp.wasm":"kernel.wasm");if(cpuCount>1)unpack(dir,"cpu.cjs");
             if(!image().exists()&&diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
             phase="Verifying distribution";verifyImage(rootfs(distro),distro);if(distro.equals("debian"))unpack(dir,"shell.bin");
@@ -409,11 +405,11 @@ public final class MainActivity extends Activity {
                     long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();String lastLogin="";
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("borzuxSession.sync()").executeVoid();}
-                        String[] answer=login.poll();if(answer!=null)node.getExecutor("bx.loginInput("+answer[0]+","+JSONObject.quote(answer[1])+")").executeBoolean();
-                        String reply=terminalReplies.poll();if(reply!=null)node.getExecutor("bx.terminalReply("+JSONObject.quote(reply)+")").executeVoid();
+                        String[] answer=login.poll();if(answer!=null)node.getExecutor("borzuxSession.loginInput("+answer[0]+","+JSONObject.quote(answer[1])+")").executeBoolean();
+                        String reply=terminalReplies.poll();if(reply!=null)node.getExecutor("borzuxSession.terminalReply("+JSONObject.quote(reply)+")").executeVoid();
                         String s=input.poll();if(s!=null)node.getExecutor("borzuxSession.send("+JSONObject.quote(s)+")").executeVoid();
                         if(powerRequested.getAndSet(false)){
-                            boolean accepted=input.isEmpty()&&node.getExecutor("bx.requestPoweroff()").executeBoolean();
+                            boolean accepted=input.isEmpty()&&node.getExecutor("borzuxSession.requestPoweroff()").executeBoolean();
                             if(accepted){atPrompt=false;runOnUiThread(()->status.setText("Waiting for clean shutdown…"));}
                             else runOnUiThread(()->Toast.makeText(this,"Finish the current command or press Ctrl+C to return to the shell prompt",Toast.LENGTH_LONG).show());
                         }
@@ -421,12 +417,12 @@ public final class MainActivity extends Activity {
                         if(now>=next&&!painting.get()){
                             next=now+50;
                             String chunk=node.getExecutor("borzuxSession.read()").executeString();
-                            String req=node.getExecutor("bx.login").executeString();
+                            String req=node.getExecutor("borzuxSession.consoleState().login").executeString();
                             if(!req.isEmpty()&&!req.equals(lastLogin)){lastLogin=req;runOnUiThread(()->loginPrompt(req));}
-                            boolean wasReady=shellReady;shellReady=node.getExecutor("bx.ttyReady").executeBoolean();
-                            atPrompt=shellReady&&input.isEmpty()&&node.getExecutor("bx.idle").executeBoolean();
+                            boolean wasReady=shellReady;shellReady=node.getExecutor("borzuxSession.consoleState().ready").executeBoolean();
+                            atPrompt=shellReady&&input.isEmpty()&&node.getExecutor("borzuxSession.consoleState().idle").executeBoolean();
                             if(shellReady&&!wasReady){phase="Session ready";runOnUiThread(()->{status.setText(distro+" session");terminal.requestFocus();});}
-                            boolean ended=node.getExecutor("bx.ended").executeBoolean();
+                            boolean ended=node.getExecutor("borzuxSession.status().ended").executeBoolean();
                             if(now>=measure||ended){
                                 measure=now+2000;long cpu=android.os.Process.getElapsedCpuTime();long pct=100*(cpu-lastCpu)/Math.max(1,now-lastWall);lastCpu=cpu;lastWall=now;
                                 long pss=Debug.getPss()/1024;long blocks=android.system.Os.stat(image().getAbsolutePath()).st_blocks;
@@ -434,12 +430,13 @@ public final class MainActivity extends Activity {
                                 runOnUiThread(()->usage.setText("CPU "+pct+"% · PSS "+pss+" MiB · Disk "+blocks/2048+" MiB"));
                             }
                             if(!chunk.isEmpty()){painting.set(true);runOnUiThread(()->{try{if(!isDestroyed())terminal.display(chunk);}finally{painting.set(false);}});}
-                            if(ended){result=node.getExecutor("bx.clean").executeBoolean()?"Clean shutdown":"Guest ended; check disk";break;}
+                            if(ended){result=node.getExecutor("borzuxSession.status().clean").executeBoolean()?"Clean shutdown":"Guest ended; check disk";break;}
                         }
                         Thread.sleep(3);
                     }
-                    if(stopping){node.getExecutor("globalThis.saved=false; bx.prepareExit()").executeVoid();long limit=android.os.SystemClock.elapsedRealtime()+3500;
-                        while(android.os.SystemClock.elapsedRealtime()<limit){node.await(V8AwaitMode.RunNoWait);if(node.getExecutor("globalThis.saved").executeBoolean())break;Thread.sleep(8);}}
+                    if(stopping){node.getExecutor("globalThis.exitSyncDone=false; globalThis.exitSyncConfirmed=false; borzuxSession.prepareExit().then(ok=>{globalThis.exitSyncConfirmed=ok===true}).finally(()=>{globalThis.exitSyncDone=true})").executeVoid();long limit=android.os.SystemClock.elapsedRealtime()+3500;
+                        while(android.os.SystemClock.elapsedRealtime()<limit){node.await(V8AwaitMode.RunNoWait);if(node.getExecutor("globalThis.exitSyncDone").executeBoolean())break;Thread.sleep(8);}
+                        if(!node.getExecutor("globalThis.exitSyncConfirmed").executeBoolean())result="Stopped; sync not confirmed; check disk";}
                     node.getExecutor("borzuxSession.stop()").executeVoid();node.await(V8AwaitMode.RunNoWait);
                 }finally{node.setStopping(true);}
             }

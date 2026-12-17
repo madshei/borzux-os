@@ -49,6 +49,34 @@ jobs:
           export BX_H3_QEMU="$(command -v qemu-system-aarch64)"
           export BX_H3_IMAGE="$RUNNER_TEMP/qemu-probe.elf"
           node --test hyperengine/engine.test.mjs runtime/console.test.mjs h3-dev/smoke.test.mjs
+      - name: Fetch development ARM64 Linux kernel and build diskless initramfs
+        run: |
+          set -euxo pipefail
+          pkg="$(apt-cache depends linux-image-generic | awk '/Depends: linux-image-[0-9].*-generic$/ {print $2; exit}')"
+          test -n "$pkg"
+          mkdir "$RUNNER_TEMP/linux-package"
+          cd "$RUNNER_TEMP/linux-package"
+          apt-get download "$pkg"
+          dpkg-deb -x ./*.deb extracted
+          kernel="$(find extracted/boot -name 'vmlinuz-*' -type f -print -quit)"
+          test -n "$kernel"
+          if gzip -t "$kernel" 2>/dev/null; then gzip -dc "$kernel" > "$RUNNER_TEMP/linux.Image"; else cp "$kernel" "$RUNNER_TEMP/linux.Image"; fi
+          file "$RUNNER_TEMP/linux.Image"
+          cd "$GITHUB_WORKSPACE/native-dev1"
+          cc -static -O2 -Wall -Wextra -Werror h3-dev/linux-init.c -o "$RUNNER_TEMP/linux-init"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/linux-init" "$RUNNER_TEMP/initramfs.cpio"
+          sha256sum "$RUNNER_TEMP/linux.Image" "$RUNNER_TEMP/initramfs.cpio"
+      - name: Boot real Linux ARM64 using QEMU TCG
+        run: |
+          set -euxo pipefail
+          export BX_H3_QEMU="$(command -v qemu-system-aarch64)"
+          export BX_H3_LINUX="$RUNNER_TEMP/linux.Image"
+          export BX_H3_INITRD="$RUNNER_TEMP/initramfs.cpio"
+          node --test h3-dev/linux.test.mjs
+      - name: Test shared Java storage lease across processes
+        run: |
+          javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/GuestLease.java tests/GuestLeaseTest.java
+          java -ea -cp "$RUNNER_TEMP" dev.borzux.lab.GuestLeaseTest
   android-abi:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -59,7 +87,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: android-actions/setup-android@v3
         with:
-          packages: "ndk;27.2.12479018"
+          packages: "ndk;27.2.12479018 platforms;android-35 build-tools;35.0.0 platform-tools"
       - name: Compile Android API 29 ARM64 JNI library (not device execution)
         run: |
           set -euxo pipefail
@@ -69,3 +97,14 @@ jobs:
           grep -q AArch64 "$RUNNER_TEMP/elf-header.txt"
           "$ndk/llvm-readelf" --dyn-syms --wide "$RUNNER_TEMP/libborzux_h3_probe.so" | grep Java_dev_borzux_lab_NativeProbe_checksum
           sha256sum "$RUNNER_TEMP/libborzux_h3_probe.so"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare terminal and compile Android session bridge
+        run: |
+          bash prepare-terminal.sh
+          gradle --no-daemon :app:compileDebugJavaWithJavac :app:lintDebug

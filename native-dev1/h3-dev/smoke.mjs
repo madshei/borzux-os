@@ -16,14 +16,14 @@ function fileAvailable(path, executable) {
     } catch { return false; }
 }
 
-export function createSmokeRegistry({native, qemu, image, timeoutMs = 20000}) {
-    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000)
+export function createSmokeRegistry({native, qemu, image, linuxKernel, initrd, timeoutMs = 20000}) {
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000)
         throw new RangeError('Invalid smoke timeout');
     const registry = new EngineRegistry();
     // Single in-process lease for this development registry. No disk ownership
     // is claimed: fixtures cannot attach any disk, directory, or network device.
     let active = false;
-    function adapter(id, executable, args, imagePath, architecture) {
+    function adapter(id, executable, args, images, architecture, linux = false) {
         return {
             id,
             capabilities: () => ({
@@ -34,7 +34,7 @@ export function createSmokeRegistry({native, qemu, image, timeoutMs = 20000}) {
                 if (process.platform !== 'linux')
                     return {available: false, reason: 'Linux development host only'};
                 const available = fileAvailable(executable, true) &&
-                    (id === 'native-smoke' || fileAvailable(imagePath, false));
+                    images.every(path => fileAvailable(path, false));
                 return {available, reason: available ? 'Trusted fixture present; execution not yet verified' : 'Missing trusted fixture or executable'};
             },
             start(config) {
@@ -62,7 +62,7 @@ export function createSmokeRegistry({native, qemu, image, timeoutMs = 20000}) {
                     child.kill('SIGKILL');
                 }
                 function capture(stream, chunk) {
-                    const remaining = maxBytes - stdout.length - stderr.length;
+                    const remaining = (linux ? 131072 : maxBytes) - stdout.length - stderr.length;
                     const accepted = chunk.subarray(0, Math.max(0, remaining));
                     if (stream === 'stdout') stdout = Buffer.concat([stdout, accepted]);
                     else stderr = Buffer.concat([stderr, accepted]);
@@ -75,7 +75,9 @@ export function createSmokeRegistry({native, qemu, image, timeoutMs = 20000}) {
                 const done = new Promise(resolve => child.once('close', (code, signal) => {
                     clearTimeout(timer);
                     exitCode = code; exitSignal = signal;
-                    clean = !reason && code === 0 && signal === null && stdout.toString() === marker;
+                    const output = stdout.toString().replace(/\r\n/g, '\n');
+                    const success = linux ? output.split('\n').includes('BORZUX_H3_LINUX_OK') && !output.includes('BORZUX_H3_LINUX_FAIL') && !output.includes('Kernel panic') : stdout.toString() === marker;
+                    clean = !reason && code === 0 && signal === null && success;
                     if (!clean) reason ||= 'unexpected-exit-or-output';
                     ended = true; active = false;
                     resolve(status());
@@ -93,12 +95,19 @@ export function createSmokeRegistry({native, qemu, image, timeoutMs = 20000}) {
             }
         };
     }
-    registry.register(adapter('native-smoke', native, [], undefined, process.arch));
+    registry.register(adapter('native-smoke', native, [], [], process.arch));
     registry.register(adapter('qemu-tcg-smoke', qemu, [
         '-no-user-config', '-nodefaults', '-machine', 'virt', '-cpu', 'cortex-a57',
         '-accel', 'tcg', '-smp', '1', '-m', '128M', '-display', 'none',
         '-monitor', 'none', '-serial', 'stdio', '-nic', 'none', '-no-reboot',
         '-kernel', image
-    ], image, 'aarch64'));
+    ], [image], 'aarch64'));
+    if (linuxKernel !== undefined || initrd !== undefined) registry.register(adapter('qemu-linux-smoke', qemu, [
+        '-no-user-config', '-nodefaults', '-machine', 'virt', '-cpu', 'cortex-a57',
+        '-accel', 'tcg', '-smp', '1', '-m', '512M', '-display', 'none',
+        '-monitor', 'none', '-serial', 'stdio', '-nic', 'none', '-no-reboot',
+        '-kernel', linuxKernel, '-initrd', initrd,
+        '-append', 'console=ttyAMA0 rdinit=/init quiet panic=0'
+    ], [linuxKernel, initrd], 'aarch64', true));
     return registry;
 }

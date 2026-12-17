@@ -60,3 +60,23 @@ test('experimental profiling config is explicit and UP-only for pinned JIT cost'
  assert.equal(validateWasmConfig({...base,jitCost:1,instructionProfile:true}).jitCost,1);
  for(const c of [{jitCost:3},{jitCost:'1'},{instructionProfile:1},{cpus:2,jitCost:2}])assert.throws(()=>validateWasmConfig({...base,...c}),/profiling configuration|requires UP/);
 });
+
+test('interactive session delegates to the original VM, not mutable host globals',async()=>{
+ const calls=[];let ended=false;
+ const vm={ready:true,ttyReady:true,idle:true,login:'1 user',clean:false,failed:false,
+ get ended(){return ended},send:s=>calls.push(['send',s]),drain:()=> 'console',
+ diagnostics:()=> 'diag',sync:()=>calls.push(['sync']),stop:()=>{ended=true;calls.push(['stop'])},
+ loginInput:(id,s)=>{calls.push(['login',id,s]);return true},
+ terminalReply:s=>calls.push(['reply',s]),requestPoweroff:()=>{calls.push(['power']);return true},
+ prepareExit:async()=>false};
+ const host={WebAssembly:{Suspending(){},promising(){}},bootBorzux(){this.bx=vm}};
+ const r=new EngineRegistry();r.register(wasmAdapter(host));
+ const session=r.startSync('v8-wasm',{directory:'/tmp/fixture',online:false});
+ host.bx={}; // session must retain original VM reference
+ assert.deepEqual(session.consoleState(),{ready:true,idle:true,login:'1 user'});
+ assert.equal(session.loginInput(1,'secret\\r'),true);session.terminalReply('reply');
+ assert.equal(session.requestPoweroff(),true);assert.equal(session.status().ended,false);
+ assert.equal(await session.prepareExit(),false);
+ session.stop();assert.equal(session.status().ended,true);
+ assert.deepEqual(calls,[['login',1,'secret\\r'],['reply','reply'],['power'],['stop']]);
+});

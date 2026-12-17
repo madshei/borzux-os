@@ -58,7 +58,17 @@ export function wasmAdapter(host=globalThis){
    if(host.bx&&!host.bx.ended)throw Error('A guest is already active');
    host.bootBorzux(c.directory,c.memoryMiB,c.cpus,c.online,c.diskGiB,c.height??800,c.columns??80,c.rows??24,c.distro,c.jitCost,c.instructionProfile);
    const vm=host.bx;
-   return Object.freeze({engine:'v8-wasm',send:s=>vm.send(s),read:()=>vm.drain(),status:()=>({ready:vm.ready,ended:vm.ended,clean:vm.clean,failed:vm.failed}),diagnostics:()=>vm.diagnostics(),sync:()=>vm.sync(),stop:()=>vm.stop()});
+   return Object.freeze({
+    engine:'v8-wasm',send:s=>vm.send(s),read:()=>vm.drain(),
+    status:()=>({ready:vm.ready,ended:vm.ended,clean:vm.clean,failed:vm.failed}),
+    diagnostics:()=>vm.diagnostics(),sync:()=>vm.sync(),stop:()=>vm.stop(),
+    // Additive v1 interactive session contract. No UI dependency on the host global.
+    consoleState:()=>({ready:vm.ttyReady===true,idle:vm.idle===true,login:vm.login??''}),
+    loginInput:(id,text)=>vm.loginInput(id,text),
+    terminalReply:s=>vm.terminalReply(s),
+    requestPoweroff:()=>vm.requestPoweroff(),
+    prepareExit:()=>vm.prepareExit()
+   });
   }
  };
 }
