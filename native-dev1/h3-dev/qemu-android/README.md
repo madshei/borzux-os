@@ -146,3 +146,40 @@ This trusted diskless PID 1 requests PSCI/Linux poweroff. QMP event validation
 and persistent disk shutdown are separate integration gates. Kernel package
 identity and SHA-256 are logged, and ARM64 Image magic is checked. No upload
 or release APK, no user disk, no permissions or production changes.
+
+## Stage 5: physical ARM64 device qualification
+
+Stage 4 run 50141655007 passed actual ARM64 Linux guest execution inside
+Android API 35 x86_64, elapsed 5742 ms including launch and exit. It used
+kernel 6.8.0-155.155 and exact packaged and installed SHA-256 checks.
+Stage 5 builds a separate dev.borzux.h3probe APK in the ARM64 cross-build
+job, verifies the ARM64 ELF and all fixture bytes and verifies the APK
+signature and package name. There is no artifact upload or release; the
+repository is public and corresponding-source/license/provenance review
+must precede binary distribution. Build 105 remains untouched.
+
+For an authorized developer with a Linux build environment and Android SDK,
+use the same pinned workflow setup (NDK r27c, Python tooling, Gradle 8.9,
+Java 17, ARM64 cross GCC) in a clean checkout. Set GITHUB_WORKSPACE to the
+checkout and RUNNER_TEMP to a fresh writable directory. From native-dev1:
+
+```sh
+BX_QEMU_ABI=arm64-v8a BX_QEMU_OUT="$RUNNER_TEMP/qemu-port" bash h3-dev/qemu-android/build.sh
+bash h3-dev/qemu-android/prepare-arm64-probe.sh "$RUNNER_TEMP/qemu-port/qemu-system-aarch64"
+# Select only the authorized physical test device using adb devices.
+# Set ANDROID_SERIAL explicitly; never share its value in a report.
+bash h3-dev/qemu-android/run-arm64-device.sh \
+  h3-android-probe/build/outputs/apk/debug/h3-android-probe-debug.apk \
+  "$RUNNER_TEMP/qemu-arm64-sha256.txt" "$RUNNER_TEMP/arm64-device-report.txt"
+```
+
+The device runner checks ARM64, API >=29, ordinary user build, SELinux
+Enforcing, no reported emulator flags and explicit device selection before
+install. These are screening checks, not hardware attestation. It refuses to
+replace an existing probe, never uninstalls anything, and has no access to
+production Borzux data. A successful report requires actual ARM64 JNI,
+packaged PIE, split W^X, exact Linux marker, successful process exit and
+matching fixture hashes. A report parser rejects missing, duplicate, wrong ABI,
+wrong hash or failed results. Physical-device execution remains unverified
+until an authorized real-device test report is returned. Debug-only probe is
+not a production security qualification. No root, no SELinux change.

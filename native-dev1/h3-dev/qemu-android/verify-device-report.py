@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+"""Validate a physical-device probe report without treating build-only evidence as execution."""
+import hashlib
+import pathlib
+import re
+import sys
+import zipfile
+
+KEYS = {"qemu_sha256", "kernel_sha256", "initrd_sha256"}
+MEMBERS = {
+    "qemu_sha256": "lib/arm64-v8a/libborzux_h3_qemu.so",
+    "kernel_sha256": "assets/qemu/linux.Image",
+    "initrd_sha256": "assets/qemu/initramfs.cpio",
+}
+
+def read_manifest(path):
+    rows = pathlib.Path(path).read_text().splitlines()
+    result = {}
+    for row in rows:
+        key, sep, value = row.partition("=")
+        if not sep or key not in KEYS or key in result or not re.fullmatch(r"[a-f0-9]{64}", value):
+            raise ValueError("Invalid or duplicate fixture hash")
+        result[key] = value
+    if result.keys() != KEYS:
+        raise ValueError("Incomplete fixture hash manifest")
+    return result
+
+def verify_apk(apk, expected):
+    with zipfile.ZipFile(apk) as archive:
+        for key, name in MEMBERS.items():
+            if archive.namelist().count(name) != 1:
+                raise ValueError("Missing or duplicate APK member: " + name)
+            if hashlib.sha256(archive.read(name)).hexdigest() != expected[key]:
+                raise ValueError("APK hash mismatch: " + name)
+        if "lib/x86_64/libborzux_h3_qemu.so" in archive.namelist():
+            raise ValueError("Unexpected x86 QEMU in ARM64 package")
+
+def verify_report(report, expected):
+    values = {}
+    codes = []
+    for line in report.splitlines():
+        if line.startswith("INSTRUMENTATION_RESULT: "):
+            key, sep, value = line[len("INSTRUMENTATION_RESULT: "):].partition("=")
+            if not sep or key in values:
+                raise ValueError("Malformed or duplicate result")
+            values[key] = value
+        elif line.startswith("INSTRUMENTATION_CODE: "):
+            codes.append(line.removeprefix("INSTRUMENTATION_CODE: "))
+    if codes != ["-1"] or "failure" in values:
+        raise ValueError("Instrumentation did not finish successfully")
+    required = {
+        "native_abi": "arm64-v8a", "native_jni": "PASS", "packaged_process": "PASS",
+        "split_wx": "PASS", "result": "BORZUX_H3_ANDROID_NATIVE_PASS",
+        "qemu_guest_marker": "BORZUX_H3_LINUX_OK", "qemu_linux": "BORZUX_H3_ANDROID_QEMU_LINUX_PASS",
+        **expected,
+    }
+    for key, value in required.items():
+        if values.get(key) != value:
+            raise ValueError("Missing or incorrect result: " + key)
+    if not re.fullmatch(r"PASS|UNAVAILABLE errno_or_error=[1-9][0-9]*", values.get("rw_to_rx", "")):
+        raise ValueError("Missing executable memory result")
+    elapsed = values.get("qemu_boot_elapsed_ms", "")
+    if not re.fullmatch(r"[0-9]+", elapsed) or not 0 < int(elapsed) <= 165000:
+        raise ValueError("Invalid elapsed boot time")
+    return int(elapsed)
+
+def main():
+    mode, apk, manifest, *args = sys.argv[1:]
+    expected = read_manifest(manifest)
+    verify_apk(apk, expected)
+    if mode == "package" and not args:
+        print("ARM64_DEVICE_PACKAGE_BYTES_PASS")
+    elif mode == "report" and len(args) == 1:
+        elapsed = verify_report(pathlib.Path(args[0]).read_text(), expected)
+        print("ANDROID_QEMU_ARM64_DEVICE_REPORT_PASS elapsed_ms=" + str(elapsed))
+    else:
+        raise SystemExit("usage: verify-device-report.py package|report APK MANIFEST [REPORT]")
+
+if __name__ == "__main__":
+    main()
