@@ -54,3 +54,33 @@ filesystem sharing is configured. The runner kernel package is logged and its
 image hashed, not a release pin. No change to production kernel or system pins.
 Android device execution, distribution boot, persistent storage, full matrix and
 release signing qualification are still required.
+
+## Third development slice: Android sandbox and executable packaging
+
+The separate opt-in :h3-android-probe module targets API 35/minimum 29, has its
+own application ID, no network permission, no UI, no production data access,
+and no release publication. Its CI-only debug APK packages ARM64 and x86_64 JNI
+libraries and a fixed trusted PIE child executable in nativeLibraryDir. It
+runs Android instrumentation on an x86_64 API 35 emulator as a normal app UID.
+The ARM64 binary is built but not exercised on that emulator. Physical Android
+ARM64 execution remains an explicit qualification gate.
+
+The probe checks JNI, normal app UID/PID, permission denial and direct
+ProcessBuilder execution from the package manager's native library directory,
+with exact output and exit status. Two separate executable-memory checks use
+fixed code: anonymous RW to RX transition and memfd-backed separate RW/RX
+mappings. No mapping is simultaneously writable and executable, and no
+SELinux policy change, root or arbitrary user payload is involved. A positive
+errno is reported as UNAVAILABLE, not as successful TCG capability. A crash
+or incorrect return fails the instrumentation test. The tests do not establish
+general QEMU support. QEMU TCG split-wx and Bionic dependency/packaging still
+need a pinned reproducible port and real Linux execution on Android.
+
+Port research references:
+- https://developer.android.com/ndk/guides/abis
+- https://developer.android.com/guide/topics/manifest/instrumentation-element
+- https://www.qemu.org/docs/master/system/invocation.html
+- https://github.com/termux/termux-packages/tree/master/packages/qemu-system-x86-64-headless
+Termux's Android QEMU port is feasibility evidence, not a Borzux-compatible
+binary. No Termux files or binaries are consumed. No production APK, pins,
+signing, user disks or WASM options change.

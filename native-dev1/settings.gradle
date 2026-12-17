@@ -9,3 +9,6 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
 } }
 rootProject.name = 'BorzuxOS'
 include ':app'
+
+// CI-only sandbox application; never included in the release build.
+if (gradle.startParameter.projectProperties.containsKey('h3AndroidProbe')) include ':h3-android-probe'
