@@ -12,13 +12,27 @@ class BuildContract(unittest.TestCase):
         path = HERE / "build.sh"
         subprocess.run(["bash", "-n", str(path)], check=True)
         s = path.read_text()
-        stages = ['patch-bionic.py', 'build_autoconf libffi', '"$root/src/qemu/configure"', 'ninja -j"$jobs" qemu-system-aarch64', 'verify-elf.py', 'ANDROID_QEMU_CROSSBUILD_PASS']
+        self.verify_stages(s)
+    def verify_stages(self, s):
+        stages = [
+            'python3 "$here/patch-bionic.py" "$root/src/qemu"',
+            'build_autoconf libffi',
+            '"$root/src/qemu/configure"',
+            'ninja -j"$jobs" qemu-system-aarch64',
+            'python3 "$here/verify-elf.py"',
+            'echo "ANDROID_QEMU_CROSSBUILD_PASS $abi"',
+        ]
         for stage in stages:
             self.assertEqual(s.count(stage), 1, stage)
         self.assertEqual([s.index(stage) for stage in stages], sorted(s.index(stage) for stage in stages))
         self.assertIn('--disable-download', s)
         self.assertIn('--disable-kvm', s)
         self.assertIn('--disable-user', s)
+    def test_review_copy_is_not_patch_execution(self):
+        script = (HERE / "build.sh").read_text()
+        self.verify_stages(script + '\ncp "$here/patch-bionic.py" "$review/provenance/"\n')
+        with self.assertRaises(AssertionError):
+            self.verify_stages(script + '\npython3 "$here/patch-bionic.py" "$root/src/qemu"\n')
     def test_source_pins(self):
         rows = [line.split() for line in (HERE / "sources.lock").read_text().splitlines()]
         self.assertEqual(len(rows), 7)

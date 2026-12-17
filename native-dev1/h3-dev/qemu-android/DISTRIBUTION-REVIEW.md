@@ -57,3 +57,11 @@ compliance. QEMU static dependency relinking materials and actual license
 notices still need review; the workflow deliberately does not upload binaries
 or review bundles containing binary objects. If an exact old source is not
 indexed, use an authenticated archive/snapshot after review, not a newer one.
+
+### CI #13 preflight correction
+
+The new review copy of patch-bionic.py triggered a false positive in the
+stage-order test (filename count 2, actual patch execution count 1). The
+regression test now distinguishes the invocation from a provenance copy and
+still rejects a duplicate invocation. No QEMU build flags or security gates
+were relaxed. Source collection and physical device qualification remain open.
