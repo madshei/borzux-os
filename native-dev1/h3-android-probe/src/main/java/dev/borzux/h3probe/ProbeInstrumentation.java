@@ -17,7 +17,26 @@ import dev.borzux.lab.NativeProbe;
 
 /** CI only: fixed trusted code; never reads any Borzux guest directory. */
 public final class ProbeInstrumentation extends Instrumentation {
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private boolean qemuBoot;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        qemuBoot = args != null && "true".equals(args.getString("qemu_boot"));
+        start();
+    }
+    private static File stage(Context context, File directory, String name) throws Exception {
+        File output = new File(directory, name);
+        try (InputStream in = context.getAssets().open("qemu/" + name);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
+            byte[] buffer = new byte[65536];
+            long total = 0;
+            for (int n; (n = in.read(buffer)) != -1;) {
+                total += n;
+                require(total <= 96L * 1024 * 1024, "Fixture too large");
+                out.write(buffer, 0, n);
+            }
+        }
+        return output;
+    }
     private static void require(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
     }
@@ -60,6 +79,20 @@ public final class ProbeInstrumentation extends Instrumentation {
             result.putString("rw_to_rx", rx == 0 ? "PASS" : "UNAVAILABLE errno_or_error=" + rx);
             result.putString("split_wx", split == 0 ? "PASS" : "UNAVAILABLE errno_or_error=" + split);
             require(rx >= 0 && split >= 0, "Generated code returned incorrect value");
+            if (qemuBoot) {
+                require(split == 0, "QEMU split-W^X prerequisite unavailable");
+                File work = java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(), "qemu-").toFile();
+                File kernel = new File(work, "linux.Image"), initrd = new File(work, "initramfs.cpio");
+                try {
+                    stage(c, work, kernel.getName());
+                    stage(c, work, initrd.getName());
+                    File executable = new File(c.getApplicationInfo().nativeLibraryDir, "libborzux_h3_qemu.so");
+                    QemuBoot.run(executable, kernel, initrd, work, 150000);
+                    result.putString("qemu_linux", "BORZUX_H3_ANDROID_QEMU_LINUX_PASS");
+                } finally {
+                    kernel.delete(); initrd.delete(); work.delete();
+                }
+            }
             result.putString("result", "BORZUX_H3_ANDROID_NATIVE_PASS");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {

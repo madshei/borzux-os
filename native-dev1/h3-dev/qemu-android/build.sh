@@ -9,9 +9,15 @@ trap 'echo "Cross-build workspace: $root"' EXIT
 prefix="$root/prefix"
 mkdir -p "$prefix" "$root/src" "$root/build" "$root/downloads"
 ndk="${ANDROID_HOME:?}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
-test -x "$ndk/aarch64-linux-android29-clang"
-export CC="$ndk/aarch64-linux-android29-clang"
-export CXX="$ndk/aarch64-linux-android29-clang++"
+abi="${BX_QEMU_ABI:-arm64-v8a}"
+case "$abi" in
+    arm64-v8a) triple=aarch64-linux-android; cpu=aarch64 ;;
+    x86_64) triple=x86_64-linux-android; cpu=x86_64 ;;
+    *) echo "Unsupported ABI: $abi" >&2; exit 1 ;;
+esac
+test -x "$ndk/${triple}29-clang"
+export CC="$ndk/${triple}29-clang"
+export CXX="$ndk/${triple}29-clang++"
 export AR="$ndk/llvm-ar" NM="$ndk/llvm-nm" RANLIB="$ndk/llvm-ranlib" STRIP="$ndk/llvm-strip"
 export PKG_CONFIG="$(command -v pkg-config)"
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
@@ -43,8 +49,8 @@ strip = '$STRIP'
 pkg-config = '$PKG_CONFIG'
 [host_machine]
 system = 'android'
-cpu_family = 'aarch64'
-cpu = 'aarch64'
+cpu_family = '$cpu'
+cpu = '$cpu'
 endian = 'little'
 [properties]
 needs_exe_wrapper = true
@@ -58,7 +64,7 @@ build_autoconf() (
     name="$1"; shift
     mkdir "$root/build/$name"
     cd "$root/build/$name"
-    "$root/src/$name/configure" --host=aarch64-linux-android --build="$(gcc -dumpmachine)" \
+    "$root/src/$name/configure" --host="$triple" --build="$(gcc -dumpmachine)" \
         --prefix="$prefix" --libdir="$prefix/lib" --disable-shared --enable-static "$@"
     make -j"$jobs"
     make install
@@ -91,12 +97,16 @@ done
 mkdir "$root/build/qemu"
 cd "$root/build/qemu"
 "$root/src/qemu/configure" \
-    --cross-prefix="$ndk/aarch64-linux-android-" --cc="$CC" --cxx="$CXX" --host-cc=gcc --python="$(command -v python3)" \
+    --cross-prefix="$ndk/$triple-" --cc="$CC" --cxx="$CXX" --host-cc=gcc --python="$(command -v python3)" \
     --target-list=aarch64-softmmu --without-default-features --enable-tcg --enable-fdt=system \
     --enable-pixman --disable-user --disable-kvm --disable-plugins --disable-rust \
     --disable-docs --disable-tools --disable-containers --disable-download \
     --prefix="$prefix" --extra-cflags="$CFLAGS $CPPFLAGS" --extra-ldflags="$LDFLAGS"
 ninja -j"$jobs" qemu-system-aarch64
-python3 "$here/verify-elf.py" "$ndk/llvm-readelf" qemu-system-aarch64
+python3 "$here/verify-elf.py" "$ndk/llvm-readelf" qemu-system-aarch64 "$abi"
 sha256sum qemu-system-aarch64
-echo ANDROID_QEMU_CROSSBUILD_PASS
+if [[ -n "${BX_QEMU_OUT:-}" ]]; then
+    mkdir -p "$BX_QEMU_OUT"
+    install -m 755 qemu-system-aarch64 "$BX_QEMU_OUT/qemu-system-aarch64"
+fi
+echo "ANDROID_QEMU_CROSSBUILD_PASS $abi"

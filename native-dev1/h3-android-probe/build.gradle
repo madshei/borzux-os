@@ -12,6 +12,7 @@ android {
     }
     sourceSets.main.java.srcDir '../h3-dev'
     sourceSets.main.jniLibs.srcDir 'build/generated/probe-libs'
-    packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libborzux_h3_exec.so'] } }
+    sourceSets.main.assets.srcDir 'build/generated/qemu-assets'
+    packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libborzux_h3_exec.so', '**/libborzux_h3_qemu.so'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

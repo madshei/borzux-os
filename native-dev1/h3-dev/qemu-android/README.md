@@ -55,3 +55,16 @@ Source: https://github.com/qemu/qemu/blob/v11.1.4/pythondeps.toml
 Host Python package versions are pinned; wheel hashes and upstream signature
 qualification remain release gates. This is a build-tool fix, not a Bionic
 or TCG security relaxation.
+
+## Android guest boot gate
+
+Cross-build both Android host ABIs, still targeting only ARM64 system emulation.
+The x86_64 CI job packages the verified Bionic PIE and a signed Ubuntu archive
+ARM64 Linux kernel plus generated diskless initramfs into the opt-in probe app.
+The runtime uses fixed arguments, TCG split-wx=on, no NIC, no persistent disk,
+no host share, no root or Internet permission, a bounded console reader and
+process timeout. Success requires exact PID 1 marker, exit 0 and no panic or
+failure marker. No release or uploaded APK. KVM is only used for the outer CI
+Android emulator, not the inner QEMU guest. Physical ARM64 Android remains
+separate. The test only runs if cross-build and ELF gate succeed. Kernel package
+selection is development-only; package version/hashes must be pinned for release.
