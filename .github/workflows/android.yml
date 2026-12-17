@@ -46,7 +46,7 @@ jobs:
           git -C "$sdk" checkout -q --detach FETCH_HEAD
           test "$(git -C "$sdk" rev-parse HEAD)" = 5164cd981975274d0a8d585191bad15662a5eaa9
           cp runtime/{host,interactive,console,disk,platform}.mjs "$sdk/"
-          cp hyperengine/{engine,distros}.mjs "$sdk/"
+          cp hyperengine/{engine,distros,coordinator}.mjs "$sdk/"
           npx --yes esbuild@0.25.12 "$sdk/host.mjs" --bundle --platform=node --format=cjs --target=node24 --outfile="$RUNNER_TEMP/arm-assets/host.cjs"
           npx --yes esbuild@0.25.12 "$sdk/js/node/cpu-entry.ts" --bundle --platform=node --format=cjs --target=node24 --outfile="$RUNNER_TEMP/arm-assets/cpu.cjs"
       - name: WASM XML on same ARM64 runner
@@ -139,7 +139,7 @@ jobs:
           gh api repos/madshei/borzux-system/actions/artifacts/17038624766/zip > "$RUNNER_TEMP/qualified/fedora.zip"
           gh api repos/madshei/borzux-system/actions/artifacts/17054585606/zip > "$RUNNER_TEMP/qualified/void.zip"
       - name: Engine adapter contract tests
-        run: node --test hyperengine/engine.test.mjs runtime/console.test.mjs
+        run: node --test hyperengine/engine.test.mjs hyperengine/coordinator.test.mjs runtime/console.test.mjs
       - name: Verify headless SMP, offline boot, EXT4 and signed Debian APT
         run: TEST_APT=1 TEST_SEEDS=1 TEST_FEDORA=1 TEST_H22_MATRIX=1 SYSTEM_ZIP="$RUNNER_TEMP/system.zip" QUALIFIED_DIR="$RUNNER_TEMP/qualified" bash runtime/build.sh
       - uses: actions/upload-artifact@v4

@@ -48,7 +48,7 @@ jobs:
           export BX_H3_NATIVE="$RUNNER_TEMP/native-probe"
           export BX_H3_QEMU="$(command -v qemu-system-aarch64)"
           export BX_H3_IMAGE="$RUNNER_TEMP/qemu-probe.elf"
-          node --test hyperengine/engine.test.mjs runtime/console.test.mjs h3-dev/smoke.test.mjs
+          node --test hyperengine/engine.test.mjs hyperengine/coordinator.test.mjs runtime/console.test.mjs h3-dev/smoke.test.mjs
       - name: Fetch development ARM64 Linux kernel and build diskless initramfs
         run: |
           set -euxo pipefail

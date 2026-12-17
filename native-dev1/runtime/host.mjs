@@ -1,5 +1,5 @@
 import {requireDistro,sessionStrategy} from './distros.mjs';
-import {EngineRegistry,wasmAdapter,API_VERSION} from './engine.mjs';
+import {createHyperEngine} from './coordinator.mjs';
 import {shellChannel} from './interactive.mjs';
 import {platform} from './platform.mjs';
 import {Kernel} from './js/core/kernel.ts';
@@ -141,11 +141,4 @@ globalThis.bootBorzux=function(dir,memoryMiB=512,cpus=1,online=false,gb=4,height
 
 // Synchronous entry point for the Android JNI bridge; async registry remains
 // available for future external backends. Legacy bx remains for existing runtime regression callers.
-const engineRegistry=new EngineRegistry();
-engineRegistry.register(wasmAdapter());
-globalThis.borzuxEngine=Object.freeze({
- version:API_VERSION,
- list:()=>engineRegistry.list(),
- capabilities:id=>engineRegistry.capabilities(id),
- start:(id,config)=>engineRegistry.startSync(id,config)
-});
+globalThis.borzuxEngine=createHyperEngine();

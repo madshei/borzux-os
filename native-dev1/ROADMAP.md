@@ -7,7 +7,7 @@ Developed by Madshei. Core First. Security by Design. Graphics Later.
 - H2 Multi-Distro Factory
 - H2.1 Modular Core & UI Polish
 - H2.2 Multi-Distro Stabilization (Build 105 functional baseline; performance and real migration exceptions remain open)
-- H3 Native & QEMU Engine (current development; WASM remains the only qualified operational engine)
+- H3 Native & QEMU Engine (Stages 1–5 passed; Stage 6 integration in progress; WASM remains the only qualified full-distribution engine)
 - H4 KVM / AVF / pKVM (conditional on device support)
 - H5 Intelligent Multi-Hybrid
 - H6 Multi-Hybrid Stable
