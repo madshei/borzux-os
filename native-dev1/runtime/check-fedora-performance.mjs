@@ -56,6 +56,11 @@ try{
  // Fedora provides libxml2 through DNF. Use its Python bindings or xmllint
  // only when already present; otherwise the isolated native harness is needed.
  await run('XML_TOOLS', 'command -v xmllint || true; command -v python3 || true; rpm -q libxml2 libsolv libsolvext || true; ls -l /usr/lib64/libxml2.so*');
+ await run('XML_IDENTITY', "test $(wc -c </tmp/bx-primary.xml) = 7188133 && printf '%s\\n' 'a2044eee1217e631211b2f942ca48831f32da69c285b8810b6490e4d5e7d5e45  /tmp/bx-primary.xml' | sha256sum -c - && command -v xmllint && xmllint --version");
+ assert.equal(bx.performanceStats().guestProfile.status,'active');
+ for(const [label,args] of [['XML_DOM_COLD','--noout'],['XML_STREAM','--stream --noout'],['XML_DOM_WARM','--noout']]){
+  await run(label,'time xmllint '+args+' /tmp/bx-primary.xml');
+ }
  await halt();
  await boot(1,true);
  await run('MAKECACHE','sudo -n dnf --repo=fedora makecache');
