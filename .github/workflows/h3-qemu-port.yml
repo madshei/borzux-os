@@ -39,6 +39,7 @@ jobs:
           python3 -m py_compile h3-dev/qemu-android/patch-bionic.py h3-dev/qemu-android/verify-elf.py
           python3 h3-dev/qemu-android/test-build-contract.py
           python3 h3-dev/qemu-android/test-statx-guard.py
+          python3 -m py_compile h3-dev/qemu-android/verify-probe-package.py
       - name: Verify fixed QEMU launcher verdict contract
         working-directory: native-dev1
         run: |
@@ -86,21 +87,21 @@ jobs:
       - name: Cross-build upstream headless AArch64 system emulator
         run: BX_QEMU_OUT="$RUNNER_TEMP/qemu-port" bash h3-dev/qemu-android/build.sh
       - name: Install Android sandbox test dependencies
-        if: matrix.abi == 'x86_64' && github.event_name == 'workflow_dispatch' && inputs.run_android_boot
+        if: matrix.abi == 'x86_64' && (github.event_name == 'push' || inputs.run_android_boot)
         run: |
           sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' platform-tools emulator 'system-images;android-35;google_apis;x86_64'
       - uses: actions/setup-java@v4
-        if: matrix.abi == 'x86_64' && github.event_name == 'workflow_dispatch' && inputs.run_android_boot
+        if: matrix.abi == 'x86_64' && (github.event_name == 'push' || inputs.run_android_boot)
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-        if: matrix.abi == 'x86_64' && github.event_name == 'workflow_dispatch' && inputs.run_android_boot
+        if: matrix.abi == 'x86_64' && (github.event_name == 'push' || inputs.run_android_boot)
         with:
           gradle-version: '8.9'
       - name: Package verified QEMU and Linux fixture in isolated CI app
-        if: matrix.abi == 'x86_64' && github.event_name == 'workflow_dispatch' && inputs.run_android_boot
+        if: matrix.abi == 'x86_64' && (github.event_name == 'push' || inputs.run_android_boot)
         run: |
           set -euxo pipefail
           mkdir -p h3-android-probe/build/generated/probe-libs/x86_64
@@ -109,8 +110,12 @@ jobs:
           javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuBootTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest
           bash h3-dev/build-android-probe.sh
+          python3 h3-dev/qemu-android/verify-probe-package.py \
+            h3-android-probe/build/outputs/apk/debug/h3-android-probe-debug.apk \
+            "$RUNNER_TEMP/qemu-port/qemu-system-aarch64" \
+            h3-android-probe/build/generated/qemu-assets/qemu "$RUNNER_TEMP/qemu-package-sha256.txt"
       - name: Boot real ARM64 Linux inside Android x86_64 app sandbox
-        if: matrix.abi == 'x86_64' && github.event_name == 'workflow_dispatch' && inputs.run_android_boot
+        if: matrix.abi == 'x86_64' && (github.event_name == 'push' || inputs.run_android_boot)
         run: |
           set -euxo pipefail
           test -c /dev/kvm

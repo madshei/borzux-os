@@ -16,7 +16,13 @@ pkg="$(apt-cache "${opts[@]}" depends linux-image-generic:arm64 | awk '/Depends:
 test -n "$pkg"
 cd "$work/packages"
 apt-get "${opts[@]}" download "$pkg"
-dpkg-deb -x ./*.deb extracted
+test "$(find . -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
+for deb in ./*.deb; do
+    test "$(dpkg-deb -f "$deb" Architecture)" = arm64
+    dpkg-deb -f "$deb" Package Version Architecture
+    sha256sum "$deb"
+    dpkg-deb -x "$deb" extracted
+done
 kernel="$(find extracted/boot -name 'vmlinuz-*' -type f -print -quit)"
 test -n "$kernel"
 cd "$GITHUB_WORKSPACE/native-dev1"
@@ -27,6 +33,17 @@ if gzip -t "$work/packages/$kernel" 2>/dev/null; then
 else
     cp "$work/packages/$kernel" "$assets/linux.Image"
 fi
+python3 - "$assets/linux.Image" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+with p.open("rb") as f:
+    header = f.read(64)
+if len(header) != 64 or header[56:60] != b"ARM\x64":
+    raise SystemExit("Expected uncompressed ARM64 Linux Image magic")
+if not 64 < p.stat().st_size <= 96 * 1024 * 1024:
+    raise SystemExit("Unexpected ARM64 Image size")
+print("ARM64_LINUX_IMAGE_PASS", p.stat().st_size)
+PY
 aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/linux-init.c -o "$work/linux-init"
 python3 h3-dev/make-initramfs.py "$work/linux-init" "$assets/initramfs.cpio"
 sha256sum "$assets/linux.Image" "$assets/initramfs.cpio"

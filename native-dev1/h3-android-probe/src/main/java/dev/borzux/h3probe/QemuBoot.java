@@ -22,7 +22,8 @@ final class QemuBoot {
         ProcessBuilder builder = new ProcessBuilder(executable.getAbsolutePath(),
             "-no-user-config", "-nodefaults", "-machine", "virt", "-cpu", "cortex-a57",
             "-accel", "tcg,split-wx=on", "-smp", "1", "-m", "512M", "-display", "none",
-            "-monitor", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
+            "-monitor", "none", "-serial", "stdio", "-nic", "none",
+            "-action", "reboot=reset,shutdown=poweroff,panic=exit-failure",
             "-L", work.getAbsolutePath(), "-kernel", kernel.getAbsolutePath(),
             "-initrd", initrd.getAbsolutePath(), "-append", "console=ttyAMA0 rdinit=/init quiet panic=0");
         builder.directory(work).redirectErrorStream(true);

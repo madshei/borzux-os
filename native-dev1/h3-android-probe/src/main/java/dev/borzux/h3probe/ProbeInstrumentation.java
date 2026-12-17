@@ -37,6 +37,16 @@ public final class ProbeInstrumentation extends Instrumentation {
         }
         return output;
     }
+    private static String sha256(File file) throws Exception {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) != -1;) digest.update(buffer, 0, n);
+        }
+        StringBuilder hex = new StringBuilder(64);
+        for (byte value : digest.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
+        return hex.toString();
+    }
     private static void require(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
     }
@@ -87,7 +97,14 @@ public final class ProbeInstrumentation extends Instrumentation {
                     stage(c, work, kernel.getName());
                     stage(c, work, initrd.getName());
                     File executable = new File(c.getApplicationInfo().nativeLibraryDir, "libborzux_h3_qemu.so");
-                    QemuBoot.run(executable, kernel, initrd, work, 150000);
+                    result.putString("qemu_sha256", sha256(executable));
+                    result.putString("kernel_sha256", sha256(kernel));
+                    result.putString("initrd_sha256", sha256(initrd));
+                    long started = android.os.SystemClock.elapsedRealtime();
+                    String console = QemuBoot.run(executable, kernel, initrd, work, 150000);
+                    require(QemuBoot.verified(0, console), "Guest marker absent");
+                    result.putString("qemu_guest_marker", "BORZUX_H3_LINUX_OK");
+                    result.putString("qemu_boot_elapsed_ms", Long.toString(android.os.SystemClock.elapsedRealtime() - started));
                     result.putString("qemu_linux", "BORZUX_H3_ANDROID_QEMU_LINUX_PASS");
                 } finally {
                     kernel.delete(); initrd.delete(); work.delete();

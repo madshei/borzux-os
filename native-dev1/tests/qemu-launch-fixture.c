@@ -10,7 +10,8 @@ static int pair(int argc, char **argv, const char *key, const char *value) {
 }
 int main(int argc, char **argv) {
     if (!pair(argc,argv,"-nic","none") || !pair(argc,argv,"-accel","tcg,split-wx=on")
-        || !pair(argc,argv,"-display","none") || !pair(argc,argv,"-monitor","none")) return 7;
+        || !pair(argc,argv,"-display","none") || !pair(argc,argv,"-monitor","none")
+        || !pair(argc,argv,"-action","reboot=reset,shutdown=poweroff,panic=exit-failure")) return 7;
     for(int i=1;i<argc;i++) if(!strcmp(argv[i],"-drive") || !strcmp(argv[i],"-netdev") || !strcmp(argv[i],"-virtfs")) return 8;
     const char *mode = strrchr(argv[0], '/');
     mode = mode ? mode+1 : argv[0];

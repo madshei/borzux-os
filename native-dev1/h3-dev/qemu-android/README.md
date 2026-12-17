@@ -130,3 +130,19 @@ Check the exact upstream context and preprocess Linux/API 29/30/35 cases.
 The preceding run's H3 development CI 50103598044 passed all three jobs.
 The new port CI still must prove full compilation and ELF validation.
 Reference: https://android.googlesource.com/platform/bionic/+/master/libc/include/sys/stat.h
+
+## Stage 4: actual Android boot qualification
+
+Run 50126916053 passed both Bionic QEMU 11.1.4 cross-builds and both ELF
+checks. H3 development run 50126915989 passed all three jobs. Stage 4 now
+runs automatically for relevant development-branch pushes on the x86_64
+Android API 35 emulator; manual dispatch retains the opt-in flag. The ARM64
+host job remains a cross-build only. The package gate compares exact bytes of
+QEMU, kernel and initramfs, and the instrumentation hashes installed/staged
+files. Require split W^X, exact guest marker, successful process exit and
+no panic/failure marker. Explicit QEMU reboot=reset prevents a reboot from
+being treated as an automatic successful exit; duplicate markers fail.
+This trusted diskless PID 1 requests PSCI/Linux poweroff. QMP event validation
+and persistent disk shutdown are separate integration gates. Kernel package
+identity and SHA-256 are logged, and ARM64 Image magic is checked. No upload
+or release APK, no user disk, no permissions or production changes.

@@ -24,5 +24,16 @@ grep -Eq '^INSTRUMENTATION_RESULT: rw_to_rx=(PASS|UNAVAILABLE errno_or_error=[1-
 grep -Eq '^INSTRUMENTATION_RESULT: split_wx=(PASS|UNAVAILABLE errno_or_error=[1-9][0-9]*)' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
-    grep -q '^INSTRUMENTATION_RESULT: qemu_linux=BORZUX_H3_ANDROID_QEMU_LINUX_PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+    report="$RUNNER_TEMP/h3-android-instrumentation.txt"
+    tr -d '\r' < "$report" > "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_RESULT: qemu_linux=BORZUX_H3_ANDROID_QEMU_LINUX_PASS' "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_RESULT: qemu_guest_marker=BORZUX_H3_LINUX_OK' "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_RESULT: split_wx=PASS' "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_CODE: -1' "$report.normalized"
+    grep -Eq '^INSTRUMENTATION_RESULT: qemu_boot_elapsed_ms=[0-9]+$' "$report.normalized"
+    while IFS= read -r entry; do
+        [[ "$entry" =~ ^(qemu|kernel|initrd)_sha256=[a-f0-9]{64}$ ]]
+        grep -Fx "INSTRUMENTATION_RESULT: $entry" "$report.normalized"
+    done < "$RUNNER_TEMP/qemu-package-sha256.txt"
+    echo ANDROID_QEMU_STAGE4_PASS
 fi
