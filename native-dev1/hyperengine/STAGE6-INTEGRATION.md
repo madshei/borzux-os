@@ -77,3 +77,26 @@ A 16-case Java matrix tests positive and negative admission. Actual Android
 instrumentation must additionally report capability_api_version=1 and
 trusted-fixture-eligible for the selected engines. No automatic selection,
 KVM claim, root, SELinux bypass, or production storage access. CI pending.
+
+6.4 and 6.5 scoped gates PASS in runs 50162188447 and 50162188306,
+including actual x86_64 Android adapter integration/capability markers.
+Earlier ARM64 build failed on upstream Cairographics download timeout,
+not a compiler error; the newer build and paired source delivery passed.
+
+## 6.6 and 6.7 candidates
+
+QMP is on private process stdin/stdout (no socket or network). The guest is
+held with -S until the QMP handshake and cont request. Separate bounded
+stderr console and QMP reader; require successful replies, exact guest
+shutdown event, no reset/panic, correct Linux marker, successful process exit,
+and both readers stopped. Host QMP parser and real subprocess fixtures include
+missing, host-triggered, duplicate and malformed shutdown cases. Android
+compatibility of the stderr file chardev must be established by real CI.
+Uncertain termination quarantines future probe runs in the same process.
+The Java coordinator and JS production factory remain separate boundaries;
+the production dispatch bridge is still open.
+
+Independent read-only development CI invokes the existing pinned seven-distro
+WASM runtime build and H2.2 matrix without production APK signing or release.
+The v1 unknown-engine error and legacy VM admission guard are preserved.
+CI and device evidence are pending; do not close either milestone yet.

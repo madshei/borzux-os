@@ -37,6 +37,7 @@ final class EngineCoordinator {
         }
         return result;
     }
+    synchronized boolean safeToReuse() { return !starting && !quarantined && (owner == null || owner.ended()); }
     synchronized Session start(String id, boolean development, boolean online) throws Exception {
         if (!development || online) throw new IllegalArgumentException("Explicit offline development fixture required");
         Adapter adapter = adapters.get(id);

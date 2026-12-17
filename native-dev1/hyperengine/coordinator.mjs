@@ -15,11 +15,11 @@ export function createHyperEngine(host=globalThis, developmentAdapters=[]) {
  let owner=null;
  function acquire(id,config) {
   if(!adapters.has(id))throw Error('Unknown engine: '+id);
-  if(host.bx&&host.bx.ended!==true&&!owner)throw Error('A guest is already active outside the coordinator');
   if(owner) {
    if(!owner.session||owner.session.status().ended!==true)throw Error('A guest is already active');
    owner=null;
   }
+  if(host.bx&&host.bx.ended!==true)throw Error('A guest is already active outside the coordinator');
   if(id!=='v8-wasm') {
    if(!config||Reflect.ownKeys(config).length!==2||config.online!==false||config.development!==true||
        !Object.hasOwn(config,'online')||!Object.hasOwn(config,'development'))
@@ -36,6 +36,7 @@ export function createHyperEngine(host=globalThis, developmentAdapters=[]) {
   return session;
  }
  function start(id,config) {
+   if(!adapters.has(id))throw Error('Unknown engine: '+id);
    if(id!=='v8-wasm')throw Error('Development backend requires startAsync');
    const {token,config:c}=acquire(id,config);
    let session;

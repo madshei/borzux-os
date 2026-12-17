@@ -31,6 +31,8 @@ public final class QemuProcessTest {
             test(root,fixture,"bad-exit",false,5000);
             test(root,fixture,"timeout",false,1000);
             test(root,fixture,"flood",false,5000);
+            test(root,fixture,"no-shutdown",false,5000);
+            test(root,fixture,"host-shutdown",false,5000);
         } finally {
             try(var paths=Files.walk(root)) {
                 for(Path p:paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);

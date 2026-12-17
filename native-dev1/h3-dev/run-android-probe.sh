@@ -42,6 +42,8 @@ if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_adapter=PASS' "$report.normalized"
     grep -Fx 'INSTRUMENTATION_RESULT: engine_exclusion=PASS' "$report.normalized"
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_capability=trusted-fixture-eligible' "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_RESULT: qmp_shutdown=guest-shutdown' "$report.normalized"
+    echo H3_ANDROID_QMP_SHUTDOWN_PASS
     echo H3_ANDROID_CAPABILITY_DETECTION_PASS
     echo H3_ANDROID_ADAPTER_INTEGRATION_PASS
     echo ANDROID_QEMU_STAGE4_PASS

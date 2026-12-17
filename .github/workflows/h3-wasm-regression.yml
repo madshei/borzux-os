@@ -1,0 +1,37 @@
+name: H3 pinned WASM regression
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/runtime/**'
+      - 'native-dev1/hyperengine/**'
+      - '.github/workflows/h3-wasm-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: native-dev1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing runtime fixture tools
+        run: sudo apt-get update && sudo apt-get install -y erofs-utils e2fsprogs
+      - name: Verify unchanged engine contract
+        run: node --test hyperengine/engine.test.mjs hyperengine/coordinator.test.mjs runtime/console.test.mjs
+      - name: Execute pinned seven-distro WASM baseline and H2.2 matrix
+        env:
+          GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          TEST_APT=1 TEST_SEEDS=1 TEST_FEDORA=1 TEST_H22_MATRIX=1 bash runtime/build.sh
+          echo H3_WASM_PINNED_REGRESSION_PASS

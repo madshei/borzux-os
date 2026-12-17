@@ -16,6 +16,7 @@ import dev.borzux.lab.NativeProbe;
 /** Shared fixed test; never reads any Borzux guest directory. */
 final class ProbeRunner {
     private ProbeRunner() {}
+    private static boolean poisoned;
     static final class Result {
         final Bundle values;
         final boolean passed;
@@ -60,7 +61,9 @@ final class ProbeRunner {
     // Serializes the activity and instrumentation in the same process.
     static synchronized Result run(Context c, boolean qemuBoot, boolean physicalOnly) {
         Bundle result = new Bundle();
+        EngineCoordinator engines = new EngineCoordinator();
         try {
+            require(!poisoned, "Previous engine termination unconfirmed; restart probe process");
             require(c.getPackageName().equals("dev.borzux.h3probe"), "Unexpected target");
             require(c.getApplicationInfo().targetSdkVersion == 35, "Unexpected target SDK");
             boolean ordinaryUid = Process.myUid() >= 10000 && AndroidCapabilities.uid() == Process.myUid()
@@ -90,7 +93,6 @@ final class ProbeRunner {
             result.putString("rw_to_rx", rx == 0 ? "PASS" : "UNAVAILABLE errno_or_error=" + rx);
             result.putString("split_wx", split == 0 ? "PASS" : "UNAVAILABLE errno_or_error=" + split);
             require(rx >= 0 && split >= 0, "Generated code returned incorrect value");
-            EngineCoordinator engines = new EngineCoordinator();
             File nativeDir = new File(c.getApplicationInfo().nativeLibraryDir);
             NativeEngineAdapter nativeAdapter = new NativeEngineAdapter(nativeDir);
             engines.register(nativeAdapter);
@@ -158,6 +160,7 @@ final class ProbeRunner {
                     require(qemuSession.ended() && QemuBoot.verified(0, console), "Guest session failed");
                     result.putString("engine_exclusion", "PASS");
                     result.putString("qemu_adapter", "PASS");
+                    result.putString("qmp_shutdown", "guest-shutdown");
                     result.putString("qemu_guest_marker", "BORZUX_H3_LINUX_OK");
                     result.putString("qemu_boot_elapsed_ms", Long.toString(android.os.SystemClock.elapsedRealtime() - started));
                     result.putString("qemu_linux", "BORZUX_H3_ANDROID_QEMU_LINUX_PASS");
@@ -175,6 +178,8 @@ final class ProbeRunner {
         } catch (Throwable error) {
             result.putString("failure", error.getClass().getName() + ": " + error.getMessage());
             return new Result(result, false);
+        } finally {
+            if (!engines.safeToReuse()) poisoned = true;
         }
     }
 }

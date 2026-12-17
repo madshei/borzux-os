@@ -63,3 +63,10 @@ test('invalid adapter session never releases ownership',async()=>{
  await assert.rejects(r.startAsync('native-smoke',dev),/quarantined/);
  assert.throws(()=>r.start('v8-wasm',wasm),/already active/);
 });
+
+test('sync unknown engine preserves v1 error and legacy VM guard after prior session',async()=>{
+ const host=hostFixture(),r=createHyperEngine(host,[adapter('native-smoke')]);
+ assert.throws(()=>r.start('missing',{}),/Unknown engine/);
+ r.start('v8-wasm',wasm).stop();host.bootBorzux();
+ await assert.rejects(r.startAsync('native-smoke',dev),/already active outside/);
+});

@@ -26,11 +26,11 @@ final class QemuBoot {
         ProcessBuilder builder = new ProcessBuilder(executable.getAbsolutePath(),
             "-no-user-config", "-nodefaults", "-machine", "virt", "-cpu", "cortex-a57",
             "-accel", "tcg,split-wx=on", "-smp", "1", "-m", "512M", "-display", "none",
-            "-monitor", "none", "-serial", "stdio", "-nic", "none",
+            "-monitor", "none", "-qmp", "stdio", "-S", "-serial", "file:/proc/self/fd/2", "-nic", "none",
             "-action", "reboot=reset,shutdown=poweroff,panic=exit-failure",
             "-L", work.getAbsolutePath(), "-kernel", kernel.getAbsolutePath(),
             "-initrd", initrd.getAbsolutePath(), "-append", "console=ttyAMA0 rdinit=/init quiet panic=0");
-        builder.directory(work).redirectErrorStream(true);
+        builder.directory(work).redirectErrorStream(false);
         builder.environment().clear();
         builder.environment().put("PATH", "/system/bin");
         builder.environment().put("HOME", work.getAbsolutePath());
@@ -44,16 +44,16 @@ final class QemuBoot {
     private static final class BootSession implements EngineCoordinator.Session {
         private final Process process;
         private final FutureTask<String> reader;
-        private final Thread thread;
+        private final Thread thread, qmpThread;
+        private final FutureTask<Void> qmp;
         private final long deadline;
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private volatile boolean ended;
         BootSession(Process process, long timeoutMs) throws IOException {
             this.process = process;
             deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
-            process.getOutputStream().close();
             reader = new FutureTask<>(() -> {
-                try (InputStream in = process.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                try (InputStream in = process.getErrorStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                     byte[] buffer = new byte[4096];
                     for (int n; (n = in.read(buffer)) != -1;) {
                         if (n > OUTPUT_LIMIT - out.size()) {
@@ -67,7 +67,19 @@ final class QemuBoot {
             });
             thread = new Thread(reader, "BorzuxQemuOutput");
             thread.setDaemon(true);
+            qmp = new FutureTask<>(() -> {
+                try (InputStream in = process.getInputStream(); java.io.OutputStream out = process.getOutputStream()) {
+                    QmpShutdown.confirm(in, out);
+                    return null;
+                } catch (IOException | RuntimeException error) {
+                    process.destroyForcibly();
+                    throw error;
+                }
+            });
+            qmpThread = new Thread(qmp, "BorzuxQmp");
+            qmpThread.setDaemon(true);
             thread.start();
+            qmpThread.start();
         }
         public String engine() { return "qemu-linux-smoke"; }
         public boolean ended() { return ended; }
@@ -84,6 +96,8 @@ final class QemuBoot {
                 if (cancelled.get() || !verified(process.exitValue(), output))
                     throw new IOException("QEMU Linux boot failed or cancelled: exit=" + process.exitValue() +
                         " console=" + output.substring(Math.max(0, output.length() - 1500)));
+                try { qmp.get(5, TimeUnit.SECONDS); }
+                catch (ExecutionException e) { throw new IOException("QMP guest shutdown unconfirmed", e.getCause()); }
                 return output;
             } finally {
                 boolean interrupted = Thread.interrupted();
@@ -95,8 +109,9 @@ final class QemuBoot {
                         catch (InterruptedException error) { interrupted = true; }
                     }
                     reader.cancel(true);
-                    try { thread.join(1000); } catch (InterruptedException error) { interrupted = true; }
-                    ended = !process.isAlive() && !thread.isAlive();
+                    qmp.cancel(true);
+                    try { thread.join(1000); qmpThread.join(1000); } catch (InterruptedException error) { interrupted = true; }
+                    ended = !process.isAlive() && !thread.isAlive() && !qmpThread.isAlive();
                     if (!ended) throw new IOException("QEMU termination not confirmed");
                 } finally { if (interrupted) Thread.currentThread().interrupt(); }
             }
