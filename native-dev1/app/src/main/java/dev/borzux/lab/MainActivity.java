@@ -346,8 +346,9 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);transferFinished=true;transferMessage=resultText;transferValue=installed?1000:0;if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
         },"BorzuxImageImport").start();
     }
+    private String lastMemoryGuard="Not evaluated";
     private void diagnostics(){
-        String s="Borzux HyperEngine / "+java.time.Instant.now()+"\n"+getString(R.string.diag_build)+"\n"+android.os.Build.MODEL+" / "+android.os.Build.VERSION.RELEASE+"\n"+phase+"\n"+report;
+        String s="Borzux HyperEngine / "+java.time.Instant.now()+"\n"+getString(R.string.diag_build)+"\n"+android.os.Build.MODEL+" / "+android.os.Build.VERSION.RELEASE+"\n"+phase+"\n"+report+"\nMemory guard (last boot): "+lastMemoryGuard;
         TextView body=text(s,13);body.setTypeface(Typeface.MONOSPACE);body.setTextIsSelectable(true);body.setPadding(dp(12),dp(8),dp(12),dp(8));
         ScrollView scroll=new ScrollView(this);scroll.addView(body);
         new AlertDialog.Builder(this).setTitle("Diagnostics").setView(scroll).setNegativeButton("Close",null).setNeutralButton("Refresh",(d,w)->diagnostics()).setPositiveButton("Copy",(d,w)->getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Borzux diagnostics",s))).show();
@@ -385,7 +386,9 @@ public final class MainActivity extends Activity {
         if(!installed(distro)){distributions();return;}
         if(cpuCount>1&&memory<512){status.setText("SMP needs at least 512 MiB");return;}
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(info);
-        if(info.lowMemory||info.availMem-info.threshold<(memory+192L+48L*(cpuCount-1))*1048576){status.setText("Low Android memory; choose smaller preset");return;}
+        MemoryGuard.Decision decision=MemoryGuard.evaluate(info.availMem,info.threshold,info.lowMemory,memory,cpuCount);
+        lastMemoryGuard=decision.describe()+" / totalMiB="+info.totalMem/1048576+" / at="+java.time.Instant.now();
+        if(!decision.allowed){status.setText("Low Android memory; choose smaller preset ("+decision.reason+")");return;}
         stopping=false;syncRequested=false;shellReady=false;atPrompt=false;input.clear();login.clear();terminalReplies.clear();powerRequested.set(false);
         columns=Math.max(16,terminal.getVisibleColumns());rows=Math.max(5,terminal.getVisibleRows());
         terminal.display("\033c");controls(true);phase="Staging";status.setText("Preparing local image…");

@@ -49,7 +49,8 @@ async function halt(){
 }
 try{
  for(const f of ['kernel.wasm','smp.wasm','cpu.cjs','fedora.erofs'])copyFileSync(join(process.argv[3],f),join(dir,f));
- await boot(1,false,0,true);
+ for(const profile of [true,false]){
+ await boot(1,false,0,profile);
  // Fixed synthetic RPM-style XML, generated offline using bash builtins.
  // Python and xmllint are not assumed to be installed in the minimal guest.
  await run('XML_FIXTURE', "set -e; f=/tmp/bx-primary.xml; { printf '%s\\n' '<metadata xmlns=\"http://linux.duke.edu/metadata/common\" xmlns:rpm=\"http://linux.duke.edu/metadata/rpm\" packages=\"12000\">'; for ((i=1;i<=12000;i++)); do printf '<package type=\"rpm\"><name>bx-%05d</name><arch>aarch64</arch><version epoch=\"0\" ver=\"1.2.3\" rel=\"1\"/><checksum type=\"sha256\" pkgid=\"YES\">%064d</checksum><summary>Fixed benchmark package</summary><description>Deterministic XML &amp; metadata</description><packager>Borzux</packager><url>https://example.invalid/</url><time file=\"1\" build=\"1\"/><size package=\"100\" installed=\"200\" archive=\"300\"/><location href=\"pkg/%05d.rpm\"/><format><rpm:license>MIT</rpm:license><rpm:provides><rpm:entry name=\"bx-%05d\"/></rpm:provides></format></package>\\n' \"$i\" \"$i\" \"$i\" \"$i\"; done; printf '%s\\n' '</metadata>'; } > \"$f\"; sha256sum \"$f\"; wc -c \"$f\"; test -s \"$f\"");
@@ -57,11 +58,12 @@ try{
  // only when already present; otherwise the isolated native harness is needed.
  await run('XML_TOOLS', 'command -v xmllint || true; command -v python3 || true; rpm -q libxml2 libsolv libsolvext || true; ls -l /usr/lib64/libxml2.so*');
  await run('XML_IDENTITY', "test $(wc -c </tmp/bx-primary.xml) = 7188133 && printf '%s\\n' 'a2044eee1217e631211b2f942ca48831f32da69c285b8810b6490e4d5e7d5e45  /tmp/bx-primary.xml' | sha256sum -c - && command -v xmllint && xmllint --version");
- assert.equal(bx.performanceStats().guestProfile.status,'active');
+ assert.equal(bx.performanceStats().guestProfile.status,profile?'active':'off');
  for(const [label,args] of [['XML_DOM_COLD','--noout'],['XML_STREAM','--stream --noout'],['XML_DOM_WARM','--noout']]){
-  await run(label,'time xmllint '+args+' /tmp/bx-primary.xml');
+  await run(label+(profile?'_ON':'_OFF'),'time xmllint '+args+' /tmp/bx-primary.xml');
  }
  await halt();
+ }
  await boot(1,true);
  await run('MAKECACHE','sudo -n dnf --repo=fedora makecache');
  await run('METADATA_ID','sudo -n find /var/cache/libdnf5 -type f -name repomd.xml -exec sha256sum {} +');

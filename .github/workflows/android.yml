@@ -45,6 +45,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/FollowState.java tests/FollowStateTest.java
           java -ea -cp "$RUNNER_TEMP" dev.borzux.lab.FollowStateTest
+      - name: Verify Android memory guard boundaries
+        run: |
+          javac -d "$RUNNER_TEMP" app/src/main/java/dev/borzux/lab/MemoryGuard.java tests/MemoryGuardTest.java
+          java -ea -cp "$RUNNER_TEMP" dev.borzux.lab.MemoryGuardTest
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
