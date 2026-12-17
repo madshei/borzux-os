@@ -5,12 +5,31 @@ on:
     paths:
       - 'native-dev1/h3-dev/qemu-android/**'
       - '.github/workflows/h3-qemu-port.yml'
+      - 'native-dev1/h3-android-probe/**'
+      - 'native-dev1/tests/QemuBootTest.java'
+      - 'native-dev1/h3-dev/run-android-probe.sh'
+      - 'native-dev1/h3-dev/build-android-probe.sh'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  launcher-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify fixed QEMU launcher verdict contract
+        working-directory: native-dev1
+        run: |
+          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuBootTest.java
+          java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest
   cross-build:
-    runs-on: ubuntu-latest
+    needs: launcher-contract
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -18,7 +37,6 @@ jobs:
         abi: [arm64-v8a, x86_64]
     env:
       BX_QEMU_ABI: ${{ matrix.abi }}
-      BX_QEMU_OUT: ${{ runner.temp }}/qemu-port
     defaults:
       run:
         working-directory: native-dev1
@@ -40,7 +58,7 @@ jobs:
           "$RUNNER_TEMP/meson-env/bin/python" -m pip check
           echo "$RUNNER_TEMP/meson-env/bin" >> "$GITHUB_PATH"
       - name: Cross-build upstream headless AArch64 system emulator
-        run: bash h3-dev/qemu-android/build.sh
+        run: BX_QEMU_OUT="$RUNNER_TEMP/qemu-port" bash h3-dev/qemu-android/build.sh
       - name: Install Android sandbox test dependencies
         if: matrix.abi == 'x86_64'
         run: |
@@ -60,7 +78,7 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p h3-android-probe/build/generated/probe-libs/x86_64
-          install -m 755 "$BX_QEMU_OUT/qemu-system-aarch64" h3-android-probe/build/generated/probe-libs/x86_64/libborzux_h3_qemu.so
+          install -m 755 "$RUNNER_TEMP/qemu-port/qemu-system-aarch64" h3-android-probe/build/generated/probe-libs/x86_64/libborzux_h3_qemu.so
           bash h3-dev/qemu-android/prepare-linux-fixture.sh
           javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/QemuBoot.java tests/QemuBootTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest

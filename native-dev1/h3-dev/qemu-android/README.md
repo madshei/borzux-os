@@ -68,3 +68,12 @@ failure marker. No release or uploaded APK. KVM is only used for the outer CI
 Android emulator, not the inner QEMU guest. Physical ARM64 Android remains
 separate. The test only runs if cross-build and ELF gate succeed. Kernel package
 selection is development-only; package version/hashes must be pinned for release.
+
+## CI runner compatibility
+
+Run 50082810141 stopped at setup-python: Python 3.12.12 is not published for
+Ubuntu 26.04 x64. The official actions/python-versions manifest lists it for
+Ubuntu 24.04 x64; pin that runner label. Run 50083162539 did not schedule jobs;
+remove the runner.temp reference from job-level environment and use RUNNER_TEMP
+only inside steps. The Java verdict test is an independent prerequisite job
+so it can report without waiting for QEMU compilation. No production changes.
