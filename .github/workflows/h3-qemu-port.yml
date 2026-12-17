@@ -45,6 +45,7 @@ jobs:
           python3 h3-dev/qemu-android/test-device-report.py
           bash -n h3-dev/qemu-android/collect-source-review.sh
           python3 -m py_compile h3-dev/qemu-android/verify-source-review.py h3-dev/qemu-android/prepare-relink.py h3-dev/qemu-android/relink-qemu.py h3-dev/qemu-android/prepare-device-delivery.py
+          python3 h3-dev/qemu-android/test-relink-command.py
       - name: Verify fixed QEMU launcher verdict contract
         working-directory: native-dev1
         run: |

@@ -79,3 +79,14 @@ signature or signing key is published. This limited development delivery
 supersedes the earlier no-artifact rule only for the paired CI artifacts.
 The broader production distribution/legal audit remains open; this is not
 legal certification. The physical-device test is still an independent gate.
+
+### CI #15 relink command correction
+
+Run 50149020840 built the ARM64 executable and passed ELF, but the relink
+collector rejected the link command. Meson 1.11.1 Ninja backend emits
+compiler @output.rsp for long link commands, putting -o inside the response
+file. Validate direct and response-file forms, retain the API-29 compiler
+wrapper, require unique correct output and ABI, reject nested or out-of-tree
+response files, and execute argument vectors without a shell. The actual
+relink and ELF checks remain mandatory before delivery. Source:
+https://github.com/mesonbuild/meson/blob/1.11.1/mesonbuild/backend/ninjabackend.py
