@@ -92,6 +92,12 @@ int main(void){
  if(ok)ok=check(mount(data,"/upperdisk","ext4",MS_NODEV|MS_NOSUID,NULL),"data-mount");
  if(ok && mode==1)ok=check(mkdir("/upperdisk/upper",0700),"upper") && check(mkdir("/upperdisk/work",0700),"work");
  if(ok)ok=check(mount("overlay","/merged","overlay",MS_NODEV|MS_NOSUID,"lowerdir=/mnt,upperdir=/upperdisk/upper,workdir=/upperdisk/work"),"overlay");
+#ifdef FEDORA_DIAGNOSTIC
+ int guest_proc=0;
+ /* Test whether shadow's fd-based copy requires procfs inside the guest chroot.
+  * This is guest-only, read-only and explicitly unmounted before overlay. */
+ if(ok){guest_proc=check(mount("proc","/merged/proc","proc",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,NULL),"guest-proc");ok=guest_proc;}
+#endif
  if(ok){
   pid_t p=fork();
   if(p==0){
@@ -114,6 +120,9 @@ int main(void){
   int status=0;
   ok=p>0 && waitpid(p,&status,0)==p && WIFEXITED(status) && WEXITSTATUS(status)==0;
   fprintf(stderr,"DEBIAN_CHILD_STATUS %d\n",status);
+#ifdef FEDORA_DIAGNOSTIC
+  if(guest_proc && !check(umount("/merged/proc"),"guest-proc-unmount"))ok=0;
+#endif
   if(!check(umount("/merged"),"overlay-unmount"))ok=0;
   int fd=open("/upperdisk",O_RDONLY|O_DIRECTORY);
   if(fd<0)ok=0;else{if(!check(syncfs(fd),"data-syncfs"))ok=0;close(fd);}
