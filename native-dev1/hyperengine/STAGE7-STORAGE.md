@@ -71,3 +71,13 @@ ABI CI 50220646946 verified 930 ELF files all ELF64 little-endian AArch64, inclu
 Run 50221064777 verified the exact kernel and image pins but emitted BORZUX_H3_DEBIAN_FAIL before shell success. Original fixture did not report failing syscall; root cause is not yet established. Add explicit errno, child exit status, kernel config and boot logs. Do not change image or kernel pins or weaken the verdict.
 
 Run 50221460854 confirmed EROFS mount ENODEV after successful devtmpfs and VirtIO discovery. Candidate fix: obtain exact-version ARM64 modules via signed Ubuntu apt metadata, resolve EROFS dependency closure, record module hashes, and load only those modules inside guest PID 1 with finit_module flags zero (no forced ABI or signature bypass). Kernel and rootfs hashes remain unchanged. Module package availability, dependency closure and actual guest load are pending CI; no Android host module loading.
+
+## 7.3 scoped host shell qualification — PASS
+CI 50221773983, job 154890777569, baseline a1623121db182a364c855989ede611217b23792e.
+Exact-version libcrc32c and erofs modules loaded successfully in the guest;
+EROFS mount, chroot, real Debian shell and utilities, child exit 0,
+unmount, guest QMP shutdown and unchanged image digest passed.
+H3_DEBIAN_REAL_SHELL_READONLY_PASS. The ENODEV failure was resolved
+by loading the matching EROFS dependency closure, without changing pins.
+7.3 host read-only shell scope PASS; full distro init, interactive Android
+shell, persistence and device qualification remain open. Next: 7.4.
