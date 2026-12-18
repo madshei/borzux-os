@@ -17,4 +17,16 @@ Follow-up CI 50303995991 passed: default 575.783 ms / 255692 KiB; TB64 575.697 m
 
 Direct host file IO reduced median write+sync time by 3.6% in this small sample, with overlapping ranges; not evidence for a general performance gain or Android storage behavior. Flushes remained enabled. H3 development CI 50306425055 and pinned WASM regression 50306424929 also passed. Keep existing production settings and user storage unchanged.
 
-8.5 SMP and Multi-Core host baseline: four pinned pthread workers, each performing 50 million dependent integer operations with independently verified checksums (fixed total work of 200 million operations). Compare explicit MTTCG at 1/2/4 vCPUs and single-thread TCG controls at 2/4 vCPUs, five rotated trials per case. Same pinned ARM64 kernel, 512 MiB guest RAM, default TB cache, no NIC or disks. Each run verifies guest online/allowed CPU count, per-worker CPU affinity and checksum, exact QMP handshake and guest-originated shutdown. Report guest elapsed time, total host wall time, process peak RSS, range and scaling relative to 1 vCPU. Host affinity/cgroup capacity is logged; oversubscription can limit observed scaling. Native fixture and negative gate tests run before cross-built guest. CI pending. No Android/WASM comparison, device qualification or production configuration change; boot, thermal, stress and seven-distro work remain separate stages.
+8.5 SMP and Multi-Core host baseline: four pinned pthread workers, each performing 50 million dependent integer operations with independently verified checksums (fixed total work of 200 million operations). Compare explicit MTTCG at 1/2/4 vCPUs and single-thread TCG controls at 2/4 vCPUs, five rotated trials per case. Same pinned ARM64 kernel, 512 MiB guest RAM, default TB cache, no NIC or disks. Each run verifies guest online/allowed CPU count, per-worker CPU affinity and checksum, exact QMP handshake and guest-originated shutdown. Report guest elapsed time, total host wall time, process peak RSS, range and scaling relative to 1 vCPU. Host affinity/cgroup capacity is logged; oversubscription can limit observed scaling. Native fixture and negative gate tests passed. CI [50316856984](https://github.com/madshei/borzux-os/actions/runs/50316856984), H3 Native/QEMU [50316856715](https://github.com/madshei/borzux-os/actions/runs/50316856715), and pinned WASM regression [50316856537](https://github.com/madshei/borzux-os/actions/runs/50316856537) all passed.
+
+Results (five rotated samples per case; fixed 200M total guest operations):
+
+| vCPU / TCG | Median guest time (ms) | Range (ms) | Peak RSS (KiB) | Speedup vs 1-vCPU multi |
+| --- | ---: | ---: | ---: | ---: |
+| 1 / multi | 643.221 | 640.311–643.965 | 258044 | 1.00x |
+| 2 / multi | 322.004 | 309.034–328.796 | 262312 | 2.00x |
+| 4 / multi | 243.005 | 240.879–254.202 | 268252 | 2.65x |
+| 2 / single | 638.509 | 635.237–764.573 | 263260 | 1.01x |
+| 4 / single | 582.840 | 581.946–587.146 | 268552 | 1.10x |
+
+The CI runner exposed four CPUs to the job; cgroup CPU quota was unavailable. The 4-vCPU MTTCG case used the full observed runner affinity, and process RSS rose by about 10 MiB from 1 to 4 vCPUs. This supports SMP scaling for this CPU-bound fixture on this host, not a phone performance claim. Stage 8.5 host benchmark is complete. No Android/WASM performance comparison, physical-device qualification or production tuning was done; boot, thermal, stress and seven-distro work remain separate stages.
