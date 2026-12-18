@@ -1,0 +1,29 @@
+name: H3 Stage 8 boot benchmark
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/boot-bench.py'
+      - 'native-dev1/h3-dev/linux-init.c'
+      - 'native-dev1/h3-dev/make-initramfs.py'
+      - '.github/workflows/h3-boot-bench.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu time
+      - name: Measure kernel and initramfs boot-to-ready
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -c h3-dev/linux-init.c -o "$RUNNER_TEMP/boot-init.o"
+          aarch64-linux-gnu-gcc -static "$RUNNER_TEMP/boot-init.o" -o "$RUNNER_TEMP/boot-init"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/boot-init" "$RUNNER_TEMP/boot.cpio"
+          qemu-system-aarch64 --version
+          lscpu
+          python3 h3-dev/boot-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/boot.cpio"
