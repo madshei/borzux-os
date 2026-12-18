@@ -63,3 +63,28 @@ with open(sys.argv[1],"xb") as f:
     assert not target.exists()
     assert digest(disk)==original and digest(legacy)==legacy_pin
     print("H3_RECOVERY_INTERRUPTED_STAGING_PASS")
+
+    # A complete candidate may be published only into a new name, never
+    # overwrite an existing destination. Source remains read-only.
+    candidate=root/"candidate.raw"
+    shutil.copyfile(disk,candidate)
+    with candidate.open("rb") as f: os.fsync(f.fileno())
+    assert digest(candidate)==original and inspect(candidate)==0
+    existing=root/"existing.raw"
+    existing.write_bytes(b"EXISTING_DESTINATION")
+    existing_pin=digest(existing)
+    try:
+        os.link(candidate,existing)
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("Existing destination overwritten")
+    assert digest(existing)==existing_pin
+    os.link(candidate,target)
+    dirfd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+    try: os.fsync(dirfd)
+    finally: os.close(dirfd)
+    assert digest(target)==original and inspect(target)==0
+    assert digest(disk)==original and digest(legacy)==legacy_pin
+    print("H3_RECOVERY_NO_OVERWRITE_PASS")
+    print("H3_RECOVERY_VERIFIED_COPY_PUBLICATION_PASS")
