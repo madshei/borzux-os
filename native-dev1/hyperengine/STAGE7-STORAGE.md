@@ -107,3 +107,11 @@ Runs 50247173406 and 50247173464 confirm real ARM64 shell interpreter and loader
 ### 7.7 — isolation qualification in progress
 
 Policy tests passed in run 50246158406. Add real two-boot sibling sentinel integrity checks; these do not substitute for Android path/lease enforcement or real multi-disk isolation.
+
+### 7.7 — host fixture isolation PASS (2026-12-18)
+
+- Runs 50249574199 and 50249574163: seven pinned distro fixtures, fourteen real QEMU boots, clean shutdown and offline ext4 checks; separate sibling ext4 images with distinct proof files retain their SHA-256, inode and size. Sibling images are deliberately not attached to the guest.
+- Run 50250441744: namespace/manifest rejection tests and independent-process host flock exclusion on a permanent inode passed. This host test is not the Android Java lease implementation.
+- Runs 50250441537 and 50250441909: development and VirtIO storage workflows succeeded.
+
+Host fixture scope is complete. Android storage admission, real device isolation and lifecycle enforcement remain open for 7.9/7.10; no production dispatch, migration or user disk changes are authorized. Next: 7.8 recovery and migration safety, using disposable fixtures only.
