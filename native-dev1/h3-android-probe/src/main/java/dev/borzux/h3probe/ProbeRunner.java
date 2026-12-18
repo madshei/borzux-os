@@ -134,10 +134,11 @@ final class ProbeRunner {
             boolean mayCleanup = true;
             java.nio.channels.FileChannel storageChannel = null;
             java.nio.channels.FileLock storageLock = null;
+            String fixtureDistro="debian";
             try {
                 if (qemuBoot) {
                     require(split == 0, "QEMU split-W^X prerequisite unavailable");
-                    String fixtureDistro="debian";
+
                     if (!physicalOnly && java.util.Arrays.asList(c.getAssets().list("qemu/debian")).contains("DISTRO")) {
                         try(InputStream in=c.getAssets().open("qemu/debian/DISTRO")) {
                             byte[] buf=new byte[32]; int n=in.read(buf);
