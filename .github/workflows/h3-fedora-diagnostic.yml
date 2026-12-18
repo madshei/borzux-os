@@ -1,0 +1,16 @@
+name: H3 Fedora skeleton diagnostic
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - '.github/workflows/h3-fedora-diagnostic.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fedora:
+    uses: ./.github/workflows/h3-distro-fixture.yml
+    with:
+      distro: fedora
+      artifact: '17038624766'
+    secrets: inherit

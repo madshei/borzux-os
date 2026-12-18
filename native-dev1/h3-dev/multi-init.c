@@ -96,9 +96,17 @@ int main(void){
   pid_t p=fork();
   if(p==0){
    if(!check(chroot("/merged"),"chroot")||!check(chdir("/"),"chdir"))_exit(125);
+   /* Diagnose skeleton copying on the real guest before account creation.
+    * Require exact content and ownership after useradd; warnings are failures. */
+#ifdef FEDORA_DIAGNOSTIC
+   const char *script=mode==1?
+    "set -x; ls -ld /etc/skel /home /tmp; ls -la /etc/skel; mkdir /tmp/bx-copy; cp -a /etc/skel/. /tmp/bx-copy/; cmp /etc/skel/.bash_logout /tmp/bx-copy/.bash_logout; useradd -m -s /bin/sh bxstage7 2>/tmp/bx-useradd.log; cat /tmp/bx-useradd.log; test ! -s /tmp/bx-useradd.log; cmp /etc/skel/.bash_logout /home/bxstage7/.bash_logout; test \"$(stat -c %U /home/bxstage7/.bash_logout)\" = bxstage7; printf '%s\\n' borzux-stage7 > /home/bxstage7/proof; chown bxstage7:bxstage7 /home/bxstage7/proof; printf '%s\\n' enabled > /etc/borzux-persist; sync; echo BORZUX_PERSIST_WRITE_OK":
+    "test \"$(cat /etc/borzux-persist)\" = enabled; test \"$(cat /home/bxstage7/proof)\" = borzux-stage7; id bxstage7; test \"$(stat -c %U /home/bxstage7/proof)\" = bxstage7; cmp /etc/skel/.bash_logout /home/bxstage7/.bash_logout; echo BORZUX_PERSIST_READ_OK";
+#else
    const char *script=mode==1?
     "test -r /etc/os-release; cat /etc/os-release; test \"$(uname -m)\" = aarch64; test ! -e /etc/borzux-persist; test ! -e /home/bxstage7; if test -x /usr/sbin/useradd || test -x /sbin/useradd; then useradd -m -s /bin/sh bxstage7; else adduser -D -s /bin/sh bxstage7; fi; printf '%s\\n' borzux-stage7 > /home/bxstage7/proof; chown bxstage7:bxstage7 /home/bxstage7/proof; printf '%s\\n' enabled > /etc/borzux-persist; sync; echo BORZUX_PERSIST_WRITE_OK":
     "test \"$(cat /etc/borzux-persist)\" = enabled; test \"$(cat /home/bxstage7/proof)\" = borzux-stage7; id bxstage7; test \"$(stat -c %U /home/bxstage7/proof)\" = bxstage7; echo BORZUX_PERSIST_READ_OK";
+#endif
    char *const argv[]={"/bin/sh","-ec",(char *)script,NULL};
    char *const env[]={"PATH=/usr/bin:/bin:/usr/sbin:/sbin","LC_ALL=C","HOME=/",NULL};
    execve(argv[0],argv,env);check(-1,"exec-shell");_exit(126);

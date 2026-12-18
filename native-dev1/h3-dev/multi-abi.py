@@ -12,14 +12,20 @@ with tempfile.TemporaryDirectory(prefix="bx-distro-abi-") as work:
         try:
             with p.open("rb") as f: h=f.read(64)
         except PermissionError:
-            unreadable.append(str(p.relative_to(root)))
-            continue
+            # Only change the mode of the disposable extracted regular file,
+            # never the immutable image or a guest symlink.
+            original=stat.S_IMODE(p.lstat().st_mode)
+            try:
+                p.chmod(original|stat.S_IRUSR)
+                with p.open("rb") as f: h=f.read(64)
+            finally:
+                p.chmod(original)
         if h[:4]==b"\x7fELF" and len(h)>=20 and h[5] in (1,2):
             key=(h[4],h[5],struct.unpack_from("<H" if h[5]==1 else ">H",h,18)[0])
             counts[key]=counts.get(key,0)+1
     print("DISTRO_ELF_ABI_COUNTS",counts)
     print("DISTRO_ABI_SCAN_UNREADABLE",unreadable)
-    # The required shell check below remains mandatory; inventory is informational.
+    assert not unreadable
     # Resolve guest absolute symlinks inside the extracted guest, never host.
     def guest_path(name):
         pending=name.split("/"); parts=[]; links=0

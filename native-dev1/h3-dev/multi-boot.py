@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
     subprocess.run([sys.executable,str(scripts/"multi-abi.py"),str(image),distro],check=True)
     init=pathlib.Path(work)/"init"
     initrd=pathlib.Path(work)/"initrd.cpio"
-    subprocess.run(["aarch64-linux-gnu-gcc","-static","-O2","-Wall","-Wextra","-Werror",f"-DBASE_BYTES={size}ULL",str(scripts/"multi-init.c"),"-o",str(init)],check=True)
+    subprocess.run(["aarch64-linux-gnu-gcc","-static","-O2","-Wall","-Wextra","-Werror",f"-DBASE_BYTES={size}ULL",*(["-DFEDORA_DIAGNOSTIC"] if distro=="fedora" else []),str(scripts/"multi-init.c"),"-o",str(init)],check=True)
     subprocess.run([sys.executable,str(scripts/"make-initramfs.py"),str(init),str(initrd),str(modules)],check=True)
     image.chmod(0o400)
     args=["qemu-system-aarch64","-no-user-config","-nodefaults","-machine","virt","-cpu","cortex-a57","-accel","tcg","-smp","1","-m","512M","-display","none","-monitor","none","-nic","none","-qmp","stdio","-serial","file:/proc/self/fd/2","-S","-action","reboot=reset,shutdown=poweroff,panic=exit-failure","-kernel",str(kernel),"-initrd",str(initrd),"-append","console=ttyAMA0 rdinit=/init loglevel=7 panic=0","-blockdev",json.dumps({"driver":"file","filename":str(image),"node-name":"basefile","read-only":True}),"-blockdev",json.dumps({"driver":"raw","file":"basefile","node-name":"base","read-only":True}),"-device","virtio-blk-device,drive=base,serial=BXDISTROBASE"]
