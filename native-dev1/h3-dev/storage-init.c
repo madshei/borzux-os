@@ -23,6 +23,20 @@ int main(void) {
         int dir=open("/mnt",O_RDONLY|O_DIRECTORY);
         if(dir<0) ok=0;
         else { if(fsync(dir)!=0) ok=0; close(dir); }
+#ifdef CRASH_FIXTURE
+        if(ok){
+            int fd=open("/mnt/volatile",O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+            if(fd>=0){
+                char block[4096]={1};
+                if(write(fd,block,sizeof(block))==sizeof(block)){
+                    puts("BORZUX_CRASH_WRITE_STARTED"); fflush(stdout);
+                    for(;;){ if(pwrite(fd,block,sizeof(block),0)!=sizeof(block)) break; }
+                }
+                close(fd);
+            }
+            ok=0;
+        }
+#endif
         if(umount("/mnt")!=0) ok=0;
     }
     puts(ok?"BORZUX_H3_STORAGE_OK":"BORZUX_H3_STORAGE_FAIL");

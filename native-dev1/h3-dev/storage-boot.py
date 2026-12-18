@@ -23,6 +23,29 @@ with tempfile.TemporaryDirectory(prefix="bx-h3-storage-") as work:
           "-blockdev",json.dumps({"driver":"raw","file":"file0","node-name":"disk0"}),
           "-device","virtio-blk-device,drive=disk0"]
     commands='{"execute":"qmp_capabilities","id":"cap"}\n{"execute":"cont","id":"boot"}\n'
+    if len(sys.argv)==4 and sys.argv[3]=="crash":
+        import time
+        with tempfile.TemporaryFile() as inp, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            inp.write(commands.encode()); inp.seek(0)
+            q=subprocess.Popen(args,stdin=inp,stdout=out,stderr=err)
+            try:
+                deadline=time.monotonic()+120
+                while time.monotonic()<deadline:
+                    if b"BORZUX_CRASH_WRITE_STARTED" in os.pread(err.fileno(),1048576,0): break
+                    if q.poll() is not None: raise RuntimeError("Guest exited before crash marker")
+                    time.sleep(.05)
+                else: raise RuntimeError("Crash marker timeout")
+                q.kill()
+                assert q.wait(timeout=10)<0
+            finally:
+                if q.poll() is None: q.kill(); q.wait(timeout=10)
+        with disk.open("rb") as f: before=hashlib.file_digest(f,"sha256").hexdigest()
+        result=subprocess.run(["e2fsck","-fn",str(disk)],capture_output=True,text=True)
+        print(result.stdout,result.stderr)
+        with disk.open("rb") as f: assert hashlib.file_digest(f,"sha256").hexdigest()==before
+        assert result.returncode in (0,4), "Unexpected inspection failure"
+        print("H3_ACTIVE_GUEST_CRASH_INSPECTION_PASS",result.returncode)
+        sys.exit(0)
     # Keep monitor stdin open until guest exit; communicate closes it, so
     # supply commands via a regular temporary file (EOF is not a verdict).
     with tempfile.TemporaryFile() as inp:

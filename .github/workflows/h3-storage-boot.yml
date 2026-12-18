@@ -22,3 +22,6 @@ jobs:
           aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/storage-init.c -o "$RUNNER_TEMP/storage-init"
           python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/storage-init" "$RUNNER_TEMP/storage.cpio"
           python3 h3-dev/storage-boot.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/storage.cpio"
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -DCRASH_FIXTURE h3-dev/storage-init.c -o "$RUNNER_TEMP/crash-init"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/crash-init" "$RUNNER_TEMP/crash.cpio"
+          python3 h3-dev/storage-boot.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/crash.cpio" crash
