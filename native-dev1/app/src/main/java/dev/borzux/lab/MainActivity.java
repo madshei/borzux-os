@@ -265,6 +265,7 @@ public final class MainActivity extends Activity {
             File dir=getNoBackupFilesDir(),zip=new File(dir,id+".zip.download"),tmp=new File(dir,id+".erofs.download");
             String message="Image installed";boolean ok=false;
             try(GuestLease held=GuestLease.acquire(dir)){
+                try {
                 JSONObject e=entry(id);long size=e.getLong("downloadBytes"),raw=e.getLong("bytes");
                 if(dir.getUsableSpace()<size+raw)throw new IOException("Insufficient storage");
                 java.net.URL url=new java.net.URL(e.getString("url"));
@@ -307,7 +308,8 @@ public final class MainActivity extends Activity {
                 progress("Verifying installed image…",1000);verifyImage(tmp,id);
                 if(cancelDownload)throw new InterruptedIOException("Cancelled");
                 android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;zip.delete();
-            }catch(Exception e){message="Download stopped: "+e.getMessage();}finally{tmp.delete();if(cancelDownload)zip.delete();}
+                } finally {tmp.delete();if(cancelDownload)zip.delete();}
+            }catch(Exception e){message="Download stopped: "+e.getMessage();}
             final String resultText=message;final boolean installed=ok;
             runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);transferFinished=true;transferMessage=resultText;transferValue=installed?1000:0;if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
         },"BorzuxImageDownload").start();
@@ -329,6 +331,7 @@ public final class MainActivity extends Activity {
             File dir=getNoBackupFilesDir(),tmp=new File(dir,id+".erofs.import");
             String message="Image installed";boolean ok=false;
             try(GuestLease held=GuestLease.acquire(dir)){
+                try {
                 JSONObject e=entry(id);long size=e.getLong("bytes"),total=0;
                 if(dir.getUsableSpace()<size)throw new IOException("Insufficient storage");
                 try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(tmp)){
@@ -339,7 +342,8 @@ public final class MainActivity extends Activity {
                 }
                 verifyImage(tmp,id);
                 android.system.Os.rename(tmp.getAbsolutePath(),rootfs(id).getAbsolutePath());ok=true;
-            }catch(Exception e){message="Import failed: "+e.getMessage();}finally{tmp.delete();}
+                } finally {tmp.delete();}
+            }catch(Exception e){message="Import failed: "+e.getMessage();}
             final String resultText=message;final boolean installed=ok;
             runOnUiThread(()->{importingBusy=false;if(!isDestroyed()){controls(false);transferFinished=true;transferMessage=resultText;transferValue=installed?1000:0;if(installed){selectDistro(id);if(libraryOpen){returnHome();distributions();}}progress(resultText,installed?1000:0);}});
         },"BorzuxImageImport").start();
@@ -402,6 +406,7 @@ public final class MainActivity extends Activity {
         String result="Stopped; check disk";File dir=getNoBackupFilesDir();
         try(GuestLease held=GuestLease.acquire(dir)){
             admission=ENGINE_GATE.acquire("v8-wasm",false,online);
+            try {
             unpack(dir,cpuCount>1?"smp.wasm":"kernel.wasm");if(cpuCount>1)unpack(dir,"cpu.cjs");
             if(!image().exists()&&diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
             phase="Verifying distribution";verifyImage(rootfs(distro),distro);if(distro.equals("debian"))unpack(dir,"shell.bin");
@@ -451,8 +456,17 @@ public final class MainActivity extends Activity {
                 }finally{node.setStopping(true);}
             }
             terminationConfirmed=guestEnded;
+            } finally {
+                // Both the engine gate and storage lock must fail closed
+                // before the try-with-resources scope can release storage.
+                if (!runtimeAttempted || terminationConfirmed) admission.confirmEnded();
+                else {
+                    held.retainUntilProcessExit();
+                    admission.quarantine();
+                }
+            }
         }catch(Throwable e){result="Boot failed";report=e.getClass().getSimpleName()+" during "+phase;String msg=e.toString();runOnUiThread(()->{if(!isDestroyed())terminal.display("\n"+msg+"\n");});}
-        finally{if(admission!=null){if(!runtimeAttempted||terminationConfirmed)admission.confirmEnded();else admission.quarantine();}String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();terminalReplies.clear();powerRequested.set(false);if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
+        finally{if(admission!=null&&runtimeAttempted&&!terminationConfirmed){result="Termination unconfirmed; guest storage locked until process exit";report=report+"\nEngine and guest storage quarantined";}String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();terminalReplies.clear();powerRequested.set(false);if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
     }
     @Override protected void onPause(){syncRequested=true;super.onPause();}
     @Override public void onBackPressed(){if(libraryOpen)closeLibrary();else if(worker!=null)power();else super.onBackPressed();}

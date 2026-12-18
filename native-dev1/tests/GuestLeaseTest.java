@@ -27,6 +27,14 @@ public final class GuestLeaseTest {
             File dir=new File(args[1]);
             if(args[0].equals("refuse"))mustRefuse(dir);
             else if(args[0].equals("acquire"))try(GuestLease ignored=GuestLease.acquire(dir)){}
+            else if(args[0].equals("quarantine")){
+                try(GuestLease held=GuestLease.acquire(dir)){
+                    held.retainUntilProcessExit();
+                }
+                mustRefuse(dir);
+                child(dir,"refuse");
+                System.out.println("GUEST_LEASE_QUARANTINE_HELD_PASS");
+            }
             else throw new AssertionError("Invalid mode");
             return;
         }
@@ -40,6 +48,11 @@ public final class GuestLeaseTest {
             if(!lock.isFile())throw new AssertionError("Lock inode removed");
             child(dir,"acquire");
             try(GuestLease ignored=GuestLease.acquire(dir)){}
+            child(dir,"quarantine");
+            // OS lock must be released by process exit, not by close().
+            child(dir,"acquire");
+            if(!lock.isFile())throw new AssertionError("Quarantine removed lock inode");
+            System.out.println("GUEST_LEASE_QUARANTINE_EXIT_RELEASE_PASS");
             System.out.println("GUEST_LEASE_PASS");
         } finally {
             Files.deleteIfExists(lock.toPath());Files.deleteIfExists(dir.toPath());

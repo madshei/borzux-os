@@ -148,3 +148,15 @@ The two APKs still have different permission and data boundaries; this
 is shared Android admission, not a claim that the production APK can run
 all three backends. New Android build/lint, QMP boot, lifecycle and device
 evidence remain required.
+
+### Storage ownership review
+Commit 29 introduced a process-local admission quarantine, but its
+try-with-resources storage lease could still release on uncertain runtime
+termination. Retain the actual GuestLease and strong file descriptor
+reference until process exit before leaving that scope. Image download/import
+temporary-file cleanup must also occur only while holding GuestLease, never
+after failed acquisition or after unlocking. The lock inode remains permanent;
+no disk, image, or existing user data is removed as a quarantine remedy.
+The host test requires same-process and independent-process refusal after
+quarantined close, followed by successful acquisition after holder exit.
+New CI verification pending.

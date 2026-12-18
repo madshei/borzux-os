@@ -16,10 +16,13 @@ import java.util.Set;
  */
 public final class GuestLease implements AutoCloseable {
     private static final Set<String> ACTIVE = new HashSet<>();
+    // Strong references keep quarantined file descriptors and OS locks alive
+    // until process exit. Never unlink the permanent lock inode.
+    private static final Set<GuestLease> QUARANTINED = new HashSet<>();
     private final String path;
     private final RandomAccessFile file;
     private final FileLock lock;
-    private boolean closed;
+    private boolean closed, retained;
     private GuestLease(String path, RandomAccessFile file, FileLock lock) {
         this.path = path; this.file = file; this.lock = lock;
     }
@@ -48,8 +51,15 @@ public final class GuestLease implements AutoCloseable {
             }
         }
     }
+    /** Fail closed when an engine may still access storage. Process exit is
+     * the only release path; this does not assert a clean guest shutdown. */
+    public synchronized void retainUntilProcessExit() {
+        if (closed) throw new IllegalStateException("Guest lease already closed");
+        retained = true;
+        synchronized (ACTIVE) { QUARANTINED.add(this); }
+    }
     @Override public synchronized void close() throws IOException {
-        if (closed) return;
+        if (closed || retained) return;
         closed = true;
         try { lock.release(); } finally {
             try { file.close(); } finally { synchronized (ACTIVE) { ACTIVE.remove(path); } }
