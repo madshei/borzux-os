@@ -86,3 +86,6 @@ shell, persistence and device qualification remain open. Next: 7.4.
 Two independent QEMU processes use the same disposable ext4 data disk and immutable Debian base via guest overlayfs. First boot creates a user, owned file and configuration; second verifies them. Both require clean unmount, syncfs, QMP shutdown, offline fsck and unchanged base hash. Exact kernel/module version retained. Overlay module availability and actual execution pending. No existing user disk touched.
 
 Run 50222454469 confirmed reversed VirtIO enumeration: vda 64 MiB ext4, vdb 277552 sectors EROFS. Candidate correction binds roles to fixed serials, expected geometry, kernel read-only flag and filesystem magic, failing closed before mounting on any mismatch. No pin changes. Two-boot verification pending.
+
+## 7.4 scoped host persistence — PASS
+CI 50224172725 job 154898584609: both write and read phases passed in separate QEMU processes with the same disposable ext4 disk, immutable pinned Debian EROFS, serial/geometry/magic/read-only role validation, account/file ownership/settings persistence, syncfs, clean unmount, QMP shutdown and offline fsck. Android qualification remains open. Next 7.5: Alpine first, then Kali, Ubuntu, Arch, Fedora and Void, with pinned artifacts and per-distro ABI and shell checks before persistence.
