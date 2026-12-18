@@ -38,6 +38,7 @@ jobs:
         run: |
           bash -n h3-dev/qemu-android/build.sh
           bash -n h3-dev/qemu-android/prepare-linux-fixture.sh
+          bash -n h3-dev/qemu-android/prepare-storage-fixture.sh
           bash -n h3-dev/build-android-probe.sh
           bash -n h3-dev/run-android-probe.sh
           python3 -m py_compile h3-dev/qemu-android/patch-bionic.py h3-dev/qemu-android/verify-elf.py
@@ -171,6 +172,8 @@ jobs:
           mkdir -p h3-android-probe/build/generated/probe-libs/x86_64
           install -m 755 "$RUNNER_TEMP/qemu-port/qemu-system-aarch64" h3-android-probe/build/generated/probe-libs/x86_64/libborzux_h3_qemu.so
           bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          sudo apt-get install -y e2fsprogs
+          bash h3-dev/qemu-android/prepare-storage-fixture.sh
           javac -d "$RUNNER_TEMP" h3-shared/src/main/java/dev/borzux/engine/AndroidEngineGate.java h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,QemuBoot,QemuEngineAdapter,NativeEngineAdapter,QmpShutdown}.java tests/QemuBootTest.java tests/QmpShutdownTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QmpShutdownTest
