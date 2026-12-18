@@ -1,0 +1,33 @@
+name: H3 Stage 7 multi-distro
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/multi-*'
+      - '.github/workflows/h3-multi-boot.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  alpine:
+    uses: ./.github/workflows/h3-distro-fixture.yml
+    with:
+      distro: alpine
+      artifact: '16988730759'
+    secrets: inherit
+  remaining:
+    needs: alpine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {distro: kali, artifact: '16994517688'}
+          - {distro: ubuntu, artifact: '16994517827'}
+          - {distro: archlinux, artifact: '17006785170'}
+          - {distro: fedora, artifact: '17038624766'}
+          - {distro: void, artifact: '17054585606'}
+    uses: ./.github/workflows/h3-distro-fixture.yml
+    with:
+      distro: ${{ matrix.distro }}
+      artifact: ${{ matrix.artifact }}
+    secrets: inherit

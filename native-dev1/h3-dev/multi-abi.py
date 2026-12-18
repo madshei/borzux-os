@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+import pathlib,stat,struct,subprocess,sys,tempfile
+image=pathlib.Path(sys.argv[1]).resolve()
+distro=sys.argv[2]
+with tempfile.TemporaryDirectory(prefix="bx-distro-abi-") as work:
+    root=pathlib.Path(work)/"root"
+    subprocess.run(["fsck.erofs","--extract="+str(root),str(image)],check=True)
+    counts={}
+    for p in root.rglob("*"):
+        if not stat.S_ISREG(p.lstat().st_mode): continue
+        with p.open("rb") as f: h=f.read(64)
+        if h[:4]==b"\x7fELF" and len(h)>=20 and h[5] in (1,2):
+            key=(h[4],h[5],struct.unpack_from("<H" if h[5]==1 else ">H",h,18)[0])
+            counts[key]=counts.get(key,0)+1
+    print("DISTRO_ELF_ABI_COUNTS",counts)
+    # Resolve guest absolute symlinks inside the extracted guest, never host.
+    def guest_path(name):
+        pending=name.split("/"); parts=[]; links=0
+        while pending:
+            part=pending.pop(0)
+            if part in ("","."): continue
+            if part=="..":
+                if not parts: raise ValueError("Guest path escape")
+                parts.pop(); continue
+            p=root.joinpath(*parts,part)
+            if p.is_symlink():
+                links+=1
+                if links>40: raise ValueError("Symlink loop")
+                target=str(p.readlink())
+                if target.startswith("/"): parts=[]
+                pending=target.split("/")+pending
+            else: parts.append(part)
+        return root.joinpath(*parts)
+    shell=guest_path("/bin/sh")
+    with shell.open("rb") as f: h=f.read(64)
+    if h[:6]!=b"\x7fELF\x02\x01" or struct.unpack_from("<H",h,18)[0]!=183:
+        raise SystemExit("DISTRO_ARM64_SHELL_INCOMPATIBLE: do not convert or replace pinned image")
+    print("H3_DISTRO_ARM64_SHELL_ABI_PASS",distro)

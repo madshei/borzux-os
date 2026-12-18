@@ -1,0 +1,33 @@
+name: H3 pinned distro fixture
+on:
+  workflow_call:
+    inputs:
+      distro:
+        required: true
+        type: string
+      artifact:
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu kmod zstd e2fsprogs erofs-utils
+      - name: Fetch pinned distribution
+        env:
+          GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
+          ARTIFACT: ${{ inputs.artifact }}
+        run: gh api "repos/madshei/borzux-system/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/distro.zip"
+      - name: Qualify ABI and two guest boots
+        env:
+          DISTRO: ${{ inputs.distro }}
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          bash h3-dev/qemu-android/prepare-persist-modules.sh "$RUNNER_TEMP/closure"
+          python3 h3-dev/multi-boot.py "$DISTRO" "$RUNNER_TEMP/distro.zip" h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/closure"
