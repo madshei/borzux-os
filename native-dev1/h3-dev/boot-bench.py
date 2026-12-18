@@ -69,8 +69,16 @@ def run_one(kernel, initrd, vcpus):
                 greeting, pending = qmp_read_line(sock, pending, 5)
                 assert "QMP" in greeting
                 sock.sendall(b'{"execute":"qmp_capabilities","id":"cap"}\r\n')
-                cap_response, pending = qmp_read_line(sock, pending, 5)
-                assert cap_response.get("id") == "cap" and "return" in cap_response
+                try:
+                    cap_response, pending = qmp_read_line(sock, pending, 5)
+                    assert cap_response.get("id") == "cap" and "return" in cap_response
+                except Exception as error:
+                    time.sleep(0.05)
+                    qemu_output = (root / "qemu.log").read_text(errors="replace")
+                    raise RuntimeError(
+                        f"QMP capability handshake failed; qemu_exit={proc.poll()}; "
+                        f"qemu_log={qemu_output[-3000:]}"
+                    ) from error
                 cap = True
                 boot_started = time.monotonic_ns()
                 sock.sendall(b'{"execute":"cont","id":"boot"}\r\n')
