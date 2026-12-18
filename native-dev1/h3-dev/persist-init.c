@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 // SPDX-License-Identifier: MIT
 // Trusted PID 1 for immutable Debian shell qualification, not a distro init replacement.
 #include <stdio.h>
