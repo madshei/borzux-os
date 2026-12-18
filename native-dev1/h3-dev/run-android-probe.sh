@@ -16,6 +16,9 @@ if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
     deadline=960
 fi
 timeout "${deadline}s" adb shell am instrument -w -r "${extra[@]}" dev.borzux.h3probe/.ProbeInstrumentation | tee "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -q '^INSTRUMENTATION_RESULT: device_thermal_battery=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -Eq '^INSTRUMENTATION_RESULT: environment_start_thermal_status=(NONE|LIGHT|MODERATE|SEVERE|CRITICAL|EMERGENCY|SHUTDOWN|UNKNOWN|UNAVAILABLE)$' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -Eq '^INSTRUMENTATION_RESULT: environment_end_battery_capacity_pct=(UNAVAILABLE|[0-9]+)$' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: native_abi=x86_64' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: storage_namespace=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: storage_lease=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"

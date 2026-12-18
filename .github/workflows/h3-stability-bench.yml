@@ -1,0 +1,28 @@
+name: H3 Stage 8.8 stability stress
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/stability-bench.py'
+      - 'native-dev1/h3-dev/boot-bench.py'
+      - 'native-dev1/h3-dev/qemu-android/**'
+      - '.github/workflows/h3-stability-bench.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  repeated-boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install qualified QEMU tools
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu kmod
+      - name: Prepare pinned Linux fixture
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+      - name: Run 20 independent boot and shutdown cycles
+        run: |
+          cd native-dev1
+          python3 h3-dev/stability-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/closure/initramfs.cpio" 20

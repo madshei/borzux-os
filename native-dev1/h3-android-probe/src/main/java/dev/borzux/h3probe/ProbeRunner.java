@@ -73,6 +73,8 @@ final class ProbeRunner {
             boolean offlinePermission = c.checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_DENIED;
             require(ordinaryUid, "Not ordinary Android app UID");
             require(offlinePermission, "Internet permission must be denied");
+            Bundle environmentStart = DeviceThermalBattery.sample(c);
+            DeviceThermalBattery.copy(result, "environment_start_", environmentStart);
             boolean jniChecksum = NativeProbe.checksum() == 8390656L;
             require(jniChecksum, "Native checksum mismatch");
             String abi = AndroidCapabilities.abi();
@@ -351,6 +353,11 @@ final class ProbeRunner {
                     poisoned=true;
                 }
             }
+            Bundle environmentEnd = DeviceThermalBattery.sample(c);
+            DeviceThermalBattery.copy(result, "environment_end_", environmentEnd);
+            result.putString("environment_battery_capacity_delta_pct",
+                DeviceThermalBattery.capacityDelta(environmentStart, environmentEnd));
+            result.putString("device_thermal_battery", "PASS");
             result.putString("result", "BORZUX_H3_ANDROID_NATIVE_PASS");
             return new Result(result, true);
         } catch (Throwable error) {

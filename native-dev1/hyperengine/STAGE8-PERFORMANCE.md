@@ -40,3 +40,12 @@ The CI runner exposed four CPUs to the job; cgroup CPU quota was unavailable. Th
 | 4 / multi | 1885.646 | 1861.141–1924.627 | 2010.664 | 265436 |
 
 In this minimal boot workload, 2 vCPUs took 34.6% longer and 4 vCPUs 98.8% longer than 1 vCPU to reach readiness; peak RSS also rose by about 9.2 MiB from 1 to 4 vCPUs. This fixture has no distro userspace and does not clear host file cache, so it is a host-only diagnostic rather than a device prediction. No production boot configuration changes.
+
+
+## 8.7 Thermal & Battery observability
+
+The isolated Android probe now samples elapsed realtime, Android thermal status, power-save state, battery capacity, charge counter, current, battery temperature, voltage and plugged state at the beginning and end of its run. Sensor values that Android does not expose are recorded as `UNAVAILABLE`; snapshot collection itself is reported as `device_thermal_battery=PASS`. This is telemetry plumbing, not a sustained thermal or endurance qualification. Emulator CI can verify the report path, while actual device readings and the physical stage 8.10 gate remain pending an ARM64 phone run. See `STAGE8-PHYSICAL-TEST.md` for the manual procedure.
+
+## 8.8 Stress & Stability
+
+A CI harness performs 20 fresh boots of the pinned, diskless ARM64 Linux fixture at one vCPU. Every boot must reach the unique ready marker, receive QMP capability and boot acknowledgements, shut down cleanly as a guest, exit QEMU with status 0, and produce a valid RSS sample. The workflow reports each sample and aggregate readiness/RSS ranges. It exercises repeated lifecycle stability on a CI host; it is not a thermal soak or handset endurance test.
