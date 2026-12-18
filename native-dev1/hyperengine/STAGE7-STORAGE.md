@@ -63,3 +63,6 @@ Host-only disposable raw ext4 fixture, VirtIO block, guest file and directory fs
 
 ## 7.3 Debian ABI preflight
 7.2 host CI 50219997625 emitted H3_VIRTIO_EXT4_FLUSH_PASS using the unchanged kernel. Development CI 50219997585 passed all three jobs. Before attempting real Debian boot, inspect the exact pinned System archive and extracted guest ELF architecture without executing guest code. Fail closed if /bin/sh is not AArch64. No replacement image or conversion authorized. ABI success alone is not a boot verdict; EROFS kernel support and real shell execution remain required.
+
+## 7.3 real shell candidate
+ABI CI 50220646946 verified 930 ELF files all ELF64 little-endian AArch64, including /bin/sh. Debian EROFS SHA-256 935e7bbb62ecedd1e67a066923ecc9d00ee7b75c7e0c0375882b84ec98664f52. New host QEMU test mounts this exact image read-only, executes its real shell and utilities inside guest chroot, verifies markers, QMP guest shutdown and unchanged image hash. This is a shell qualification, not full Debian init/service or interactive Android qualification. EROFS support remains subject to CI.

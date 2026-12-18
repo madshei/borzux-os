@@ -1,0 +1,29 @@
+name: H3 Stage 7 Debian real shell
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/debian-boot.py'
+      - 'native-dev1/h3-dev/debian-init.c'
+      - '.github/workflows/h3-debian-boot.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu
+      - name: Fetch exact System artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$RUNNER_TEMP/system.zip"
+      - name: Boot immutable Debian under qualified kernel
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/debian-init.c -o "$RUNNER_TEMP/debian-init"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/debian-init" "$RUNNER_TEMP/debian.cpio"
+          python3 h3-dev/debian-boot.py "$RUNNER_TEMP/system.zip" h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/debian.cpio"
