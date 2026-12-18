@@ -81,3 +81,6 @@ H3_DEBIAN_REAL_SHELL_READONLY_PASS. The ENODEV failure was resolved
 by loading the matching EROFS dependency closure, without changing pins.
 7.3 host read-only shell scope PASS; full distro init, interactive Android
 shell, persistence and device qualification remain open. Next: 7.4.
+
+## 7.4 candidate
+Two independent QEMU processes use the same disposable ext4 data disk and immutable Debian base via guest overlayfs. First boot creates a user, owned file and configuration; second verifies them. Both require clean unmount, syncfs, QMP shutdown, offline fsck and unchanged base hash. Exact kernel/module version retained. Overlay module availability and actual execution pending. No existing user disk touched.
