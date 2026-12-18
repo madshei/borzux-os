@@ -31,31 +31,42 @@ Results (five rotated samples per case; fixed 200M total guest operations):
 
 The CI runner exposed four CPUs to the job; cgroup CPU quota was unavailable. The 4-vCPU MTTCG case used the full observed runner affinity, and process RSS rose by about 10 MiB from 1 to 4 vCPUs. This supports SMP scaling for this CPU-bound fixture on this host, not a phone performance claim. Stage 8.5 host benchmark is complete. No Android/WASM performance comparison, physical-device qualification or production tuning was done; boot, thermal, stress and seven-distro work remain separate stages.
 
-8.6 Boot Optimization measures time from each fresh QEMU process launch to the single guest PID 1 readiness marker on the pinned Linux ARM64 kernel + minimal initramfs fixture, at 1/2/4 vCPUs with TCG multi, five rotated runs each. Captures readiness latency, full process lifetime through QMP-verified guest shutdown, and peak RSS. The readiness marker follows Linux/aarch64 validation and a read-only sysfs mount; it does not represent distro shell, desktop or Android app readiness. Host CI only; host file cache is not cleared between samples. CI [50320685553](https://github.com/madshei/borzux-os/actions/runs/50320685553) passed at ad67548d551b3efd18682813e6a1fad481563558 with five samples per vCPU count. Boot-to-ready is measured from the QMP `cont` command; total QEMU wall time starts before process launch.
+8.6 Boot Optimization measures time from each fresh QEMU process launch to the single guest PID 1 readiness marker on the pinned Linux ARM64 kernel + minimal initramfs fixture, at 1/2/4 vCPUs with TCG multi, five rotated runs each. Captures readiness latency, full process lifetime through QMP-verified guest shutdown, and peak RSS. The readiness marker follows Linux/aarch64 validation and a read-only sysfs mount; it does not represent distro shell, desktop or Android app readiness. Host CI only; host file cache is not cleared between samples. CI [50325800678](https://github.com/madshei/borzux-os/actions/runs/50325800678) passed at e069fc7acb30919e4626b2aa14de8fb067b53dcd with five samples per vCPU count. Boot-to-ready is measured from the QMP `cont` command; total QEMU wall time starts before process launch.
 
 | vCPU / TCG | Median ready (ms) | Range (ms) | Median total wall (ms) | Median peak RSS (KiB) |
 | --- | ---: | ---: | ---: | ---: |
-| 1 / multi | 949.038 | 931.633–961.421 | 1071.609 | 256044 |
-| 2 / multi | 1277.103 | 1186.299–1326.163 | 1401.676 | 260356 |
-| 4 / multi | 1885.646 | 1861.141–1924.627 | 2010.664 | 265436 |
+| 1 / multi | 1174.374 | 1168.278–1181.289 | 1302.880 | 256152 |
+| 2 / multi | 1510.358 | 1471.357–1540.048 | 1644.947 | 262128 |
+| 4 / multi | 2108.615 | 2096.400–2166.332 | 2233.700 | 265660 |
 
-In this minimal boot workload, 2 vCPUs took 34.6% longer and 4 vCPUs 98.8% longer than 1 vCPU to reach readiness; peak RSS also rose by about 9.2 MiB from 1 to 4 vCPUs. This fixture has no distro userspace and does not clear host file cache, so it is a host-only diagnostic rather than a device prediction. No production boot configuration changes.
-
+In this minimal boot workload, 2 vCPUs took 28.6% longer and 4 vCPUs 79.6% longer than 1 vCPU to reach readiness; peak RSS also rose by about 9.3 MiB from 1 to 4 vCPUs. This fixture has no distro userspace and does not clear host file cache, so it is a host-only diagnostic rather than a device prediction. No production boot configuration changes.
 
 ## 8.7 Thermal & Battery observability
 
-The isolated Android probe now samples elapsed realtime, Android thermal status, power-save state, battery capacity, charge counter, current, battery temperature, voltage and plugged state at the beginning and end of its run. Sensor values that Android does not expose are recorded as `UNAVAILABLE`; snapshot collection itself is reported as `device_thermal_battery=PASS`. This is telemetry plumbing, not a sustained thermal or endurance qualification. Emulator CI can verify the report path, while actual device readings and the physical stage 8.10 gate remain pending an ARM64 phone run. See `STAGE8-PHYSICAL-TEST.md` for the manual procedure.
+The isolated Android probe now samples elapsed realtime, Android thermal status, power-save state, battery capacity, charge counter, current, battery temperature, voltage and plugged state at the beginning and end of its run. Sensor values that Android does not expose are recorded as `UNAVAILABLE`; snapshot collection itself is reported as `device_thermal_battery=PASS`. This is telemetry plumbing, not a sustained thermal or endurance qualification. Emulator CI can verify the report path, while actual device readings and the physical stage 8.10 gate remain pending an ARM64 phone run. CI [50326247323](https://github.com/madshei/borzux-os/actions/runs/50326247323) recorded `device_thermal_battery=PASS`, thermal status `NONE` and battery capacity 100% on the API 35 x86_64 emulator. This verifies reporting only; physical phone measurement remains pending. See `STAGE8-PHYSICAL-TEST.md` for the manual procedure.
 
 ## 8.8 Stress & Stability
 
-A CI harness performs 20 fresh boots of the pinned, diskless ARM64 Linux fixture at one vCPU. Every boot must reach the unique ready marker, receive QMP capability and boot acknowledgements, shut down cleanly as a guest, exit QEMU with status 0, and produce a valid RSS sample. The workflow reports each sample and aggregate readiness/RSS ranges. It exercises repeated lifecycle stability on a CI host; it is not a thermal soak or handset endurance test.
+A CI harness performs 20 fresh boots of the pinned, diskless ARM64 Linux fixture at one vCPU. Every boot must reach the unique ready marker, receive QMP capability and boot acknowledgements, shut down cleanly as a guest, exit QEMU with status 0, and produce a valid RSS sample. The workflow reports each sample and aggregate readiness/RSS ranges. CI [50325800721](https://github.com/madshei/borzux-os/actions/runs/50325800721) passed all 20 cycles with zero failures: median ready 1161.535 ms (range 1124.262–1209.623 ms), median peak RSS 256178 KiB (range 254012–256840 KiB), total 26.093 s. It exercises repeated lifecycle stability on a CI host; it is not a thermal soak or handset endurance test.
 
 
 ## 8.9 Seven-distro benchmark
 
-The host CI bench now records actual QEMU wall time for each verified persistence write/read boot (Debian records its read-only shell boot). It reuses the Stage 7 pinned EROFS artifacts, exact digest checks, ext4 `e2fsck`, sibling isolation checks and clean guest QMP shutdown. Results are timing observations for the CI host; a workflow PASS requires Debian and all six other distro fixtures. Stage 8.10 final CI and physical-device review remain after this matrix.
+The host CI bench now records actual QEMU wall time for each verified persistence write/read boot (Debian records its read-only shell boot). It reuses the Stage 7 pinned EROFS artifacts, exact digest checks, ext4 `e2fsck`, sibling isolation checks and clean guest QMP shutdown. CI [50324930976](https://github.com/madshei/borzux-os/actions/runs/50324930976) passed Debian plus the six pinned distro fixtures. One write/read pair was measured per distro on that host; values are samples, not medians.
+
+| Distro | Write boot (ms) | Read boot (ms) |
+| --- | ---: | ---: |
+| Debian | 2416.169 | — |
+| Alpine | 1628.251 | 1509.022 |
+| Kali | 4012.973 | 3581.293 |
+| Ubuntu | 4033.168 | 3545.328 |
+| Arch Linux | 3420.828 | 3031.727 |
+| Fedora | 4341.316 | 3053.260 |
+| Void | 4084.980 | 3729.693 |
+
+These are host-specific timing observations; no handset speed claim follows.
 
 
 ## 8.10 Final CI & Physical Test
 
-The final reusable workflow runs the native/Android regression suite, the separate QEMU Android source build plus API 35 emulator guest boot, the 20-cycle stability check and all seven distro jobs. It emits `H3_STAGE8_AUTOMATED_FINAL_CI_PASS` only when all three job groups pass. The independent physical ARM64 phone check remains a manual gate: record a report using `STAGE8-PHYSICAL-TEST.md` and review it before calling stage 8.7/8.10 physically complete. No production settings or release status are changed by these development checks.
+The final reusable workflow runs the native/Android regression suite, the separate QEMU Android source build plus API 35 emulator guest boot, the 20-cycle stability check and all seven distro jobs. Run [50326247323](https://github.com/madshei/borzux-os/actions/runs/50326247323) passed: native/Android regression, QEMU Android source build and seven guest boots, 20-cycle stability, and all seven distro jobs. It emitted `H3_STAGE8_AUTOMATED_FINAL_CI_PASS`. The run retained `borzux-h3-arm64-phone-probe` and `borzux-h3-arm64-corresponding-source` artifacts. The independent physical ARM64 phone check remains a manual gate: record a report using `STAGE8-PHYSICAL-TEST.md` and review it before calling stages 8.7 and 8.10 fully complete. No production settings or release status are changed by these development checks.

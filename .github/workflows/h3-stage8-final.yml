@@ -47,3 +47,6 @@ jobs:
           test "$SEVEN_DISTRO" = success
           echo H3_STAGE8_AUTOMATED_FINAL_CI_PASS
           echo H3_PHYSICAL_ARM64_DEVICE_REVIEW_PENDING
+      - '!native-dev1/hyperengine/STAGE8-PERFORMANCE.md'
+      - '!native-dev1/hyperengine/STAGE8-PHYSICAL-TEST.md'
+      - '!.github/workflows/h3-stage8-final.yml'
