@@ -4,6 +4,7 @@ on:
     branches: [h3-native-qemu-dev]
     paths:
       - 'native-dev1/h3-dev/storage-policy*'
+      - 'native-dev1/h3-dev/storage-isolation*'
       - 'native-dev1/hyperengine/distros.mjs'
       - '.github/workflows/h3-storage-policy.yml'
 permissions:
@@ -16,4 +17,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test native-dev1/h3-dev/storage-policy.test.mjs
+      - run: node --test native-dev1/h3-dev/storage-policy.test.mjs native-dev1/h3-dev/storage-isolation.test.mjs

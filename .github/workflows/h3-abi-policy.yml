@@ -1,0 +1,15 @@
+name: H3 Stage 7 native ABI policy
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/elf-abi*'
+      - '.github/workflows/h3-abi-policy.yml'
+permissions:
+  contents: read
+jobs:
+  abi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 native-dev1/h3-dev/elf-abi-test.py
