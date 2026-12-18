@@ -66,3 +66,6 @@ Host-only disposable raw ext4 fixture, VirtIO block, guest file and directory fs
 
 ## 7.3 real shell candidate
 ABI CI 50220646946 verified 930 ELF files all ELF64 little-endian AArch64, including /bin/sh. Debian EROFS SHA-256 935e7bbb62ecedd1e67a066923ecc9d00ee7b75c7e0c0375882b84ec98664f52. New host QEMU test mounts this exact image read-only, executes its real shell and utilities inside guest chroot, verifies markers, QMP guest shutdown and unchanged image hash. This is a shell qualification, not full Debian init/service or interactive Android qualification. EROFS support remains subject to CI.
+
+### Debian failure investigation
+Run 50221064777 verified the exact kernel and image pins but emitted BORZUX_H3_DEBIAN_FAIL before shell success. Original fixture did not report failing syscall; root cause is not yet established. Add explicit errno, child exit status, kernel config and boot logs. Do not change image or kernel pins or weaken the verdict.
