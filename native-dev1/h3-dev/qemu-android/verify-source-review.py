@@ -32,7 +32,8 @@ for rel in ("provenance/commit.txt","provenance/qemu-build-commands.txt",
             "provenance/qemu-buildoptions.json","provenance/qemu-elf.txt",
             "provenance/guest-runtime-packages.tsv","provenance/linux-init.map",
             "guest/linux-init.o","borzux/native-dev1/h3-dev/linux-init.c",
-            "borzux/native-dev1/h3-dev/qemu-android/patch-bionic.py"):
+            "borzux/native-dev1/h3-dev/qemu-android/patch-bionic.py",
+            "borzux/native-dev1/h3-shared/src/main/java/dev/borzux/engine/AndroidEngineGate.java"):
     require((root/rel).is_file() and (root/rel).stat().st_size>0, "Missing review input: "+rel)
 print("H3_SOURCE_REVIEW_INPUTS_PASS")
 print("LEGAL_AND_DISTRIBUTION_REVIEW_OPEN")

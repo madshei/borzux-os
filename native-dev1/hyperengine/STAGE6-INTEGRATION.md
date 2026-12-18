@@ -160,3 +160,19 @@ no disk, image, or existing user data is removed as a quarantine remedy.
 The host test requires same-process and independent-process refusal after
 quarantined close, followed by successful acquisition after holder exit.
 New CI verification pending.
+
+### Source transport recovery
+
+Run 50215123354 x86_64 failed on both Cairographics and X.Org transport
+timeouts. The exact upstream Pixman 0.46.4 archive is retained in source
+artifact 17167113740 (run 50165219301). As a temporary third transport
+route, CI retrieves this specific source artifact only on both upstream
+transport failures, checks the entire ZIP's recorded SHA-256, selects
+only the exact regular pixman.tar member, rejects duplicate or malformed
+members, and independently verifies its unchanged sources.lock hash.
+No prior binary is reused. Artifact expiry is 2027-01-16; this is not
+a permanent mirror and recovery fails closed if unavailable. The shared
+Android gate source is now also included in the paired source archive.
+Commit 30 host CI 50215550005 emitted shared admission PASS,
+GUEST_LEASE_QUARANTINE_HELD_PASS and GUEST_LEASE_QUARANTINE_EXIT_RELEASE_PASS.
+Full Android QMP execution and physical qualification remain open.

@@ -38,15 +38,26 @@ while read -r name version url hash; do
     if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --location --connect-timeout 20 --max-time 180 --retry 1 --output "$archive" "$url"; then
         if [[ "$name" != pixman || "$version" != 0.46.4 ]]; then exit 1; fi
         rm -f "$archive"
-        curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --location --connect-timeout 20 --max-time 180 --retry 2 --output "$archive" \
-            'https://www.x.org/releases/individual/lib/pixman-0.46.4.tar.gz'
-        echo "PINNED_SOURCE_MIRROR pixman $version"
+        if curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --location --connect-timeout 20 --max-time 180 --retry 1 --output "$archive" \
+            'https://www.x.org/releases/individual/lib/pixman-0.46.4.tar.gz'; then
+            echo "PINNED_SOURCE_MIRROR pixman $version"
+        else
+            # Verified source-only recovery from the earlier successful
+            # paired artifact (expires 2027-01-16). No binaries are reused.
+            rm -f "$archive"
+            test -n "${GH_TOKEN:-}"
+            bundle="$root/downloads/previous-source.zip"
+            gh api repos/madshei/borzux-os/actions/artifacts/17167113740/zip > "$bundle"
+            python3 "$here/recover-pixman.py" "$bundle" "$archive"
+            rm -f "$bundle"
+        fi
     fi
     printf '%s  %s\n' "$hash" "$archive" | sha256sum --check --strict
     mkdir "$root/src/$name"
     tar -xf "$archive" -C "$root/src/$name" --strip-components=1 --no-same-owner --no-same-permissions
     printf 'SOURCE_VERIFIED %s %s\n' "$name" "$version"
 done < "$here/sources.lock"
+unset GH_TOKEN
 
 # Verify and patch the pinned upstream tree before compiling dependencies.
 "$CC" -dM -E -x c /dev/null | grep -Fx '#define __ANDROID__ 1'

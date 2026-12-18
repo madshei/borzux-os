@@ -9,7 +9,7 @@ test -d "$review/upstream"
 test -f "$review/provenance/guest-kernel-control.txt"
 mkdir -p "$review/ubuntu-source" "$review/borzux" "$review/provenance"
 git rev-parse HEAD > "$review/provenance/commit.txt"
-git archive HEAD native-dev1/h3-dev native-dev1/h3-android-probe native-dev1/build.gradle native-dev1/settings.gradle native-dev1/gradle.properties native-dev1/tests .github/workflows/h3-qemu-port.yml | tar -xf - -C "$review/borzux"
+git archive HEAD native-dev1/h3-dev native-dev1/h3-android-probe native-dev1/h3-shared native-dev1/build.gradle native-dev1/settings.gradle native-dev1/gradle.properties native-dev1/tests .github/workflows/h3-qemu-port.yml | tar -xf - -C "$review/borzux"
 # Keep exact archive digests and avoid trusting an unsigned third-party mirror.
 lists="$(mktemp -d "$RUNNER_TEMP/source-index.XXXXXXXX")"
 mkdir -p "$lists/lists/partial"
