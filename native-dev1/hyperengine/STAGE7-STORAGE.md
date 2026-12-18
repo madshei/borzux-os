@@ -99,3 +99,11 @@ Debian: run 50224172725. Alpine, Ubuntu, Arch, Void, Fedora and Kali: run 502270
 ### 7.6 — Native compatibility (started)
 
 Separate Android Bionic host executables from Linux guest ELF ABI. ARM64 machine alone does not establish native compatibility. Inspect PT_INTERP and dynamic dependencies; distinguish Bionic, glibc, musl and static/unknown. Fail closed for unsupported native execution; retain existing WASM production dispatch and QEMU guest path. No root, linker substitution, host library injection or arbitrary guest executable launch. Next: implement and test ELF classification against pinned rootfs and Android fixtures.
+
+### 7.6 — scoped ABI compatibility PASS
+
+Runs 50247173406 and 50247173464 confirm real ARM64 shell interpreter and loader in all seven pinned rootfs images; Alpine musl, other six glibc. Direct DT_NEEDED inventory and real guest shell execution verified (Debian execution in earlier 7.4). Android Bionic QEMU PIE dependency allowlist and native fixture execution were qualified in stages 3–6. This is not authorization for arbitrary guest ELF execution on Android; transitive dependency inventory and general native Linux compatibility remain unqualified. Production remains WASM-only.
+
+### 7.7 — isolation qualification in progress
+
+Policy tests passed in run 50246158406. Add real two-boot sibling sentinel integrity checks; these do not substitute for Android path/lease enforcement or real multi-disk isolation.

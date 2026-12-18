@@ -27,6 +27,15 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
     subprocess.run([sys.executable,str(scripts/"make-initramfs.py"),str(init),str(initrd),str(modules)],check=True)
     image.chmod(0o400)
     args=["qemu-system-aarch64","-no-user-config","-nodefaults","-machine","virt","-cpu","cortex-a57","-accel","tcg","-smp","1","-m","512M","-display","none","-monitor","none","-nic","none","-qmp","stdio","-serial","file:/proc/self/fd/2","-S","-action","reboot=reset,shutdown=poweroff,panic=exit-failure","-kernel",str(kernel),"-initrd",str(initrd),"-append","console=ttyAMA0 rdinit=/init loglevel=7 panic=0","-blockdev",json.dumps({"driver":"file","filename":str(image),"node-name":"basefile","read-only":True}),"-blockdev",json.dumps({"driver":"raw","file":"basefile","node-name":"base","read-only":True}),"-device","virtio-blk-device,drive=base,serial=BXDISTROBASE"]
+    # Separate sibling disks and legacy WASM sentinel, never passed to QEMU.
+    siblings=[]
+    for other in ("debian","alpine","kali","ubuntu","archlinux","fedora","void","wasm"):
+        if other==distro: continue
+        folder=pathlib.Path(work)/"isolation"/other
+        folder.mkdir(parents=True)
+        sibling=folder/"guest-data.raw"
+        with sibling.open("xb") as f:f.write(("BORZUX_ISOLATION:"+other).encode())
+        siblings.append((sibling,digest(sibling),sibling.stat().st_ino,sibling.stat().st_size))
     disk=pathlib.Path(work)/"guest-data.raw"
     with disk.open("xb") as f:f.truncate(64*1024*1024)
     subprocess.run(["mkfs.ext4","-q","-F",str(disk)],check=True)
@@ -51,5 +60,8 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
         assert digest(image)==pin
         assert (disk.stat().st_ino,disk.stat().st_size)==identity
         subprocess.run(["e2fsck","-fn",str(disk)],check=True)
+        for sibling,sha,ino,length in siblings:
+            assert digest(sibling)==sha and (sibling.stat().st_ino,sibling.stat().st_size)==(ino,length)
+        print("H3_STORAGE_SIBLING_UNCHANGED_PASS",distro,phase)
         print("H3_PERSIST_PHASE_PASS",phase)
     print("H3_DISTRO_PERSISTENCE_PASS",distro)
