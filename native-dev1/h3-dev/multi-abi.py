@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-import pathlib,stat,struct,subprocess,sys,tempfile
+import pathlib,stat,struct,subprocess,sys,tempfile,importlib.util
+spec=importlib.util.spec_from_file_location('elf_abi',pathlib.Path(__file__).with_name('elf-abi.py'))
+abi=importlib.util.module_from_spec(spec);spec.loader.exec_module(abi)
 image=pathlib.Path(sys.argv[1]).resolve()
 distro=sys.argv[2]
 with tempfile.TemporaryDirectory(prefix="bx-distro-abi-") as work:
@@ -48,4 +50,9 @@ with tempfile.TemporaryDirectory(prefix="bx-distro-abi-") as work:
     with shell.open("rb") as f: h=f.read(64)
     if h[:6]!=b"\x7fELF\x02\x01" or struct.unpack_from("<H",h,18)[0]!=183:
         raise SystemExit("DISTRO_ARM64_SHELL_INCOMPATIBLE: do not convert or replace pinned image")
+    with shell.open("rb") as f: family=abi.classify(f)
+    print("DISTRO_REAL_SHELL_INTERPRETER",distro,family)
+    expected={"alpine":"musl","kali":"glibc","ubuntu":"glibc","archlinux":"glibc","fedora":"glibc"}
+    if distro in expected and family!=expected[distro]: raise SystemExit("Unexpected shell interpreter")
+    if family not in ("glibc","musl","no-interpreter"): raise SystemExit("Unsupported guest shell ABI")
     print("H3_DISTRO_ARM64_SHELL_ABI_PASS",distro)
