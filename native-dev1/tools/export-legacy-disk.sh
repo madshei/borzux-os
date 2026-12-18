@@ -2,11 +2,12 @@
 # Read-only export of a stopped legacy debuggable Borzux installation.
 set -euo pipefail
 umask 077
-if [[ $# != 3 ]]; then
-  echo "Usage: bash export-legacy-disk.sh ADB_SERIAL DISTRO NEW_BACKUP.ext4.gz" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+  echo "Usage: bash export-legacy-disk.sh ADB_SERIAL DISTRO NEW_BACKUP.ext4.gz [PACKAGE_ID]" >&2
   exit 2
 fi
 serial="$1"; distro="$2"; out="$3"
+requested_package="${4:-${BORZUX_LEGACY_PACKAGE:-}}"
 case "$distro" in
   debian) disk=data.ext4 ;;
   alpine|kali|ubuntu|archlinux|fedora|void) disk="data-$distro.ext4" ;;
@@ -15,10 +16,34 @@ esac
 [[ "$out" == *.ext4.gz && ! -e "$out" && ! -L "$out" ]] || {
   echo "Choose a new .ext4.gz output file; existing files are not overwritten" >&2; exit 2;
 }
-package=dev.borzux.lab
 remote="no_backup/$disk"
 base="no_backup/$distro.erofs"
 a=(adb -s "$serial")
+allowed_packages=(dev.borzux.lab.preview030 dev.borzux.lab)
+package=""
+if [[ -n "$requested_package" ]]; then
+  case "$requested_package" in
+    dev.borzux.lab.preview030|dev.borzux.lab) package="$requested_package" ;;
+    *) echo "Unsupported legacy package ID" >&2; exit 2 ;;
+  esac
+  "${a[@]}" shell run-as "$package" id >/dev/null || {
+    echo "Selected package is not installed and debuggable" >&2; exit 1;
+  }
+else
+  matches=()
+  for candidate in "${allowed_packages[@]}"; do
+    if "${a[@]}" shell run-as "$candidate" id >/dev/null 2>&1; then
+      matches+=("$candidate")
+    fi
+  done
+  if [[ ${#matches[@]} != 1 ]]; then
+    echo "Expected exactly one debuggable Borzux package; found ${#matches[@]}" >&2
+    echo "Pass PACKAGE_ID explicitly or set BORZUX_LEGACY_PACKAGE" >&2
+    exit 1
+  fi
+  package="${matches[0]}"
+fi
+echo "Using legacy package: $package" >&2
 remote_check() {
   local result
   result="$("${a[@]}" shell "if pidof $package >/dev/null 2>&1; then echo RUNNING; else echo STOPPED; fi" | tr -d '\r')"
