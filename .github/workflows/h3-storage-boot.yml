@@ -1,0 +1,24 @@
+name: H3 Stage 7 VirtIO storage
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/storage-*'
+      - '.github/workflows/h3-storage-boot.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu e2fsprogs
+      - name: Recover qualified kernel from signed-source fixture preparation
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/storage-init.c -o "$RUNNER_TEMP/storage-init"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/storage-init" "$RUNNER_TEMP/storage.cpio"
+          python3 h3-dev/storage-boot.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/storage.cpio"

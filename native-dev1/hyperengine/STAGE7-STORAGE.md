@@ -57,3 +57,6 @@ distro source requires explicit provenance and qualification.
 7.10 CI, physical device, final review
 
 No production release or signing changes. No Stage 7 PASS until evidence.
+
+## 7.2 candidate
+Host-only disposable raw ext4 fixture, VirtIO block, guest file and directory fsync, unmount, QMP guest shutdown, offline e2fsck and marker verification. Kernel hash must match Stage 6; if the signed apt selection changes or drivers are modular, CI fails closed. Android storage and real distro boot are not yet qualified.
