@@ -17,6 +17,8 @@ if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
 fi
 timeout "${deadline}s" adb shell am instrument -w -r "${extra[@]}" dev.borzux.h3probe/.ProbeInstrumentation | tee "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: native_abi=x86_64' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -q '^INSTRUMENTATION_RESULT: storage_namespace=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
+grep -q '^INSTRUMENTATION_RESULT: storage_lease=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: native_jni=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: packaged_process=PASS' "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: engine_api_version=1' "$RUNNER_TEMP/h3-android-instrumentation.txt"

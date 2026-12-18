@@ -96,6 +96,18 @@ final class ProbeRunner {
             catch(java.io.IOException expected) { rejected=true; }
             require(rejected,"Invalid storage namespace accepted");
             result.putString("storage_namespace","PASS");
+            // Probe-only lock test. No second descriptor to the same inode while held.
+            for(java.nio.file.Path ns:namespaces) {
+                try(java.nio.channels.FileChannel channel=StorageNamespace.lockChannel(ns);
+                    java.nio.channels.FileLock lease=channel.tryLock()) {
+                    require(lease!=null && lease.isValid(),"Storage lease unavailable");
+                    boolean blocked=false;
+                    try { channel.tryLock(); }
+                    catch(java.nio.channels.OverlappingFileLockException expected) { blocked=true; }
+                    require(blocked,"Overlapping storage lease accepted");
+                }
+            }
+            result.putString("storage_lease","PASS");
             result.putString("native_jni", "PASS");
             int rx = AndroidCapabilities.executableMemory();
             int split = AndroidCapabilities.splitMemory();

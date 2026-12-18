@@ -24,5 +24,10 @@ final class StorageNamespace {
         if (!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Invalid private root");
         return directory(directory(root,"h3-storage-v1"),distro);
     }
+    static java.nio.channels.FileChannel lockChannel(Path namespace) throws IOException {
+        Path p=namespace.resolve("guest.lock");
+        return java.nio.channels.FileChannel.open(p,java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS);
+    }
     private StorageNamespace() {}
 }
