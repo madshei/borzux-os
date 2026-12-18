@@ -194,6 +194,47 @@ final class ProbeRunner {
                     result.putString("qemu_guest_marker", "BORZUX_H3_LINUX_OK");
                     result.putString("qemu_boot_elapsed_ms", Long.toString(android.os.SystemClock.elapsedRealtime() - started));
                     result.putString("qemu_linux", "BORZUX_H3_ANDROID_QEMU_LINUX_PASS");
+                    // Emulator-only packaged fixture; never access existing guest disks.
+                    if (!physicalOnly && java.util.Arrays.asList(c.getAssets().list("qemu/storage")).contains("SHA256SUMS")) {
+                        File disk=new File(work,"guest-data.raw");
+                        File storageInit=new File(work,"storage.cpio");
+                        try {
+                            String manifest;
+                            try(InputStream in=c.getAssets().open("qemu/storage/SHA256SUMS")) {
+                                manifest=new String(in.readNBytes(1024),StandardCharsets.US_ASCII);
+                            }
+                            String[] names={"initramfs.cpio","guest-data.raw"};
+                            File[] outputs={storageInit,disk};
+                            for(int i=0;i<names.length;i++) {
+                                try(InputStream in=c.getAssets().open("qemu/storage/"+names[i]);
+                                    java.nio.channels.FileChannel out=java.nio.channels.FileChannel.open(outputs[i].toPath(),
+                                        java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE)) {
+                                    byte[] buf=new byte[65536]; long size=0;
+                                    for(int n;(n=in.read(buf))!=-1;) {
+                                        size+=n; require(size<=64L*1024*1024,"Storage fixture too large");
+                                        java.nio.ByteBuffer bytes=java.nio.ByteBuffer.wrap(buf,0,n);
+                                        while(bytes.hasRemaining()) out.write(bytes);
+                                    }
+                                    out.force(true);
+                                }
+                                require(manifest.contains(sha256(outputs[i])+"  "+names[i]+"\n"),"Storage fixture hash mismatch");
+                            }
+                            require(storageLock.isValid(),"Storage lease lost");
+                            mayCleanup=false;
+                            EngineCoordinator.Session storageSession=QemuBoot.launch(qemuExe,kernel,storageInit,work,150000,disk);
+                            try {
+                                String storageConsole=storageSession.await();
+                                require(QemuBoot.verifiedMarker(0,storageConsole,true),"Storage guest verdict failed");
+                            } finally {
+                                if(!storageSession.ended()) storageSession.stop();
+                                mayCleanup=storageSession.ended();
+                            }
+                            require(mayCleanup && storageLock.isValid(),"Storage lifecycle uncertain");
+                            result.putString("qemu_ext4","PASS");
+                        } finally {
+                            if(mayCleanup) { disk.delete(); storageInit.delete(); }
+                        }
+                    }
                 }
             } finally {
                 // Never delete a staged fixture while process termination is uncertain.
