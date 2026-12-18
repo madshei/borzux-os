@@ -172,4 +172,4 @@ jobs:
             sleep 2
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          BX_PROBE_QEMU=1 bash h3-dev/run-android-probe.sh
+          bash h3-dev/run-android-probe.sh

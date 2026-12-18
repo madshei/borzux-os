@@ -9,6 +9,7 @@ on:
       - '.github/workflows/h3-dev.yml'
       - '.github/workflows/h3-stability-bench.yml'
       - '.github/workflows/h3-seven-distro-bench.yml'
+      - '.github/workflows/h3-qemu-port.yml'
       - '.github/workflows/h3-stage8-final.yml'
   workflow_dispatch:
 permissions:
@@ -18,6 +19,11 @@ jobs:
   native-android-regression:
     uses: ./.github/workflows/h3-dev.yml
     secrets: inherit
+  android-qemu-guest:
+    uses: ./.github/workflows/h3-qemu-port.yml
+    with:
+      run_android_boot: true
+    secrets: inherit
   stability:
     uses: ./.github/workflows/h3-stability-bench.yml
   seven-distro:
@@ -25,16 +31,18 @@ jobs:
     secrets: inherit
   final-ci-summary:
     if: always()
-    needs: [native-android-regression, stability, seven-distro]
+    needs: [native-android-regression, android-qemu-guest, stability, seven-distro]
     runs-on: ubuntu-latest
     steps:
       - name: Require all automated gates
         env:
           NATIVE_ANDROID: ${{ needs.native-android-regression.result }}
+          ANDROID_QEMU_GUEST: ${{ needs.android-qemu-guest.result }}
           STABILITY: ${{ needs.stability.result }}
           SEVEN_DISTRO: ${{ needs.seven-distro.result }}
         run: |
           test "$NATIVE_ANDROID" = success
+          test "$ANDROID_QEMU_GUEST" = success
           test "$STABILITY" = success
           test "$SEVEN_DISTRO" = success
           echo H3_STAGE8_AUTOMATED_FINAL_CI_PASS

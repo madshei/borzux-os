@@ -14,6 +14,12 @@ on:
       - 'native-dev1/tests/qemu-launch-fixture.c'
       - 'native-dev1/h3-dev/run-android-probe.sh'
       - 'native-dev1/h3-dev/build-android-probe.sh'
+  workflow_call:
+    inputs:
+      run_android_boot:
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       run_android_boot:
