@@ -43,7 +43,21 @@ In this minimal boot workload, 2 vCPUs took 28.6% longer and 4 vCPUs 79.6% longe
 
 ## 8.7 Thermal & Battery observability
 
-The isolated Android probe now samples elapsed realtime, Android thermal status, power-save state, battery capacity, charge counter, current, battery temperature, voltage and plugged state at the beginning and end of its run. Sensor values that Android does not expose are recorded as `UNAVAILABLE`; snapshot collection itself is reported as `device_thermal_battery=PASS`. This is telemetry plumbing, not a sustained thermal or endurance qualification. Emulator CI can verify the report path, while actual device readings and the physical stage 8.10 gate remain pending an ARM64 phone run. CI [50326247323](https://github.com/madshei/borzux-os/actions/runs/50326247323) recorded `device_thermal_battery=PASS`, thermal status `NONE` and battery capacity 100% on the API 35 x86_64 emulator. This verifies reporting only; physical phone measurement remains pending. See `STAGE8-PHYSICAL-TEST.md` for the manual procedure.
+The isolated Android probe samples elapsed realtime, Android thermal status, power-save state, battery capacity, charge counter, current, battery temperature, voltage and plugged state at the beginning and end of its run. Missing sensors are reported as `UNAVAILABLE`.
+
+The API 35 x86_64 emulator confirmed telemetry reporting in CI [50326247323](https://github.com/madshei/borzux-os/actions/runs/50326247323). The physical ARM64 probe report supplied by the user then passed on an ordinary Android API 31 `user` build (`native_abi=arm64-v8a`, `INSTRUMENTATION_CODE: -1`). The 36.951-second run reported `device_thermal_battery=PASS`, thermal status `NONE` at both snapshots, battery temperature 39.2°C at both snapshots, and a 5.532-second Debian QEMU boot.
+
+| Battery observation | Start | End |
+| --- | ---: | ---: |
+| Capacity | 87% | 88% |
+| Charge counter | 2675091 µAh | 2700260 µAh |
+| Current | -2195311 µA | -2286131 µA |
+| Voltage | 4405 mV | 4412 mV |
+| Temperature | 39.2°C | 39.2°C |
+| Plugged / power-save | 1 / false | 1 / false |
+
+The report also passed the Linux guest marker, Debian persistence, ext4 persistence, storage isolation/lifecycle, QMP guest shutdown, native/JNI and memory permission checks. This closes the physical probe smoke gate for stages 8.7 and 8.10. The short run was performed while plugged in; it does not measure battery endurance or sustained thermal behavior.
+
 
 ## 8.8 Stress & Stability
 
@@ -69,4 +83,6 @@ These are host-specific timing observations; no handset speed claim follows.
 
 ## 8.10 Final CI & Physical Test
 
-The final reusable workflow runs the native/Android regression suite, the separate QEMU Android source build plus API 35 emulator guest boot, the 20-cycle stability check and all seven distro jobs. Run [50326247323](https://github.com/madshei/borzux-os/actions/runs/50326247323) passed: native/Android regression, QEMU Android source build and seven guest boots, 20-cycle stability, and all seven distro jobs. It emitted `H3_STAGE8_AUTOMATED_FINAL_CI_PASS`. The run retained `borzux-h3-arm64-phone-probe` and `borzux-h3-arm64-corresponding-source` artifacts. The independent physical ARM64 phone check remains a manual gate: record a report using `STAGE8-PHYSICAL-TEST.md` and review it before calling stages 8.7 and 8.10 fully complete. No production settings or release status are changed by these development checks.
+The final reusable workflow [50326247323](https://github.com/madshei/borzux-os/actions/runs/50326247323) passed native/Android regression, QEMU Android source builds and seven guest boots, the 20-cycle stability check, and all seven distro jobs. It emitted `H3_STAGE8_AUTOMATED_FINAL_CI_PASS`. The user-provided physical ARM64 API 31 probe report also passed, including Debian persistence and clean QMP shutdown; this completes the planned Stage 8.10 CI and physical smoke gates.
+
+The run retained `borzux-h3-arm64-phone-probe` and `borzux-h3-arm64-corresponding-source` artifacts. No production settings or release status were changed. The single short, plugged-in phone run is an observational qualification and makes no endurance claim.
