@@ -1,0 +1,24 @@
+name: H3 Stage 8 storage IO
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/io-bench*'
+      - '.github/workflows/h3-io-bench.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu e2fsprogs
+      - run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/io-bench.c -o "$RUNNER_TEMP/io-init"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/io-init" "$RUNNER_TEMP/io.cpio"
+          for mode in buffered direct direct buffered buffered direct direct buffered buffered direct; do
+            python3 h3-dev/io-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/io.cpio" "$mode"
+          done
