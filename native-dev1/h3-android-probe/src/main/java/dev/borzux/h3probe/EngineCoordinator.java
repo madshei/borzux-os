@@ -5,6 +5,7 @@ package dev.borzux.h3probe;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import dev.borzux.engine.AndroidEngineGate;
 
 /** API v1 Android development adapter boundary. No disk or arbitrary command input. */
 final class EngineCoordinator {
@@ -21,10 +22,12 @@ final class EngineCoordinator {
         void stop();
     }
     private final Map<String, Adapter> adapters = new LinkedHashMap<>();
-    private boolean starting, quarantined;
+    private boolean starting;
     private Session owner;
+    private final AndroidEngineGate gate = new AndroidEngineGate(AndroidEngineGate.Mode.OFFLINE_DEVELOPMENT);
+    private AndroidEngineGate.Lease lease;
     synchronized void register(Adapter adapter) {
-        if (starting || owner != null || quarantined) throw new IllegalStateException("Registry already active");
+        if (starting || owner != null || !gate.safeToReuse()) throw new IllegalStateException("Registry already active");
         if (!List.of("native-smoke", "qemu-linux-smoke").contains(adapter.id())
                 || adapters.putIfAbsent(adapter.id(), adapter) != null)
             throw new IllegalArgumentException("Invalid or duplicate development engine");
@@ -37,14 +40,25 @@ final class EngineCoordinator {
         }
         return result;
     }
-    synchronized boolean safeToReuse() { return !starting && !quarantined && (owner == null || owner.ended()); }
+    private void releaseEnded() {
+        if (owner != null && owner.ended()) {
+            lease.confirmEnded();
+            owner = null; lease = null;
+        }
+    }
+    synchronized boolean safeToReuse() {
+        releaseEnded();
+        return !starting && gate.safeToReuse();
+    }
     synchronized Session start(String id, boolean development, boolean online) throws Exception {
         if (!development || online) throw new IllegalArgumentException("Explicit offline development fixture required");
         Adapter adapter = adapters.get(id);
         if (adapter == null) throw new IllegalArgumentException("Unknown engine");
-        if (quarantined || starting || (owner != null && !owner.ended()))
+        releaseEnded();
+        if (starting || !gate.safeToReuse())
             throw new IllegalStateException("Engine session already active or quarantined");
         if (!adapter.available()) throw new IllegalStateException("Unavailable engine");
+        lease = gate.acquire(id, development, online);
         starting = true;
         try {
             Session session = adapter.start();
@@ -53,7 +67,7 @@ final class EngineCoordinator {
             return session;
         } catch (Exception | Error failure) {
             // A failed launch could leave an uncertain process. Never admit a replacement.
-            quarantined = true;
+            lease.quarantine();
             throw failure;
         } finally { starting = false; }
     }

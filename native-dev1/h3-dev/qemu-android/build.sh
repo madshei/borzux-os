@@ -33,7 +33,15 @@ meson --version
 while read -r name version url hash; do
     [[ "$name" =~ ^[a-z0-9]+$ && "$hash" =~ ^[a-f0-9]{64}$ && "$url" == https://* ]]
     archive="$root/downloads/$name.tar"
-    curl --proto '=https' --tlsv1.2 --fail --location --retry 2 --output "$archive" "$url"
+    # X.Org publishes the identical Pixman release archive; never change the pin.
+    # Fall back only after a transport failure, never after a digest mismatch.
+    if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --location --connect-timeout 20 --max-time 180 --retry 1 --output "$archive" "$url"; then
+        if [[ "$name" != pixman || "$version" != 0.46.4 ]]; then exit 1; fi
+        rm -f "$archive"
+        curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --location --connect-timeout 20 --max-time 180 --retry 2 --output "$archive" \
+            'https://www.x.org/releases/individual/lib/pixman-0.46.4.tar.gz'
+        echo "PINNED_SOURCE_MIRROR pixman $version"
+    fi
     printf '%s  %s\n' "$hash" "$archive" | sha256sum --check --strict
     mkdir "$root/src/$name"
     tar -xf "$archive" -C "$root/src/$name" --strip-components=1 --no-same-owner --no-same-permissions

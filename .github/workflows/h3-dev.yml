@@ -75,8 +75,12 @@ jobs:
           node --test h3-dev/linux.test.mjs
       - name: Test Android native adapter lifecycle on host
         run: |
-          javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,NativeEngineAdapter}.java tests/NativeEngineAdapterTest.java
+          javac -d "$RUNNER_TEMP" h3-shared/src/main/java/dev/borzux/engine/AndroidEngineGate.java h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,NativeEngineAdapter}.java tests/NativeEngineAdapterTest.java
           java -ea -cp "$RUNNER_TEMP" dev.borzux.h3probe.NativeEngineAdapterTest
+      - name: Test shared Android production and offline development admission
+        run: |
+          javac -d "$RUNNER_TEMP" h3-shared/src/main/java/dev/borzux/engine/AndroidEngineGate.java tests/AndroidEngineGateTest.java
+          java -ea -cp "$RUNNER_TEMP" dev.borzux.engine.AndroidEngineGateTest
       - name: Test capability admission matrix
         run: |
           javac -d "$RUNNER_TEMP" h3-android-probe/src/main/java/dev/borzux/h3probe/CapabilityPolicy.java tests/CapabilityPolicyTest.java

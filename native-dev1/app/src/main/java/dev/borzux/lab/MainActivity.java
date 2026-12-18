@@ -11,6 +11,7 @@ import android.view.*;
 import android.widget.*;
 import com.caoccao.javet.enums.V8AwaitMode;
 import com.caoccao.javet.interop.NodeRuntime;
+import dev.borzux.engine.AndroidEngineGate;
 import com.caoccao.javet.interop.V8Host;
 import java.io.*;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -391,17 +392,25 @@ public final class MainActivity extends Activity {
         terminal.display("\033c");controls(true);phase="Staging";status.setText("Preparing local image…");
         worker=new Thread(this::runGuest,"BorzuxNode");worker.start();
     }
+    // The production app registers WASM only. Development executables remain
+    // isolated in the separate offline probe, never attached to user disks.
+    private static final AndroidEngineGate ENGINE_GATE =
+        new AndroidEngineGate(AndroidEngineGate.Mode.PRODUCTION_WASM_ONLY);
     private void runGuest(){
+        AndroidEngineGate.Lease admission=null;
+        boolean runtimeAttempted=false, terminationConfirmed=false, guestEnded=false;
         String result="Stopped; check disk";File dir=getNoBackupFilesDir();
         try(GuestLease held=GuestLease.acquire(dir)){
+            admission=ENGINE_GATE.acquire("v8-wasm",false,online);
             unpack(dir,cpuCount>1?"smp.wasm":"kernel.wasm");if(cpuCount>1)unpack(dir,"cpu.cjs");
             if(!image().exists()&&diskGiB!=4)unpack(dir,"data"+diskGiB+".bin");
             phase="Verifying distribution";verifyImage(rootfs(distro),distro);if(distro.equals("debian"))unpack(dir,"shell.bin");
             phase="Node startup";
+            runtimeAttempted=true;
             try(NodeRuntime node=V8Host.getNodeInstance().createV8Runtime()){
                 try{
                     node.getExecutor(script()).executeVoid();phase="Kernel startup";
-                    node.getExecutor("globalThis.borzuxSession=borzuxEngine.start(\"v8-wasm\",{directory:"+JSONObject.quote(dir.getAbsolutePath())+",memoryMiB:"+memory+",cpus:"+cpuCount+",online:"+online+",diskGiB:"+diskGiB+",distro:"+JSONObject.quote(distro)+",columns:"+columns+",rows:"+rows+",jitCost:"+jitCost+",instructionProfile:"+instructionProfile+"})").executeVoid();
+                    node.getExecutor("globalThis.borzuxSession=borzuxEngine.start("+JSONObject.quote(admission.engine())+",{directory:"+JSONObject.quote(dir.getAbsolutePath())+",memoryMiB:"+memory+",cpus:"+cpuCount+",online:"+online+",diskGiB:"+diskGiB+",distro:"+JSONObject.quote(distro)+",columns:"+columns+",rows:"+rows+",jitCost:"+jitCost+",instructionProfile:"+instructionProfile+"})").executeVoid();
                     long next=0,measure=0,lastCpu=android.os.Process.getElapsedCpuTime(),lastWall=android.os.SystemClock.elapsedRealtime();String lastLogin="";
                     while(!stopping){
                         if(syncRequested){syncRequested=false;node.getExecutor("borzuxSession.sync()").executeVoid();}
@@ -438,10 +447,12 @@ public final class MainActivity extends Activity {
                         while(android.os.SystemClock.elapsedRealtime()<limit){node.await(V8AwaitMode.RunNoWait);if(node.getExecutor("globalThis.exitSyncDone").executeBoolean())break;Thread.sleep(8);}
                         if(!node.getExecutor("globalThis.exitSyncConfirmed").executeBoolean())result="Stopped; sync not confirmed; check disk";}
                     node.getExecutor("borzuxSession.stop()").executeVoid();node.await(V8AwaitMode.RunNoWait);
+                    guestEnded=node.getExecutor("borzuxSession.status().ended").executeBoolean();
                 }finally{node.setStopping(true);}
             }
+            terminationConfirmed=guestEnded;
         }catch(Throwable e){result="Boot failed";report=e.getClass().getSimpleName()+" during "+phase;String msg=e.toString();runOnUiThread(()->{if(!isDestroyed())terminal.display("\n"+msg+"\n");});}
-        finally{String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();terminalReplies.clear();powerRequested.set(false);if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
+        finally{if(admission!=null){if(!runtimeAttempted||terminationConfirmed)admission.confirmEnded();else admission.quarantine();}String end=result;phase=end;runOnUiThread(()->{worker=null;shellReady=false;atPrompt=false;login.clear();input.clear();terminalReplies.clear();powerRequested.set(false);if(loginDialog!=null)loginDialog.dismiss();if(!isDestroyed()){controls(false);status.setText(end);summary();}});}
     }
     @Override protected void onPause(){syncRequested=true;super.onPause();}
     @Override public void onBackPressed(){if(libraryOpen)closeLibrary();else if(worker!=null)power();else super.onBackPressed();}

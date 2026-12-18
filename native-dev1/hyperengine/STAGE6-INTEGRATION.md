@@ -122,3 +122,29 @@ QMP and adapter integration, paired ARM64 APK/source, device report on the
 new path, and review of the Android production dispatch boundary. No
 promotion or release, no implicit migration, no claim of completion while
 any gate remains open.
+
+## 6.8 review follow-up
+
+CI 50165219251 passed the complete pinned H2.2 seven-distro matrix and
+H3_REAL_THREE_ENGINE_COORDINATOR_PASS. CI 50165219253 passed all three
+development jobs. CI 50165219301 launcher and ARM64 package passed but
+x86_64 was blocked by the Cairographics transport timeout. Previous run
+50164595026 x86_64 failed because QmpShutdownTest was not compiled in the
+packaging step. This change compiles that test in both places and adds
+the upstream-announced X.Org mirror for identical Pixman 0.46.4 bytes:
+https://www.mail-archive.com/pixman@lists.freedesktop.org/msg04824.html
+Only transport failure permits mirror retry; the existing SHA-256 remains
+mandatory and no source pin changes.
+
+The production MainActivity and isolated Android probe now share
+AndroidEngineGate admission and ownership code. MainActivity obtains a
+WASM-only lease before staging, uses its engine ID for the actual Javet
+dispatch, and releases only after confirmed guest end and runtime close.
+Uncertain termination quarantines the process-local gate. The existing
+GuestLease remains the storage lock. The development coordinator uses the
+same gate with offline-only native and QEMU admission. Production Native/QEMU
+execution and persistent guest migration are intentionally not enabled.
+The two APKs still have different permission and data boundaries; this
+is shared Android admission, not a claim that the production APK can run
+all three backends. New Android build/lint, QMP boot, lifecycle and device
+evidence remain required.
