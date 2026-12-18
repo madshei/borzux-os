@@ -20,6 +20,12 @@ final class QemuBoot {
         return launch(executable, kernel, initrd, work, timeoutMs).await();
     }
     static EngineCoordinator.Session launch(File executable, File kernel, File initrd, File work, long timeoutMs) throws Exception {
+        return launch(executable,kernel,initrd,work,timeoutMs,null);
+    }
+    static EngineCoordinator.Session launch(File executable, File kernel, File initrd, File work, long timeoutMs, File disk) throws Exception {
+        if (disk!=null && (!disk.getCanonicalFile().equals(new File(work.getCanonicalFile(),"guest-data.raw")) ||
+            !java.nio.file.Files.isRegularFile(disk.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+            disk.length()!=64L*1024*1024)) throw new IOException("Invalid disposable disk");
         if (!executable.isFile() || !kernel.isFile() || !initrd.isFile() || !work.isDirectory())
             throw new IOException("Missing trusted QEMU fixture");
         if (timeoutMs < 1 || timeoutMs > 180000) throw new IllegalArgumentException("Invalid timeout");
@@ -30,6 +36,13 @@ final class QemuBoot {
             "-action", "reboot=reset,shutdown=poweroff,panic=exit-failure",
             "-L", work.getAbsolutePath(), "-kernel", kernel.getAbsolutePath(),
             "-initrd", initrd.getAbsolutePath(), "-append", "console=ttyAMA0 rdinit=/init quiet panic=0");
+        if (disk!=null) {
+            // Fixed relative filename; no caller-supplied QEMU options.
+            java.util.Collections.addAll(builder.command(),
+                "-blockdev","{\"driver\":\"file\",\"filename\":\"guest-data.raw\",\"node-name\":\"file0\",\"cache\":{\"direct\":false,\"no-flush\":false}}",
+                "-blockdev","{\"driver\":\"raw\",\"file\":\"file0\",\"node-name\":\"disk0\"}",
+                "-device","virtio-blk-device,drive=disk0");
+        }
         builder.directory(work).redirectErrorStream(false);
         builder.environment().clear();
         builder.environment().put("PATH", "/system/bin");
@@ -37,7 +50,7 @@ final class QemuBoot {
         builder.environment().put("TMPDIR", work.getAbsolutePath());
         builder.environment().put("LC_ALL", "C");
         Process process = builder.start();
-        try { return new BootSession(process, timeoutMs); }
+        try { return new BootSession(process, timeoutMs, disk!=null); }
         catch (Exception | Error failure) { process.destroyForcibly(); throw failure; }
     }
 
@@ -49,7 +62,9 @@ final class QemuBoot {
         private final long deadline;
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private volatile boolean ended;
-        BootSession(Process process, long timeoutMs) throws IOException {
+        private final boolean storage;
+        BootSession(Process process, long timeoutMs, boolean storage) throws IOException {
+            this.storage=storage;
             this.process = process;
             deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
             reader = new FutureTask<>(() -> {
@@ -93,7 +108,7 @@ final class QemuBoot {
                 String output;
                 try { output = reader.get(5, TimeUnit.SECONDS); }
                 catch (ExecutionException e) { throw new IOException("QEMU console read failed", e.getCause()); }
-                if (cancelled.get() || !verified(process.exitValue(), output))
+                if (cancelled.get() || !verifiedMarker(process.exitValue(), output, storage))
                     throw new IOException("QEMU Linux boot failed or cancelled: exit=" + process.exitValue() +
                         " console=" + output.substring(Math.max(0, output.length() - 1500)));
                 try { qmp.get(5, TimeUnit.SECONDS); }
@@ -118,10 +133,13 @@ final class QemuBoot {
         }
     }
     static boolean verified(int code, String output) {
-        if (code != 0 || output.contains("BORZUX_H3_LINUX_FAIL") || output.contains("Kernel panic")) return false;
+        return verifiedMarker(code,output,false);
+    }
+    static boolean verifiedMarker(int code,String output,boolean storage) {
+        if (code != 0 || output.contains("BORZUX_H3_STORAGE_FAIL") || output.contains("BORZUX_H3_LINUX_FAIL") || output.contains("Kernel panic")) return false;
         int markers = 0;
         for (String line : output.replace("\r\n", "\n").split("\n"))
-            if (line.equals("BORZUX_H3_LINUX_OK")) markers++;
+            if (line.equals(storage?"BORZUX_H3_STORAGE_OK":"BORZUX_H3_LINUX_OK")) markers++;
         return markers == 1;
     }
 }
