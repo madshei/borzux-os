@@ -26,4 +26,4 @@ jobs:
       - name: Run 20 independent boot and shutdown cycles
         run: |
           cd native-dev1
-          python3 h3-dev/stability-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/closure/initramfs.cpio" 20
+          python3 h3-dev/stability-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image h3-android-probe/build/generated/qemu-assets/qemu/initramfs.cpio 20
