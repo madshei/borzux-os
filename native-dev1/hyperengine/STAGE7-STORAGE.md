@@ -132,3 +132,9 @@ Commit 39a7caeb43c04d0155e310dae9051276d4058dda; QEMU CI 50261683195 and Android
 ### 7.10 Final qualification — OPEN
 
 Require seven pinned distro write/read boots, Android storage lifecycle and isolation evidence, WASM regression, ARM64 physical storage qualification, and exact APK/source artifact provenance. Host fixture evidence must not be substituted for full Android distro execution. No production enablement or migration until the remaining gates pass.
+
+#### Physical ARM64 storage fixture evidence — 2026-12-18
+
+Developer-provided phone UI report (Android SDK 31, user build, arm64-v8a) for commit 7193394796b169098bb1fce1426433e889e22168, CI 50265238950 and 50265238938 (six successful jobs). Phone artifact 17212706944; paired source artifact 17212502307. Reported qemu_ext4, qemu_ext4_persistence, qemu_storage_isolation, qemu_storage_lifecycle, storage_lease, storage_namespace, engine_exclusion, rw_to_rx and split_wx all PASS; qmp_shutdown=guest-shutdown; instrumentation code -1. Initial diskless boot 2709 ms (not total persistence test duration).
+
+Reported QEMU SHA256 0521bb0388d3d9f0821e543265bb9bb89178c4dc0432d72cba5dc82bb0e82c5f, kernel 1245bde3616020288f7ed6a823640c3207c58c67212287c139665141f95558aa, initrd 49f57786db5526ffdb601dcd4595062b9fe9343c49940c192b9b76a2ed0dd1cd match CI package logs. This is developer-reported fixture execution, not hardware attestation or independent installed APK verification. Full seven-distro Android execution remains open. UI description still says diskless and should be corrected before subsequent delivery.
