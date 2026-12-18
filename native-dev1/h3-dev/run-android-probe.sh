@@ -13,7 +13,7 @@ extra=()
 deadline=60
 if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
     extra=(-e qemu_boot true)
-    deadline=540
+    deadline=960
 fi
 timeout "${deadline}s" adb shell am instrument -w -r "${extra[@]}" dev.borzux.h3probe/.ProbeInstrumentation | tee "$RUNNER_TEMP/h3-android-instrumentation.txt"
 grep -q '^INSTRUMENTATION_RESULT: native_abi=x86_64' "$RUNNER_TEMP/h3-android-instrumentation.txt"
@@ -49,6 +49,8 @@ if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_ext4=PASS' "$report.normalized"
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_ext4_persistence=PASS' "$report.normalized"
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_storage_isolation=PASS' "$report.normalized"
+    grep -Fx 'INSTRUMENTATION_RESULT: qemu_debian_persistence=PASS' "$report.normalized"
+    echo H3_ANDROID_DEBIAN_PERSISTENCE_PASS
     echo H3_ANDROID_STORAGE_ISOLATION_PASS
     echo H3_ANDROID_EXT4_PERSISTENCE_PASS
     echo H3_ANDROID_EXT4_BOOT_PASS

@@ -268,6 +268,56 @@ final class ProbeRunner {
                                     "Sibling storage changed");
                             }
                             result.putString("qemu_storage_isolation","PASS");
+                            if (!physicalOnly && java.util.Arrays.asList(c.getAssets().list("qemu/debian")).contains("SHA256SUMS")) {
+                                File base=new File(work,"debian.erofs");
+                                File debianInit=new File(work,"debian.cpio");
+                                // Fresh disk for distro overlay; never reuse the marker fixture.
+                                require(disk.delete(),"Cannot retire disposable marker disk");
+                                String debianManifest;
+                                try(InputStream in=c.getAssets().open("qemu/debian/SHA256SUMS")) {
+                                    ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                                    byte[] buf=new byte[256];
+                                    for(int n;(n=in.read(buf))!=-1;) {
+                                        require(bytes.size()+n<=1024,"Debian manifest too large");
+                                        bytes.write(buf,0,n);
+                                    }
+                                    debianManifest=new String(bytes.toByteArray(),StandardCharsets.US_ASCII);
+                                }
+                                try {
+                                    String[] sources={"debian/debian.erofs","debian/debian.cpio","storage/guest-data.raw"};
+                                    File[] targets={base,debianInit,disk};
+                                    long[] limits={142106624L,96L*1024*1024,64L*1024*1024};
+                                    for(int i=0;i<targets.length;i++) {
+                                        try(InputStream in=c.getAssets().open("qemu/"+sources[i]);
+                                            java.nio.channels.FileChannel out=java.nio.channels.FileChannel.open(targets[i].toPath(),
+                                                java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE)) {
+                                            byte[] buf=new byte[65536]; long size=0;
+                                            for(int n;(n=in.read(buf))!=-1;) {
+                                                size+=n; require(size<=limits[i],"Debian fixture too large");
+                                                java.nio.ByteBuffer bytes=java.nio.ByteBuffer.wrap(buf,0,n);
+                                                while(bytes.hasRemaining()) out.write(bytes);
+                                            }
+                                            out.force(true);
+                                        }
+                                        require((i==2?manifest:debianManifest).contains(sha256(targets[i])+"  "+targets[i].getName()+"\n"),"Debian fixture hash mismatch");
+                                    }
+                                    String baseHash="935e7bbb62ecedd1e67a066923ecc9d00ee7b75c7e0c0375882b84ec98664f52";
+                                    require(baseHash.equals(sha256(base)),"Debian base pin mismatch");
+                                    for(boolean read:new boolean[]{false,true}) {
+                                        mayCleanup=false;
+                                        EngineCoordinator.Session session=QemuBoot.launchDebian(qemuExe,kernel,debianInit,work,180000,disk,base,read);
+                                        try { session.await(); }
+                                        finally {
+                                            if(!session.ended()) session.stop();
+                                            mayCleanup=session.ended();
+                                        }
+                                        require(mayCleanup && storageLock.isValid() && baseHash.equals(sha256(base)),"Debian lifecycle or base integrity failed");
+                                    }
+                                    result.putString("qemu_debian_persistence","PASS");
+                                } finally {
+                                    if(mayCleanup) { base.delete(); debianInit.delete(); }
+                                }
+                            }
                         } finally {
                             if(mayCleanup) { disk.delete(); storageInit.delete(); readInit.delete(); for(File sibling:siblingHashes.keySet()) sibling.delete(); }
                         }
