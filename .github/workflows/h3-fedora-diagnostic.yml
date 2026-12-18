@@ -4,6 +4,7 @@ on:
     branches: [h3-native-qemu-dev]
     paths:
       - '.github/workflows/h3-fedora-diagnostic.yml'
+      - 'native-dev1/h3-dev/multi-init.c'
 permissions:
   contents: read
   actions: read
