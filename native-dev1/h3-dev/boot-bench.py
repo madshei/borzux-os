@@ -112,7 +112,11 @@ def run_one(kernel, initrd, vcpus):
                         break
                     readable, _, _ = select.select([sock], [], [], 0.02)
                     if readable:
-                        chunk = sock.recv(65536)
+                        try:
+                            chunk = sock.recv(65536)
+                        except ConnectionResetError:
+                            time.sleep(0.02)
+                            continue
                         if not chunk:
                             time.sleep(0.02)
                             continue
