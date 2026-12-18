@@ -3,6 +3,7 @@ on:
   push:
     branches: [h3-native-qemu-dev]
     paths:
+      - 'native-dev1/h3-dev/storage-lock-test.py'
       - 'native-dev1/h3-dev/storage-policy*'
       - 'native-dev1/h3-dev/storage-isolation*'
       - 'native-dev1/hyperengine/distros.mjs'
@@ -18,3 +19,5 @@ jobs:
         with:
           node-version: '24'
       - run: node --test native-dev1/h3-dev/storage-policy.test.mjs native-dev1/h3-dev/storage-isolation.test.mjs
+
+      - run: python3 native-dev1/h3-dev/storage-lock-test.py
