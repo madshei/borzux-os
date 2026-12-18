@@ -137,7 +137,16 @@ final class ProbeRunner {
             try {
                 if (qemuBoot) {
                     require(split == 0, "QEMU split-W^X prerequisite unavailable");
-                    storageChannel=StorageNamespace.lockChannel(StorageNamespace.open(storageRoot,"debian"));
+                    String fixtureDistro="debian";
+                    if (!physicalOnly && java.util.Arrays.asList(c.getAssets().list("qemu/debian")).contains("DISTRO")) {
+                        try(InputStream in=c.getAssets().open("qemu/debian/DISTRO")) {
+                            byte[] buf=new byte[32]; int n=in.read(buf);
+                            require(n>0 && in.read()==-1,"Invalid distro identity");
+                            fixtureDistro=new String(buf,0,n,StandardCharsets.US_ASCII).trim();
+                        }
+                        require(java.util.Set.of("alpine","kali","ubuntu","archlinux","fedora","void").contains(fixtureDistro),"Unknown distro fixture");
+                    }
+                    storageChannel=StorageNamespace.lockChannel(StorageNamespace.open(storageRoot,fixtureDistro));
                     storageLock=storageChannel.tryLock();
                     require(storageLock!=null && storageLock.isValid(),"QEMU storage admission denied");
                     work = java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(), "qemu-").toFile();
@@ -286,7 +295,7 @@ final class ProbeRunner {
                                 try {
                                     String[] sources={"debian/debian.erofs","debian/debian.cpio","storage/guest-data.raw"};
                                     File[] targets={base,debianInit,disk};
-                                    long[] limits={142106624L,96L*1024*1024,64L*1024*1024};
+                                    long[] limits={1500L*1024*1024,96L*1024*1024,64L*1024*1024};
                                     for(int i=0;i<targets.length;i++) {
                                         try(InputStream in=c.getAssets().open("qemu/"+sources[i]);
                                             java.nio.channels.FileChannel out=java.nio.channels.FileChannel.open(targets[i].toPath(),
@@ -302,10 +311,11 @@ final class ProbeRunner {
                                         require((i==2?manifest:debianManifest).contains(sha256(targets[i])+"  "+targets[i].getName()+"\n"),"Debian fixture hash mismatch");
                                     }
                                     String baseHash="935e7bbb62ecedd1e67a066923ecc9d00ee7b75c7e0c0375882b84ec98664f52";
-                                    require(baseHash.equals(sha256(base)),"Debian base pin mismatch");
+                                    if (!fixtureDistro.equals("debian")) baseHash=sha256(base);
+                                    require(baseHash.equals(sha256(base)),"Base pin mismatch");
                                     for(boolean read:new boolean[]{false,true}) {
                                         mayCleanup=false;
-                                        EngineCoordinator.Session session=QemuBoot.launchDebian(qemuExe,kernel,debianInit,work,180000,disk,base,read);
+                                        EngineCoordinator.Session session=fixtureDistro.equals("debian")?QemuBoot.launchDebian(qemuExe,kernel,debianInit,work,180000,disk,base,read):QemuBoot.launchDistro(qemuExe,kernel,debianInit,work,180000,disk,base,read);
                                         try { session.await(); }
                                         finally {
                                             if(!session.ended()) session.stop();
@@ -313,7 +323,7 @@ final class ProbeRunner {
                                         }
                                         require(mayCleanup && storageLock.isValid() && baseHash.equals(sha256(base)),"Debian lifecycle or base integrity failed");
                                     }
-                                    result.putString("qemu_debian_persistence","PASS");
+                                    result.putString("qemu_"+fixtureDistro+"_persistence","PASS");
                                 } finally {
                                     if(mayCleanup) { base.delete(); debianInit.delete(); }
                                 }

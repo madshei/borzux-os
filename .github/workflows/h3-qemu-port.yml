@@ -75,9 +75,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: [arm64-v8a, x86_64]
+        include:
+          - abi: arm64-v8a
+            distro: debian
+          - abi: x86_64
+            distro: debian
+          - abi: x86_64
+            distro: alpine
+          - abi: x86_64
+            distro: kali
+          - abi: x86_64
+            distro: ubuntu
+          - abi: x86_64
+            distro: archlinux
+          - abi: x86_64
+            distro: fedora
+          - abi: x86_64
+            distro: void
     env:
       BX_QEMU_ABI: ${{ matrix.abi }}
+      BX_DISTRO: ${{ matrix.distro }}
     defaults:
       run:
         working-directory: native-dev1
@@ -176,7 +193,11 @@ jobs:
           bash h3-dev/qemu-android/prepare-linux-fixture.sh
           sudo apt-get install -y e2fsprogs kmod zstd
           bash h3-dev/qemu-android/prepare-storage-fixture.sh
-          bash h3-dev/qemu-android/prepare-debian-fixture.sh
+          if [[ "$BX_DISTRO" == debian ]]; then
+            bash h3-dev/qemu-android/prepare-debian-fixture.sh
+          else
+            bash h3-dev/qemu-android/prepare-multi-fixture.sh "$BX_DISTRO"
+          fi
           javac -d "$RUNNER_TEMP" h3-shared/src/main/java/dev/borzux/engine/AndroidEngineGate.java h3-android-probe/src/main/java/dev/borzux/h3probe/{EngineCoordinator,QemuBoot,QemuEngineAdapter,NativeEngineAdapter,QmpShutdown}.java tests/QemuBootTest.java tests/QmpShutdownTest.java
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QemuBootTest
           java -cp "$RUNNER_TEMP" dev.borzux.h3probe.QmpShutdownTest
@@ -201,7 +222,7 @@ jobs:
           test -f "$ANDROID_AVD_HOME/borzux-h3-ci.ini"
           "$emulator" -list-avds | grep -Fx borzux-h3-ci
           adb start-server
-          "$emulator" -avd borzux-h3-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$emulator" -avd borzux-h3-ci -partition-size 4096 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emu=$!
           trap 'kill "$emu" 2>/dev/null || true; tail -n 80 "$RUNNER_TEMP/emulator.log"' EXIT
           for i in $(seq 1 90); do

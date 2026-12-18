@@ -49,8 +49,8 @@ if [[ "${BX_PROBE_QEMU:-0}" == 1 ]]; then
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_ext4=PASS' "$report.normalized"
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_ext4_persistence=PASS' "$report.normalized"
     grep -Fx 'INSTRUMENTATION_RESULT: qemu_storage_isolation=PASS' "$report.normalized"
-    grep -Fx 'INSTRUMENTATION_RESULT: qemu_debian_persistence=PASS' "$report.normalized"
-    echo H3_ANDROID_DEBIAN_PERSISTENCE_PASS
+    grep -Fx "INSTRUMENTATION_RESULT: qemu_${BX_DISTRO:-debian}_persistence=PASS" "$report.normalized"
+    echo "H3_ANDROID_${BX_DISTRO^^}_PERSISTENCE_PASS"
     echo H3_ANDROID_STORAGE_ISOLATION_PASS
     echo H3_ANDROID_EXT4_PERSISTENCE_PASS
     echo H3_ANDROID_EXT4_BOOT_PASS

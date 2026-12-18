@@ -23,15 +23,19 @@ final class QemuBoot {
         return launch(executable,kernel,initrd,work,timeoutMs,null);
     }
     static EngineCoordinator.Session launch(File executable, File kernel, File initrd, File work, long timeoutMs, File disk) throws Exception {
-        return launchFixed(executable,kernel,initrd,work,timeoutMs,disk,null,null);
+        return launchFixed(executable,kernel,initrd,work,timeoutMs,disk,null,null,false);
     }
     static EngineCoordinator.Session launchDebian(File executable, File kernel, File initrd, File work, long timeoutMs, File disk, File base, boolean read) throws Exception {
         if (disk==null || base==null || !base.getCanonicalFile().equals(new File(work.getCanonicalFile(),"debian.erofs")) ||
             !java.nio.file.Files.isRegularFile(base.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) || base.length()!=142106624L)
             throw new IOException("Invalid Debian base fixture");
-        return launchFixed(executable,kernel,initrd,work,timeoutMs,disk,base,read?"read":"write");
+        return launchFixed(executable,kernel,initrd,work,timeoutMs,disk,base,read?"read":"write",false);
     }
-    private static EngineCoordinator.Session launchFixed(File executable, File kernel, File initrd, File work, long timeoutMs, File disk, File base, String phase) throws Exception {
+    static EngineCoordinator.Session launchDistro(File executable, File kernel, File initrd, File work, long timeoutMs, File disk, File base, boolean read) throws Exception {
+        if(disk==null || base==null || !base.getCanonicalFile().equals(new File(work.getCanonicalFile(),"debian.erofs")) || !java.nio.file.Files.isRegularFile(base.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) || base.length()<=0 || base.length()>1500L*1024*1024 || base.length()%512!=0) throw new IOException("Invalid distro base");
+        return launchFixed(executable,kernel,initrd,work,timeoutMs,disk,base,read?"read":"write",true);
+    }
+    private static EngineCoordinator.Session launchFixed(File executable, File kernel, File initrd, File work, long timeoutMs, File disk, File base, String phase, boolean multi) throws Exception {
         if (disk!=null && (!disk.getCanonicalFile().equals(new File(work.getCanonicalFile(),"guest-data.raw")) ||
             !java.nio.file.Files.isRegularFile(disk.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
             disk.length()!=64L*1024*1024)) throw new IOException("Invalid disposable disk");
@@ -50,14 +54,14 @@ final class QemuBoot {
             java.util.Collections.addAll(builder.command(),
                 "-blockdev","{\"driver\":\"file\",\"filename\":\"guest-data.raw\",\"node-name\":\"file0\",\"cache\":{\"direct\":false,\"no-flush\":false}}",
                 "-blockdev","{\"driver\":\"raw\",\"file\":\"file0\",\"node-name\":\"disk0\"}",
-                "-device",base==null?"virtio-blk-device,drive=disk0":"virtio-blk-device,drive=disk0,serial=BXDEBIANDATA");
+                "-device",base==null?"virtio-blk-device,drive=disk0":"virtio-blk-device,drive=disk0,serial="+(multi?"BXDISTRODATA":"BXDEBIANDATA"));
         }
         if (base!=null) {
             builder.command().set(builder.command().indexOf("-append")+1,"console=ttyAMA0 rdinit=/init loglevel=7 bx.phase="+phase+" panic=0");
             java.util.Collections.addAll(builder.command(),
                 "-blockdev","{\"driver\":\"file\",\"filename\":\"debian.erofs\",\"node-name\":\"basefile\",\"read-only\":true}",
                 "-blockdev","{\"driver\":\"raw\",\"file\":\"basefile\",\"node-name\":\"base\",\"read-only\":true}",
-                "-device","virtio-blk-device,drive=base,serial=BXDEBIANBASE");
+                "-device","virtio-blk-device,drive=base,serial="+(multi?"BXDISTROBASE":"BXDEBIANBASE"));
         }
         builder.directory(work).redirectErrorStream(false);
         builder.environment().clear();
