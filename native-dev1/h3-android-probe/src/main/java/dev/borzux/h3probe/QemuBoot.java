@@ -23,6 +23,15 @@ final class QemuBoot {
         return launch(executable,kernel,initrd,work,timeoutMs,null);
     }
     static EngineCoordinator.Session launch(File executable, File kernel, File initrd, File work, long timeoutMs, File disk) throws Exception {
+        return launchFixed(executable,kernel,initrd,work,timeoutMs,disk,null,null);
+    }
+    static EngineCoordinator.Session launchDebian(File executable, File kernel, File initrd, File work, long timeoutMs, File disk, File base, boolean read) throws Exception {
+        if (disk==null || base==null || !base.getCanonicalFile().equals(new File(work.getCanonicalFile(),"debian.erofs")) ||
+            !java.nio.file.Files.isRegularFile(base.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) || base.length()!=142106624L)
+            throw new IOException("Invalid Debian base fixture");
+        return launchFixed(executable,kernel,initrd,work,timeoutMs,disk,base,read?"read":"write");
+    }
+    private static EngineCoordinator.Session launchFixed(File executable, File kernel, File initrd, File work, long timeoutMs, File disk, File base, String phase) throws Exception {
         if (disk!=null && (!disk.getCanonicalFile().equals(new File(work.getCanonicalFile(),"guest-data.raw")) ||
             !java.nio.file.Files.isRegularFile(disk.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
             disk.length()!=64L*1024*1024)) throw new IOException("Invalid disposable disk");
@@ -41,7 +50,14 @@ final class QemuBoot {
             java.util.Collections.addAll(builder.command(),
                 "-blockdev","{\"driver\":\"file\",\"filename\":\"guest-data.raw\",\"node-name\":\"file0\",\"cache\":{\"direct\":false,\"no-flush\":false}}",
                 "-blockdev","{\"driver\":\"raw\",\"file\":\"file0\",\"node-name\":\"disk0\"}",
-                "-device","virtio-blk-device,drive=disk0");
+                "-device",base==null?"virtio-blk-device,drive=disk0":"virtio-blk-device,drive=disk0,serial=BXDEBIANDATA");
+        }
+        if (base!=null) {
+            builder.command().set(builder.command().indexOf("-append")+1,"console=ttyAMA0 rdinit=/init loglevel=7 bx.phase="+phase+" panic=0");
+            java.util.Collections.addAll(builder.command(),
+                "-blockdev","{\"driver\":\"file\",\"filename\":\"debian.erofs\",\"node-name\":\"basefile\",\"read-only\":true}",
+                "-blockdev","{\"driver\":\"raw\",\"file\":\"basefile\",\"node-name\":\"base\",\"read-only\":true}",
+                "-device","virtio-blk-device,drive=base,serial=BXDEBIANBASE");
         }
         builder.directory(work).redirectErrorStream(false);
         builder.environment().clear();
@@ -50,7 +66,7 @@ final class QemuBoot {
         builder.environment().put("TMPDIR", work.getAbsolutePath());
         builder.environment().put("LC_ALL", "C");
         Process process = builder.start();
-        try { return new BootSession(process, timeoutMs, disk!=null); }
+        try { return new BootSession(process, timeoutMs, disk!=null,phase); }
         catch (Exception | Error failure) { process.destroyForcibly(); throw failure; }
     }
 
@@ -63,7 +79,9 @@ final class QemuBoot {
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private volatile boolean ended;
         private final boolean storage;
-        BootSession(Process process, long timeoutMs, boolean storage) throws IOException {
+        private final String phase;
+        BootSession(Process process, long timeoutMs, boolean storage,String phase) throws IOException {
+            this.phase=phase;
             this.storage=storage;
             this.process = process;
             deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
@@ -108,7 +126,7 @@ final class QemuBoot {
                 String output;
                 try { output = reader.get(5, TimeUnit.SECONDS); }
                 catch (ExecutionException e) { throw new IOException("QEMU console read failed", e.getCause()); }
-                if (cancelled.get() || !verifiedMarker(process.exitValue(), output, storage))
+                if (cancelled.get() || !(phase==null?verifiedMarker(process.exitValue(), output, storage):verifiedDebian(process.exitValue(),output,phase)))
                     throw new IOException("QEMU Linux boot failed or cancelled: exit=" + process.exitValue() +
                         " console=" + output.substring(Math.max(0, output.length() - 1500)));
                 try { qmp.get(5, TimeUnit.SECONDS); }
@@ -131,6 +149,16 @@ final class QemuBoot {
                 } finally { if (interrupted) Thread.currentThread().interrupt(); }
             }
         }
+    }
+    static boolean verifiedDebian(int code,String output,String phase) {
+        if(code!=0 || !("write".equals(phase)||"read".equals(phase)) || output.contains("BORZUX_H3_PERSIST_FAIL") || output.contains("Kernel panic")) return false;
+        int success=0, expected=0, unexpected=0;
+        for(String line:output.replace("\r\n","\n").split("\n")) {
+            if(line.equals("BORZUX_H3_PERSIST_OK")) success++;
+            if(line.equals("BORZUX_PERSIST_"+phase.toUpperCase(java.util.Locale.ROOT)+"_OK")) expected++;
+            if(line.equals("BORZUX_PERSIST_"+("write".equals(phase)?"READ":"WRITE")+"_OK")) unexpected++;
+        }
+        return success==1 && expected==1 && unexpected==0;
     }
     static boolean verified(int code, String output) {
         return verifiedMarker(code,output,false);
