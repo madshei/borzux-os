@@ -122,6 +122,6 @@ final class AvfKvmProbe {
     }
 
     private static String safe(String value) {
-        return value == null ? "" : value.replace('\\n', ' ').replace('\\r', ' ');
+        return value == null ? "" : value.replace((char)10, ' ').replace((char)13, ' ');
     }
 }
