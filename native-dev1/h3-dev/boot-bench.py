@@ -114,7 +114,11 @@ def run_one(kernel, initrd, vcpus):
                         pending = pending.split(b"\n")[-1]
                     guest_shutdown = any(e.get("event") == "SHUTDOWN" and e.get("data", {}).get("guest") is True and e.get("data", {}).get("reason") == "guest-shutdown" for e in qmp_events)
                     if guest_shutdown and not quit_sent:
-                        sock.sendall(b'{"execute":"quit","id":"quit"}\r\n')
+                        try:
+                            sock.sendall(b'{"execute":"quit","id":"quit"}\r\n')
+                        except (BrokenPipeError, ConnectionResetError):
+                            # QEMU may close QMP immediately after clean guest shutdown.
+                            pass
                         quit_sent = True
                     if proc.poll() is not None and cap and any(e.get("id") == "boot" and "return" in e for e in qmp_events) and guest_shutdown:
                         break
