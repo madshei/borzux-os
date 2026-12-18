@@ -15,6 +15,7 @@ static int check(int rc,const char *step){if(rc==0){fprintf(stderr,"DEBIAN_STEP_
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/wait.h>
 #include <unistd.h>
 static int load_modules(void){
@@ -92,7 +93,10 @@ int main(void){
  if(ok)ok=check(mount(data,"/upperdisk","ext4",MS_NODEV|MS_NOSUID,NULL),"data-mount");
  if(ok && mode==1)ok=check(mkdir("/upperdisk/upper",0700),"upper") && check(mkdir("/upperdisk/work",0700),"work");
  if(ok)ok=check(mount("overlay","/merged","overlay",MS_NODEV|MS_NOSUID,"lowerdir=/mnt,upperdir=/upperdisk/upper,workdir=/upperdisk/work"),"overlay");
- int guest_proc=0;
+ int guest_proc=0, guest_dev=0;
+ /* Private guest tmpfs: expose only the required null device, not devtmpfs. */
+ if(ok){guest_dev=check(mount("tmpfs","/merged/dev","tmpfs",MS_NOSUID|MS_NOEXEC,"mode=0755,size=64k"),"guest-dev");ok=guest_dev;}
+ if(ok)ok=check(mknod("/merged/dev/null",S_IFCHR|0666,makedev(1,3)),"guest-null") && check(chmod("/merged/dev/null",0666),"guest-null-mode");
  /* Test whether shadow's fd-based copy requires procfs inside the guest chroot.
   * This is guest-only, read-only and explicitly unmounted before overlay. */
  if(ok){guest_proc=check(mount("proc","/merged/proc","proc",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,NULL),"guest-proc");ok=guest_proc;}
@@ -119,6 +123,7 @@ int main(void){
   ok=p>0 && waitpid(p,&status,0)==p && WIFEXITED(status) && WEXITSTATUS(status)==0;
   fprintf(stderr,"DEBIAN_CHILD_STATUS %d\n",status);
   if(guest_proc && !check(umount("/merged/proc"),"guest-proc-unmount"))ok=0;
+  if(guest_dev && !check(umount("/merged/dev"),"guest-dev-unmount"))ok=0;
   if(!check(umount("/merged"),"overlay-unmount"))ok=0;
   int fd=open("/upperdisk",O_RDONLY|O_DIRECTORY);
   if(fd<0)ok=0;else{if(!check(syncfs(fd),"data-syncfs"))ok=0;close(fd);}
