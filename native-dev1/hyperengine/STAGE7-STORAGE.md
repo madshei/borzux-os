@@ -60,3 +60,6 @@ No production release or signing changes. No Stage 7 PASS until evidence.
 
 ## 7.2 candidate
 Host-only disposable raw ext4 fixture, VirtIO block, guest file and directory fsync, unmount, QMP guest shutdown, offline e2fsck and marker verification. Kernel hash must match Stage 6; if the signed apt selection changes or drivers are modular, CI fails closed. Android storage and real distro boot are not yet qualified.
+
+## 7.3 Debian ABI preflight
+7.2 host CI 50219997625 emitted H3_VIRTIO_EXT4_FLUSH_PASS using the unchanged kernel. Development CI 50219997585 passed all three jobs. Before attempting real Debian boot, inspect the exact pinned System archive and extracted guest ELF architecture without executing guest code. Fail closed if /bin/sh is not AArch64. No replacement image or conversion authorized. ABI success alone is not a boot verdict; EROFS kernel support and real shell execution remain required.

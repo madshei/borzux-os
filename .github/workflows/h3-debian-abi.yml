@@ -1,0 +1,22 @@
+name: H3 Stage 7 Debian ABI review
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/debian-abi.py'
+      - '.github/workflows/h3-debian-abi.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y erofs-utils
+      - name: Fetch exact qualified System artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$RUNNER_TEMP/system.zip"
+      - run: python3 native-dev1/h3-dev/debian-abi.py "$RUNNER_TEMP/system.zip"
