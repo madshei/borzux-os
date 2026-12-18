@@ -49,3 +49,8 @@ The isolated Android probe now samples elapsed realtime, Android thermal status,
 ## 8.8 Stress & Stability
 
 A CI harness performs 20 fresh boots of the pinned, diskless ARM64 Linux fixture at one vCPU. Every boot must reach the unique ready marker, receive QMP capability and boot acknowledgements, shut down cleanly as a guest, exit QEMU with status 0, and produce a valid RSS sample. The workflow reports each sample and aggregate readiness/RSS ranges. It exercises repeated lifecycle stability on a CI host; it is not a thermal soak or handset endurance test.
+
+
+## 8.9 Seven-distro benchmark
+
+The host CI bench now records actual QEMU wall time for each verified persistence write/read boot (Debian records its read-only shell boot). It reuses the Stage 7 pinned EROFS artifacts, exact digest checks, ext4 `e2fsck`, sibling isolation checks and clean guest QMP shutdown. Results are timing observations for the CI host; a workflow PASS requires Debian and all six other distro fixtures. Stage 8.10 final CI and physical-device review remain after this matrix.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-import hashlib,json,pathlib,subprocess,sys,tempfile,zipfile,shutil
+import hashlib,json,pathlib,subprocess,sys,tempfile,zipfile,shutil,time
 def digest(p):
     with open(p,"rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 distro=sys.argv[1]
@@ -51,7 +51,10 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
         args[args.index("-append")+1]="console=ttyAMA0 rdinit=/init loglevel=7 bx.phase="+phase+" panic=0"
         with tempfile.TemporaryFile() as inp:
             inp.write(b'{"execute":"qmp_capabilities","id":"cap"}\n{"execute":"cont","id":"boot"}\n');inp.seek(0)
+            phase_started_ns=time.monotonic_ns()
             p=subprocess.run(args,stdin=inp,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=180)
+            phase_wall_ns=time.monotonic_ns()-phase_started_ns
+        print("H3_DISTRO_PHASE_WALL_NS",json.dumps({"distro":distro,"phase":phase,"wall_ns":phase_wall_ns}),flush=True)
         console=p.stderr.decode(errors="replace")
         print(console[-24000:])
         events=[json.loads(line) for line in p.stdout.splitlines() if line.strip()]

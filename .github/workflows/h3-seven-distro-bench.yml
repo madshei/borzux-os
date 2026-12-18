@@ -1,0 +1,68 @@
+name: H3 Stage 8.9 seven-distro benchmark
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/multi-boot.py'
+      - 'native-dev1/h3-dev/debian-boot.py'
+      - 'native-dev1/h3-dev/multi-init.c'
+      - '.github/workflows/h3-distro-fixture.yml'
+      - '.github/workflows/h3-seven-distro-bench.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  distro:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: alpine
+            artifact: '16988730759'
+          - distro: kali
+            artifact: '16994517688'
+          - distro: ubuntu
+            artifact: '16994517827'
+          - distro: archlinux
+            artifact: '17006785170'
+          - distro: fedora
+            artifact: '17038624766'
+          - distro: void
+            artifact: '17054585606'
+    uses: ./.github/workflows/h3-distro-fixture.yml
+    with:
+      distro: ${{ matrix.distro }}
+      artifact: ${{ matrix.artifact }}
+  debian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu kmod zstd e2fsprogs
+      - name: Fetch pinned Debian artifact
+        env:
+          GH_TOKEN: ${{ secrets.BORZUX_SYSTEM_TOKEN || github.token }}
+        run: gh api repos/madshei/borzux-system/actions/artifacts/16976005154/zip > "$RUNNER_TEMP/system.zip"
+      - name: Boot Debian and record timing
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          find "$RUNNER_TEMP" -path "*/extracted/boot/config-*" -type f -exec grep -HE "^CONFIG_(EROFS_FS|EROFS_FS_ZIP|EXT4_FS|VIRTIO_BLK|VIRTIO_MMIO|DEVTMPFS)=" {} ;
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/debian-init.c -o "$RUNNER_TEMP/debian-init"
+          bash h3-dev/qemu-android/prepare-debian-modules.sh "$RUNNER_TEMP/erofs-closure"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/debian-init" "$RUNNER_TEMP/debian.cpio" "$RUNNER_TEMP/erofs-closure"
+          python3 h3-dev/debian-boot.py "$RUNNER_TEMP/system.zip" h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/debian.cpio"
+  summary:
+    if: always()
+    needs: [distro, debian]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all seven benchmark jobs
+        env:
+          DISTRO_RESULT: ${{ needs.distro.result }}
+          DEBIAN_RESULT: ${{ needs.debian.result }}
+        run: |
+          test "$DISTRO_RESULT" = success
+          test "$DEBIAN_RESULT" = success
+          echo H3_SEVEN_DISTRO_BENCHMARK_PASS

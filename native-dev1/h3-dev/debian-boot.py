@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-import hashlib,json,pathlib,subprocess,sys,tempfile,zipfile,shutil
+import hashlib,json,pathlib,subprocess,sys,tempfile,zipfile,shutil,time
 def digest(p):
     with open(p,"rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 archive,kernel,initrd=map(lambda p:pathlib.Path(p).resolve(),sys.argv[1:])
@@ -14,7 +14,10 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
     args=["qemu-system-aarch64","-no-user-config","-nodefaults","-machine","virt","-cpu","cortex-a57","-accel","tcg","-smp","1","-m","512M","-display","none","-monitor","none","-nic","none","-qmp","stdio","-serial","file:/proc/self/fd/2","-S","-action","reboot=reset,shutdown=poweroff,panic=exit-failure","-kernel",str(kernel),"-initrd",str(initrd),"-append","console=ttyAMA0 rdinit=/init loglevel=7 panic=0","-blockdev",json.dumps({"driver":"file","filename":str(image),"node-name":"basefile","read-only":True}),"-blockdev",json.dumps({"driver":"raw","file":"basefile","node-name":"base","read-only":True}),"-device","virtio-blk-device,drive=base"]
     with tempfile.TemporaryFile() as inp:
         inp.write(b'{"execute":"qmp_capabilities","id":"cap"}\n{"execute":"cont","id":"boot"}\n');inp.seek(0)
+        phase_started_ns=time.monotonic_ns()
         p=subprocess.run(args,stdin=inp,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=180)
+        phase_wall_ns=time.monotonic_ns()-phase_started_ns
+    print("H3_DEBIAN_BOOT_WALL_NS",phase_wall_ns,flush=True)
     console=p.stderr.decode(errors="replace")
     print(console[-24000:])
     events=[json.loads(line) for line in p.stdout.splitlines() if line.strip()]
