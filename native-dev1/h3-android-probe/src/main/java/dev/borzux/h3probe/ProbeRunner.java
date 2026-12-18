@@ -199,7 +199,18 @@ final class ProbeRunner {
                         File disk=new File(work,"guest-data.raw");
                         File storageInit=new File(work,"storage.cpio");
                         File readInit=new File(work,"read.cpio");
+                        java.util.Map<File,String> siblingHashes=new java.util.HashMap<>();
+                        java.util.Map<File,Object> siblingKeys=new java.util.HashMap<>();
                         try {
+                            // Disposable sibling sentinels in the private CI work directory.
+                            for(String distro:new String[]{"alpine","kali","ubuntu","archlinux","fedora","void"}) {
+                                File sibling=new File(work,"sibling-"+distro+".raw");
+                                java.nio.file.Files.write(sibling.toPath(),("BORZUX_ISOLATION_"+distro).getBytes(StandardCharsets.US_ASCII),
+                                    java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
+                                siblingHashes.put(sibling,sha256(sibling));
+                                siblingKeys.put(sibling,java.nio.file.Files.readAttributes(sibling.toPath(),java.nio.file.attribute.BasicFileAttributes.class,
+                                    java.nio.file.LinkOption.NOFOLLOW_LINKS).fileKey());
+                            }
                             String manifest;
                             try(InputStream in=c.getAssets().open("qemu/storage/SHA256SUMS")) {
                                 manifest=new String(in.readNBytes(1024),StandardCharsets.US_ASCII);
@@ -242,8 +253,16 @@ final class ProbeRunner {
                             }
                             require(mayCleanup && storageLock.isValid(),"Persistence lifecycle uncertain");
                             result.putString("qemu_ext4_persistence","PASS");
+                            for(File sibling:siblingHashes.keySet()) {
+                                require(java.nio.file.Files.isRegularFile(sibling.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                                    && siblingHashes.get(sibling).equals(sha256(sibling))
+                                    && java.util.Objects.equals(siblingKeys.get(sibling),java.nio.file.Files.readAttributes(sibling.toPath(),
+                                        java.nio.file.attribute.BasicFileAttributes.class,java.nio.file.LinkOption.NOFOLLOW_LINKS).fileKey()),
+                                    "Sibling storage changed");
+                            }
+                            result.putString("qemu_storage_isolation","PASS");
                         } finally {
-                            if(mayCleanup) { disk.delete(); storageInit.delete(); readInit.delete(); }
+                            if(mayCleanup) { disk.delete(); storageInit.delete(); readInit.delete(); for(File sibling:siblingHashes.keySet()) sibling.delete(); }
                         }
                     }
                 }
