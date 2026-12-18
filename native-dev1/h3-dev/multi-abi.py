@@ -55,4 +55,16 @@ with tempfile.TemporaryDirectory(prefix="bx-distro-abi-") as work:
     expected={"alpine":"musl","kali":"glibc","ubuntu":"glibc","archlinux":"glibc","fedora":"glibc"}
     if distro in expected and family!=expected[distro]: raise SystemExit("Unexpected shell interpreter")
     if family not in ("glibc","musl","no-interpreter"): raise SystemExit("Unsupported guest shell ABI")
+    # Inspect the real loader and direct dependencies without host execution.
+    import re
+    if family in ("glibc","musl"):
+        loader=guest_path({"glibc":"/lib/ld-linux-aarch64.so.1","musl":"/lib/ld-musl-aarch64.so.1"}[family])
+        if not stat.S_ISREG(loader.lstat().st_mode): raise SystemExit("Guest loader missing")
+        with loader.open("rb") as f: lh=f.read(64)
+        if lh[:7]!=b"\x7fELF\x02\x01\x01" or struct.unpack_from("<H",lh,18)[0]!=183: raise SystemExit("Guest loader ABI mismatch")
+        dynamic=subprocess.check_output(["readelf","-dW",str(shell)],text=True)
+        needed=re.findall(r"\(NEEDED\).*?\[([^\]]+)\]",dynamic)
+        if not needed or any("/" in n for n in needed): raise SystemExit("Invalid direct dependencies")
+        print("DISTRO_REAL_SHELL_NEEDED",needed)
+        print("DISTRO_REAL_LOADER_ARM64_PASS",family)
     print("H3_DISTRO_ARM64_SHELL_ABI_PASS",distro)
