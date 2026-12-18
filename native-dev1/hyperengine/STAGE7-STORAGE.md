@@ -123,3 +123,12 @@ Run 50251497848 verifies read-only damaged-image inspection, unchanged source/le
 ### 7.9 — Android integration admission
 
 Next gate: development-only private storage namespace, permanent lease, verified base/kernel identities, exclusive staging and fail-closed admission before any QEMU disk attachment. Retain production WASM-only dispatch. Device qualification and real migration remain separate gates.
+
+
+### 7.9 Android integration — scoped development PASS
+
+Commit 39a7caeb43c04d0155e310dae9051276d4058dda; QEMU CI 50261683195 and Android development CI 50261683156: all six jobs succeeded. Actual x86_64 Android emulator logs contain H3_ANDROID_STORAGE_ISOLATION_PASS, H3_ANDROID_EXT4_PERSISTENCE_PASS and H3_ANDROID_EXT4_BOOT_PASS. This qualifies the disposable EXT4 fixture across two independent QEMU boots and six sibling sentinel files, not seven full Android distro boots. ARM64 package build and smoke passed; physical storage persistence remains unqualified. Production dispatch, migration and existing user disks remain unchanged.
+
+### 7.10 Final qualification — OPEN
+
+Require seven pinned distro write/read boots, Android storage lifecycle and isolation evidence, WASM regression, ARM64 physical storage qualification, and exact APK/source artifact provenance. Host fixture evidence must not be substituted for full Android distro execution. No production enablement or migration until the remaining gates pass.
