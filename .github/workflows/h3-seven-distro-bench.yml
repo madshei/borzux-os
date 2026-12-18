@@ -50,7 +50,6 @@ jobs:
         run: |
           cd native-dev1
           bash h3-dev/qemu-android/prepare-linux-fixture.sh
-          find "$RUNNER_TEMP" -path "*/extracted/boot/config-*" -type f -exec grep -HE "^CONFIG_(EROFS_FS|EROFS_FS_ZIP|EXT4_FS|VIRTIO_BLK|VIRTIO_MMIO|DEVTMPFS)=" {} ;
           aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/debian-init.c -o "$RUNNER_TEMP/debian-init"
           bash h3-dev/qemu-android/prepare-debian-modules.sh "$RUNNER_TEMP/erofs-closure"
           python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/debian-init" "$RUNNER_TEMP/debian.cpio" "$RUNNER_TEMP/erofs-closure"
