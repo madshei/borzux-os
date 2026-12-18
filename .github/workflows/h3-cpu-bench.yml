@@ -1,0 +1,26 @@
+name: H3 Stage 8 CPU baseline
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/cpu-bench*'
+      - '.github/workflows/h3-cpu-bench.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu
+      - name: Measure fixed CPU workload
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          gcc -O2 -Wall -Wextra -Werror h3-dev/cpu-bench.c -o "$RUNNER_TEMP/cpu-native"
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/cpu-bench.c -o "$RUNNER_TEMP/cpu-guest"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/cpu-guest" "$RUNNER_TEMP/cpu.cpio"
+          qemu-system-aarch64 --version
+          lscpu
+          python3 h3-dev/cpu-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/cpu.cpio" "$RUNNER_TEMP/cpu-native"
