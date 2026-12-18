@@ -78,6 +78,7 @@ def run_one(kernel, initrd, vcpus):
                 console = ""
                 serial_offset = 0
                 qmp_events = []
+                quit_sent = False
                 end_deadline = time.monotonic() + 60
                 while time.monotonic() < end_deadline:
                     if serial.exists():
@@ -103,13 +104,18 @@ def run_one(kernel, initrd, vcpus):
                         qmp_events.append(event)
                     if b"\n" in pending:
                         pending = pending.split(b"\n")[-1]
-                    if proc.poll() is not None and cap and any(e.get("id") == "boot" and "return" in e for e in qmp_events) and any(e.get("event") == "SHUTDOWN" for e in qmp_events):
+                    guest_shutdown = any(e.get("event") == "SHUTDOWN" and e.get("data", {}).get("guest") is True and e.get("data", {}).get("reason") == "guest-shutdown" for e in qmp_events)
+                    if guest_shutdown and not quit_sent:
+                        sock.sendall(b'{"execute":"quit","id":"quit"}\r\n')
+                        quit_sent = True
+                    if proc.poll() is not None and cap and any(e.get("id") == "boot" and "return" in e for e in qmp_events) and guest_shutdown:
                         break
                     readable, _, _ = select.select([sock], [], [], 0.02)
                     if readable:
                         chunk = sock.recv(65536)
                         if not chunk:
-                            break
+                            time.sleep(0.02)
+                            continue
                         pending += chunk
                 if proc.poll() is None:
                     proc.kill()
