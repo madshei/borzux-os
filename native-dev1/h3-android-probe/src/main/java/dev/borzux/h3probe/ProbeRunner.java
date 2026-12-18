@@ -17,6 +17,8 @@ import dev.borzux.lab.NativeProbe;
 final class ProbeRunner {
     private ProbeRunner() {}
     private static boolean poisoned;
+    private static java.nio.channels.FileChannel quarantinedStorageChannel;
+    private static java.nio.channels.FileLock quarantinedStorageLock;
     static final class Result {
         final Bundle values;
         final boolean passed;
@@ -130,9 +132,14 @@ final class ProbeRunner {
             result.putString("qemu_capability", qemuBoot ? "pending-fixture-check" : "not-requested");
             File work = null, kernel = null, initrd = null;
             boolean mayCleanup = true;
+            java.nio.channels.FileChannel storageChannel = null;
+            java.nio.channels.FileLock storageLock = null;
             try {
                 if (qemuBoot) {
                     require(split == 0, "QEMU split-W^X prerequisite unavailable");
+                    storageChannel=StorageNamespace.lockChannel(StorageNamespace.open(storageRoot,"debian"));
+                    storageLock=storageChannel.tryLock();
+                    require(storageLock!=null && storageLock.isValid(),"QEMU storage admission denied");
                     work = java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(), "qemu-").toFile();
                     kernel = stage(c, work, "linux.Image");
                     initrd = stage(c, work, "initramfs.cpio");
@@ -180,6 +187,8 @@ final class ProbeRunner {
                     }
                     require(qemuSession.ended() && QemuBoot.verified(0, console), "Guest session failed");
                     result.putString("engine_exclusion", "PASS");
+                    require(storageLock!=null && storageLock.isValid(),"Storage lease lost during QEMU session");
+                    result.putString("qemu_storage_lifecycle","PASS");
                     result.putString("qemu_adapter", "PASS");
                     result.putString("qmp_shutdown", "guest-shutdown");
                     result.putString("qemu_guest_marker", "BORZUX_H3_LINUX_OK");
@@ -192,6 +201,12 @@ final class ProbeRunner {
                     if (kernel != null) kernel.delete();
                     if (initrd != null) initrd.delete();
                     if (work != null) work.delete();
+                    try { if(storageLock!=null) storageLock.close(); }
+                    finally { if(storageChannel!=null) storageChannel.close(); }
+                } else {
+                    quarantinedStorageChannel=storageChannel;
+                    quarantinedStorageLock=storageLock;
+                    poisoned=true;
                 }
             }
             result.putString("result", "BORZUX_H3_ANDROID_NATIVE_PASS");
