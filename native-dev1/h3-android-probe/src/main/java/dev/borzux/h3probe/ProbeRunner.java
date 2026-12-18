@@ -87,6 +87,15 @@ final class ProbeRunner {
                 result.putString("probe_entry", "phone_ui");
                 // Metadata is screening information, not hardware attestation.
             }
+            java.nio.file.Path storageRoot=c.getFilesDir().toPath();
+            java.util.Set<java.nio.file.Path> namespaces=new java.util.HashSet<>();
+            for(String distro : new String[]{"debian","alpine","kali","ubuntu","archlinux","fedora","void"})
+                require(namespaces.add(StorageNamespace.open(storageRoot,distro)), "Duplicate storage namespace");
+            boolean rejected=false;
+            try { StorageNamespace.open(storageRoot,"../legacy"); }
+            catch(java.io.IOException expected) { rejected=true; }
+            require(rejected,"Invalid storage namespace accepted");
+            result.putString("storage_namespace","PASS");
             result.putString("native_jni", "PASS");
             int rx = AndroidCapabilities.executableMemory();
             int split = AndroidCapabilities.splitMemory();
