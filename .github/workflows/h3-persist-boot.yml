@@ -6,6 +6,7 @@ on:
       - 'native-dev1/h3-dev/persist-boot.py'
       - 'native-dev1/h3-dev/persist-init.c'
       - '.github/workflows/h3-persist-boot.yml'
+# Stage 7.10 final regression rerun on this workflow revision.
 permissions:
   contents: read
   actions: read

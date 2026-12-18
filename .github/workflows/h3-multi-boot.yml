@@ -5,6 +5,7 @@ on:
     paths:
       - 'native-dev1/h3-dev/multi-*'
       - '.github/workflows/h3-multi-boot.yml'
+# Stage 7.10 final regression rerun on this workflow revision.
 permissions:
   contents: read
   actions: read
