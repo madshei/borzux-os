@@ -31,4 +31,12 @@ Results (five rotated samples per case; fixed 200M total guest operations):
 
 The CI runner exposed four CPUs to the job; cgroup CPU quota was unavailable. The 4-vCPU MTTCG case used the full observed runner affinity, and process RSS rose by about 10 MiB from 1 to 4 vCPUs. This supports SMP scaling for this CPU-bound fixture on this host, not a phone performance claim. Stage 8.5 host benchmark is complete. No Android/WASM performance comparison, physical-device qualification or production tuning was done; boot, thermal, stress and seven-distro work remain separate stages.
 
-8.6 Boot Optimization measures time from each fresh QEMU process launch to the single guest PID 1 readiness marker on the pinned Linux ARM64 kernel + minimal initramfs fixture, at 1/2/4 vCPUs with TCG multi, five rotated runs each. Captures readiness latency, full process lifetime through QMP-verified guest shutdown, and peak RSS. The readiness marker follows Linux/aarch64 validation and a read-only sysfs mount; it does not represent distro shell, desktop or Android app readiness. Host CI only; host file cache is not cleared between samples. Results pending; no production boot configuration changes.
+8.6 Boot Optimization measures time from each fresh QEMU process launch to the single guest PID 1 readiness marker on the pinned Linux ARM64 kernel + minimal initramfs fixture, at 1/2/4 vCPUs with TCG multi, five rotated runs each. Captures readiness latency, full process lifetime through QMP-verified guest shutdown, and peak RSS. The readiness marker follows Linux/aarch64 validation and a read-only sysfs mount; it does not represent distro shell, desktop or Android app readiness. Host CI only; host file cache is not cleared between samples. CI [50320685553](https://github.com/madshei/borzux-os/actions/runs/50320685553) passed at ad67548d551b3efd18682813e6a1fad481563558 with five samples per vCPU count. Boot-to-ready is measured from the QMP `cont` command; total QEMU wall time starts before process launch.
+
+| vCPU / TCG | Median ready (ms) | Range (ms) | Median total wall (ms) | Median peak RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 / multi | 949.038 | 931.633–961.421 | 1071.609 | 256044 |
+| 2 / multi | 1277.103 | 1186.299–1326.163 | 1401.676 | 260356 |
+| 4 / multi | 1885.646 | 1861.141–1924.627 | 2010.664 | 265436 |
+
+In this minimal boot workload, 2 vCPUs took 34.6% longer and 4 vCPUs 98.8% longer than 1 vCPU to reach readiness; peak RSS also rose by about 9.2 MiB from 1 to 4 vCPUs. This fixture has no distro userspace and does not clear host file cache, so it is a host-only diagnostic rather than a device prediction. No production boot configuration changes.
