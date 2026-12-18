@@ -198,13 +198,14 @@ final class ProbeRunner {
                     if (!physicalOnly && java.util.Arrays.asList(c.getAssets().list("qemu/storage")).contains("SHA256SUMS")) {
                         File disk=new File(work,"guest-data.raw");
                         File storageInit=new File(work,"storage.cpio");
+                        File readInit=new File(work,"read.cpio");
                         try {
                             String manifest;
                             try(InputStream in=c.getAssets().open("qemu/storage/SHA256SUMS")) {
                                 manifest=new String(in.readNBytes(1024),StandardCharsets.US_ASCII);
                             }
-                            String[] names={"initramfs.cpio","guest-data.raw"};
-                            File[] outputs={storageInit,disk};
+                            String[] names={"initramfs.cpio","guest-data.raw","read.cpio"};
+                            File[] outputs={storageInit,disk,readInit};
                             for(int i=0;i<names.length;i++) {
                                 try(InputStream in=c.getAssets().open("qemu/storage/"+names[i]);
                                     java.nio.channels.FileChannel out=java.nio.channels.FileChannel.open(outputs[i].toPath(),
@@ -231,8 +232,18 @@ final class ProbeRunner {
                             }
                             require(mayCleanup && storageLock.isValid(),"Storage lifecycle uncertain");
                             result.putString("qemu_ext4","PASS");
+                            mayCleanup=false;
+                            EngineCoordinator.Session readSession=QemuBoot.launch(qemuExe,kernel,readInit,work,150000,disk);
+                            try {
+                                require(QemuBoot.verifiedMarker(0,readSession.await(),true),"Persisted marker read failed");
+                            } finally {
+                                if(!readSession.ended()) readSession.stop();
+                                mayCleanup=readSession.ended();
+                            }
+                            require(mayCleanup && storageLock.isValid(),"Persistence lifecycle uncertain");
+                            result.putString("qemu_ext4_persistence","PASS");
                         } finally {
-                            if(mayCleanup) { disk.delete(); storageInit.delete(); }
+                            if(mayCleanup) { disk.delete(); storageInit.delete(); readInit.delete(); }
                         }
                     }
                 }
