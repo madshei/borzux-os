@@ -1,0 +1,29 @@
+name: H3 Stage 8 SMP benchmark
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/smp-bench*'
+      - '.github/workflows/h3-smp-bench.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu time
+      - name: Validate fixture and measure SMP
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          gcc -O2 -Wall -Wextra -Werror -pthread h3-dev/smp-bench.c -o "$RUNNER_TEMP/smp-native"
+          "$RUNNER_TEMP/smp-native" > "$RUNNER_TEMP/smp-native.log"
+          python3 h3-dev/smp-bench-test.py "$RUNNER_TEMP/smp-native.log"
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror -pthread h3-dev/smp-bench.c -o "$RUNNER_TEMP/smp-guest"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/smp-guest" "$RUNNER_TEMP/smp.cpio"
+          qemu-system-aarch64 --version
+          lscpu
+          python3 h3-dev/smp-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/smp.cpio"
