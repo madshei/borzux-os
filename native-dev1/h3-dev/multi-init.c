@@ -92,12 +92,10 @@ int main(void){
  if(ok)ok=check(mount(data,"/upperdisk","ext4",MS_NODEV|MS_NOSUID,NULL),"data-mount");
  if(ok && mode==1)ok=check(mkdir("/upperdisk/upper",0700),"upper") && check(mkdir("/upperdisk/work",0700),"work");
  if(ok)ok=check(mount("overlay","/merged","overlay",MS_NODEV|MS_NOSUID,"lowerdir=/mnt,upperdir=/upperdisk/upper,workdir=/upperdisk/work"),"overlay");
-#ifdef FEDORA_DIAGNOSTIC
  int guest_proc=0;
  /* Test whether shadow's fd-based copy requires procfs inside the guest chroot.
   * This is guest-only, read-only and explicitly unmounted before overlay. */
  if(ok){guest_proc=check(mount("proc","/merged/proc","proc",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,NULL),"guest-proc");ok=guest_proc;}
-#endif
  if(ok){
   pid_t p=fork();
   if(p==0){
@@ -110,8 +108,8 @@ int main(void){
     "test \"$(cat /etc/borzux-persist)\" = enabled; test \"$(cat /home/bxstage7/proof)\" = borzux-stage7; id bxstage7; test \"$(stat -c %U /home/bxstage7/proof)\" = bxstage7; test \"$(sha256sum /etc/skel/.bash_logout | cut -d ' ' -f1)\" = \"$(sha256sum /home/bxstage7/.bash_logout | cut -d ' ' -f1)\"; echo BORZUX_PERSIST_READ_OK";
 #else
    const char *script=mode==1?
-    "test -r /etc/os-release; cat /etc/os-release; test \"$(uname -m)\" = aarch64; test ! -e /etc/borzux-persist; test ! -e /home/bxstage7; if test -x /usr/sbin/useradd || test -x /sbin/useradd; then useradd -m -s /bin/sh bxstage7; else adduser -D -s /bin/sh bxstage7; fi; printf '%s\\n' borzux-stage7 > /home/bxstage7/proof; chown bxstage7:bxstage7 /home/bxstage7/proof; printf '%s\\n' enabled > /etc/borzux-persist; sync; echo BORZUX_PERSIST_WRITE_OK":
-    "test \"$(cat /etc/borzux-persist)\" = enabled; test \"$(cat /home/bxstage7/proof)\" = borzux-stage7; id bxstage7; test \"$(stat -c %U /home/bxstage7/proof)\" = bxstage7; echo BORZUX_PERSIST_READ_OK";
+    "test -r /etc/os-release; cat /etc/os-release; test \"$(uname -m)\" = aarch64; test ! -e /etc/borzux-persist; test ! -e /home/bxstage7; if test -x /usr/sbin/useradd || test -x /sbin/useradd; then useradd -m -s /bin/sh bxstage7 2>/tmp/bx-useradd.log; cat /tmp/bx-useradd.log; test ! -s /tmp/bx-useradd.log; else adduser -D -s /bin/sh bxstage7; fi; if test -d /etc/skel; then find /etc/skel -type f -exec /bin/sh -ec 'for src do dst=/home/bxstage7/${src#/etc/skel/}; test -f \"$dst\"; test \"$(sha256sum < \"$src\")\" = \"$(sha256sum < \"$dst\")\"; test \"$(stat -c %u \"$dst\")\" = \"$(id -u bxstage7)\"; done' sh {} +; fi; printf '%s\\n' borzux-stage7 > /home/bxstage7/proof; chown bxstage7:bxstage7 /home/bxstage7/proof; printf '%s\\n' enabled > /etc/borzux-persist; sync; echo BORZUX_PERSIST_WRITE_OK":
+    "test \"$(cat /etc/borzux-persist)\" = enabled; test \"$(cat /home/bxstage7/proof)\" = borzux-stage7; id bxstage7; test \"$(stat -c %U /home/bxstage7/proof)\" = bxstage7; if test -d /etc/skel; then find /etc/skel -type f -exec /bin/sh -ec 'for src do dst=/home/bxstage7/${src#/etc/skel/}; test -f \"$dst\"; test \"$(sha256sum < \"$src\")\" = \"$(sha256sum < \"$dst\")\"; test \"$(stat -c %u \"$dst\")\" = \"$(id -u bxstage7)\"; done' sh {} +; fi; echo BORZUX_PERSIST_READ_OK";
 #endif
    char *const argv[]={"/bin/sh","-ec",(char *)script,NULL};
    char *const env[]={"PATH=/usr/bin:/bin:/usr/sbin:/sbin","LC_ALL=C","HOME=/",NULL};
@@ -120,9 +118,7 @@ int main(void){
   int status=0;
   ok=p>0 && waitpid(p,&status,0)==p && WIFEXITED(status) && WEXITSTATUS(status)==0;
   fprintf(stderr,"DEBIAN_CHILD_STATUS %d\n",status);
-#ifdef FEDORA_DIAGNOSTIC
   if(guest_proc && !check(umount("/merged/proc"),"guest-proc-unmount"))ok=0;
-#endif
   if(!check(umount("/merged"),"overlay-unmount"))ok=0;
   int fd=open("/upperdisk",O_RDONLY|O_DIRECTORY);
   if(fd<0)ok=0;else{if(!check(syncfs(fd),"data-syncfs"))ok=0;close(fd);}
