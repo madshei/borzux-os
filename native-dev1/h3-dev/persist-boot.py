@@ -13,6 +13,20 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
     assert image.stat().st_size==142106624
     image.chmod(0o400)
     args=["qemu-system-aarch64","-no-user-config","-nodefaults","-machine","virt","-cpu","cortex-a57","-accel","tcg","-smp","1","-m","512M","-display","none","-monitor","none","-nic","none","-qmp","stdio","-serial","file:/proc/self/fd/2","-S","-action","reboot=reset,shutdown=poweroff,panic=exit-failure","-kernel",str(kernel),"-initrd",str(initrd),"-append","console=ttyAMA0 rdinit=/init loglevel=7 panic=0","-blockdev",json.dumps({"driver":"file","filename":str(image),"node-name":"basefile","read-only":True}),"-blockdev",json.dumps({"driver":"raw","file":"basefile","node-name":"base","read-only":True}),"-device","virtio-blk-device,drive=base,serial=BXDEBIANBASE"]
+    distro="debian"
+    siblings=[]
+    for other in ("alpine","kali","ubuntu","archlinux","fedora","void","wasm"):
+        folder=pathlib.Path(work)/"isolation"/other
+        folder.mkdir(parents=True)
+        sibling=folder/"guest-data.raw"
+        with sibling.open("xb") as f:f.truncate(16*1024*1024)
+        subprocess.run(["mkfs.ext4","-q","-F",str(sibling)],check=True)
+        proof=folder/"proof.txt"
+        proof.write_text("BORZUX_ISOLATION:"+other+"\n")
+        subprocess.run(["debugfs","-w","-R","write "+str(proof)+" /proof.txt",str(sibling)],check=True)
+        assert subprocess.check_output(["debugfs","-R","cat /proof.txt",str(sibling)],text=True)==proof.read_text()
+        subprocess.run(["e2fsck","-fn",str(sibling)],check=True)
+        siblings.append((sibling,digest(sibling),sibling.stat().st_ino,sibling.stat().st_size))
     disk=pathlib.Path(work)/"guest-data.raw"
     with disk.open("xb") as f:f.truncate(64*1024*1024)
     subprocess.run(["mkfs.ext4","-q","-F",str(disk)],check=True)
@@ -37,5 +51,8 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
         assert digest(image)==pin
         assert (disk.stat().st_ino,disk.stat().st_size)==identity
         subprocess.run(["e2fsck","-fn",str(disk)],check=True)
+        for sibling,sha,ino,length in siblings:
+            assert digest(sibling)==sha and (sibling.stat().st_ino,sibling.stat().st_size)==(ino,length)
+        print("H3_STORAGE_SIBLING_UNCHANGED_PASS",distro,phase)
         print("H3_PERSIST_PHASE_PASS",phase)
     print("H3_DEBIAN_PERSISTENCE_PASS")

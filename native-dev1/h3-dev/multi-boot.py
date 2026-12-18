@@ -34,7 +34,13 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
         folder=pathlib.Path(work)/"isolation"/other
         folder.mkdir(parents=True)
         sibling=folder/"guest-data.raw"
-        with sibling.open("xb") as f:f.write(("BORZUX_ISOLATION:"+other).encode())
+        with sibling.open("xb") as f:f.truncate(16*1024*1024)
+        subprocess.run(["mkfs.ext4","-q","-F",str(sibling)],check=True)
+        proof=folder/"proof.txt"
+        proof.write_text("BORZUX_ISOLATION:"+other+"\n")
+        subprocess.run(["debugfs","-w","-R","write "+str(proof)+" /proof.txt",str(sibling)],check=True)
+        assert subprocess.check_output(["debugfs","-R","cat /proof.txt",str(sibling)],text=True)==proof.read_text()
+        subprocess.run(["e2fsck","-fn",str(sibling)],check=True)
         siblings.append((sibling,digest(sibling),sibling.stat().st_ino,sibling.stat().st_size))
     disk=pathlib.Path(work)/"guest-data.raw"
     with disk.open("xb") as f:f.truncate(64*1024*1024)
