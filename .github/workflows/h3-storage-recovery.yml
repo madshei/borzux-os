@@ -1,0 +1,16 @@
+name: H3 Stage 7 recovery safety
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/storage-recovery*'
+      - '.github/workflows/h3-storage-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y e2fsprogs
+      - run: python3 native-dev1/h3-dev/storage-recovery-test.py
