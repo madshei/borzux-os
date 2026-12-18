@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
  * In-process H4.0 capability survey. It never escalates privileges and never
  * treats a shell-only result as proof of app-level VM access.
  */
-final final class AvfKvmProbe {
+final class AvfKvmProbe {
     private static final String VM_PERMISSION = "android.permission.MANAGE_VIRTUAL_MACHINE";
 
     private AvfKvmProbe() {}
@@ -41,7 +41,7 @@ final final class AvfKvmProbe {
         String kvm = out.getString("h4_kvm_device", "");
         if ("present".equals(avf) && "granted".equals(permission)) return "avf_app_authorized_candidate";
         if ("open".equals(kvm)) return "kvm_app_accessible_candidate";
-        if ("denied".equals(kvm)) return "tcg_only_or_avf_permission_required";
+        if (kvm.startsWith("denied:")) return "tcg_only_or_avf_permission_required";
         if ("absent".equals(avf) && "absent".equals(kvm)) return "tcg_only";
         return "capability_unknown";
     }
