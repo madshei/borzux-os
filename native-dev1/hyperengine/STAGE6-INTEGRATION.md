@@ -176,3 +176,33 @@ Android gate source is now also included in the paired source archive.
 Commit 30 host CI 50215550005 emitted shared admission PASS,
 GUEST_LEASE_QUARANTINE_HELD_PASS and GUEST_LEASE_QUARANTINE_EXIT_RELEASE_PASS.
 Full Android QMP execution and physical qualification remain open.
+
+## Stage 6 closure — 2026-12-18
+
+Qualified development baseline: 4cc797b6a3bee4a65df4f6d3e3f0c5d60654eba7.
+- Development CI 50215930845: all three jobs successful.
+- QEMU Android CI 50215930770: all three jobs successful; real Android
+  QMP guest shutdown marker H3_ANDROID_QMP_SHUTDOWN_PASS.
+- WASM regression CI 50215930780: all seven H2.2 matrix distributions PASS,
+  H3_REAL_THREE_ENGINE_COORDINATOR_PASS and H3_WASM_PINNED_REGRESSION_PASS.
+- ARM64 APK artifact 17190589055; corresponding source 17191940937.
+- Developer phone report (user supplied screenshot and text): Android API 31,
+  user build, arm64-v8a, phone_ui, engine/capability API 1, engine_exclusion
+  PASS, native_adapter PASS, qemu_adapter PASS, both trusted-fixture-eligible,
+  native_jni PASS, packaged_process PASS, rw_to_rx PASS, split_wx PASS,
+  BORZUX_H3_LINUX_OK, BORZUX_H3_ANDROID_QEMU_LINUX_PASS,
+  qmp_shutdown=guest-shutdown, BORZUX_H3_ANDROID_NATIVE_PASS,
+  instrumentation code -1, boot elapsed 2807 ms.
+- All three reported fixture hashes match ANDROID_QEMU_PACKAGE_BYTES_PASS
+  in ARM64 job 154871614723:
+  qemu e1908a2204f944e2d6ae902415ca921d704e5fdbeac95a8c30e3b4ba60123ae9
+  kernel 1245bde3616020288f7ed6a823640c3207c58c67212287c139665141f95558aa
+  initrd 49f57786db5526ffdb601dcd4595062b9fe9343c49940c192b9b76a2ed0dd1cd
+
+6.1–6.8 PASS for the explicitly scoped development integration baseline.
+This is not hardware attestation, production three-engine dispatch, full
+distribution qualification for Native/QEMU, performance qualification,
+migration approval or a release. Production WASM-only admission remains.
+Stage 7 must qualify isolated distribution images and persistence before
+any user disk admission. Probe launcher branding remains pending.
+Build 105 exceptions and all release/security gates remain open.
