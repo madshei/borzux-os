@@ -88,3 +88,32 @@ with open(sys.argv[1],"xb") as f:
     assert digest(disk)==original and digest(legacy)==legacy_pin
     print("H3_RECOVERY_NO_OVERWRITE_PASS")
     print("H3_RECOVERY_VERIFIED_COPY_PUBLICATION_PASS")
+
+    # Kill a real QEMU process with an attached disposable disk while paused.
+    # This tests process loss and lock release, not interrupted guest writes.
+    import json
+    crash=root/"qemu-crash.raw"
+    shutil.copyfile(disk,crash)
+    args=["qemu-system-aarch64","-no-user-config","-nodefaults","-machine","virt",
+          "-cpu","cortex-a57","-accel","tcg","-m","128M","-display","none",
+          "-nic","none","-monitor","none","-serial","none","-S","-qmp","stdio",
+          "-blockdev",json.dumps({"driver":"file","filename":str(crash),"node-name":"f"}),
+          "-blockdev",json.dumps({"driver":"raw","file":"f","node-name":"d"}),
+          "-device","virtio-blk-device,drive=d"]
+    import select
+    with tempfile.TemporaryFile() as err:
+        q=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err)
+        try:
+            assert select.select([q.stdout],[],[],15)[0], "QMP greeting timeout"
+            assert "QMP" in json.loads(q.stdout.readline())
+            q.kill()
+            assert q.wait(timeout=10)<0
+        finally:
+            if q.poll() is None:
+                q.kill()
+                q.wait(timeout=10)
+            q.stdin.close()
+            q.stdout.close()
+    assert inspect(crash)==0 and digest(crash)==original
+    assert digest(disk)==original and digest(legacy)==legacy_pin
+    print("H3_RECOVERY_PAUSED_QEMU_KILL_PASS")
