@@ -1,5 +1,6 @@
 name: H3 Stage 8.9 seven-distro benchmark
 on:
+  workflow_call:
   push:
     branches: [h3-native-qemu-dev]
     paths:
@@ -31,6 +32,7 @@ jobs:
           - distro: void
             artifact: '17054585606'
     uses: ./.github/workflows/h3-distro-fixture.yml
+    secrets: inherit
     with:
       distro: ${{ matrix.distro }}
       artifact: ${{ matrix.artifact }}

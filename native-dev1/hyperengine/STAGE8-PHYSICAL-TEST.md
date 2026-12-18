@@ -16,3 +16,6 @@ The report captures thermal status, battery capacity/current/charge counter wher
 
 - Emulator CI verifies that telemetry is collected and reported without making unavailable sensors fatal.
 - Stage 8.7 and the physical part of 8.10 remain open until a real ARM64 phone report is reviewed. One short run is an observational smoke check; endurance, repeated charging-state runs, and representative sustained-load checks need separate protocol and device-owner agreement.
+
+
+A physical run cannot be simulated by the API 35 x86_64 emulator. Until an actual ARM64 phone report is reviewed, the handset-specific thermal/battery and H3 qualification gates remain pending even if every GitHub Actions job passes.

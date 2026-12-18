@@ -1,5 +1,6 @@
 name: H3 Native and QEMU development
 on:
+  workflow_call:
   push:
     branches: [h3-native-qemu-dev]
   workflow_dispatch:
@@ -171,4 +172,4 @@ jobs:
             sleep 2
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          bash h3-dev/run-android-probe.sh
+          BX_PROBE_QEMU=1 bash h3-dev/run-android-probe.sh

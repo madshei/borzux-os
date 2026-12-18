@@ -1,5 +1,6 @@
 name: H3 Stage 8.8 stability stress
 on:
+  workflow_call:
   push:
     branches: [h3-native-qemu-dev]
     paths:

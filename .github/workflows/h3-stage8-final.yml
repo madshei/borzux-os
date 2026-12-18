@@ -1,0 +1,41 @@
+name: H3 Stage 8.10 final CI and device gate
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/**'
+      - 'native-dev1/h3-android-probe/**'
+      - 'native-dev1/hyperengine/**'
+      - '.github/workflows/h3-dev.yml'
+      - '.github/workflows/h3-stability-bench.yml'
+      - '.github/workflows/h3-seven-distro-bench.yml'
+      - '.github/workflows/h3-stage8-final.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-android-regression:
+    uses: ./.github/workflows/h3-dev.yml
+    secrets: inherit
+  stability:
+    uses: ./.github/workflows/h3-stability-bench.yml
+  seven-distro:
+    uses: ./.github/workflows/h3-seven-distro-bench.yml
+    secrets: inherit
+  final-ci-summary:
+    if: always()
+    needs: [native-android-regression, stability, seven-distro]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all automated gates
+        env:
+          NATIVE_ANDROID: ${{ needs.native-android-regression.result }}
+          STABILITY: ${{ needs.stability.result }}
+          SEVEN_DISTRO: ${{ needs.seven-distro.result }}
+        run: |
+          test "$NATIVE_ANDROID" = success
+          test "$STABILITY" = success
+          test "$SEVEN_DISTRO" = success
+          echo H3_STAGE8_AUTOMATED_FINAL_CI_PASS
+          echo H3_PHYSICAL_ARM64_DEVICE_REVIEW_PENDING

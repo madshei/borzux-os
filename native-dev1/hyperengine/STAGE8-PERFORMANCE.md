@@ -54,3 +54,8 @@ A CI harness performs 20 fresh boots of the pinned, diskless ARM64 Linux fixture
 ## 8.9 Seven-distro benchmark
 
 The host CI bench now records actual QEMU wall time for each verified persistence write/read boot (Debian records its read-only shell boot). It reuses the Stage 7 pinned EROFS artifacts, exact digest checks, ext4 `e2fsck`, sibling isolation checks and clean guest QMP shutdown. Results are timing observations for the CI host; a workflow PASS requires Debian and all six other distro fixtures. Stage 8.10 final CI and physical-device review remain after this matrix.
+
+
+## 8.10 Final CI & Physical Test
+
+The final reusable workflow runs the complete native/Android regression suite (including the API 35 emulator QEMU probe), the 20-cycle stability check and all seven distro jobs. It emits `H3_STAGE8_AUTOMATED_FINAL_CI_PASS` only when all three job groups pass. The independent physical ARM64 phone check remains a manual gate: record a report using `STAGE8-PHYSICAL-TEST.md` and review it before calling stage 8.7/8.10 physically complete. No production settings or release status are changed by these development checks.
