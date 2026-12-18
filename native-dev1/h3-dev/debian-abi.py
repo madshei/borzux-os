@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 """Inspect the exact qualified Debian image, without mounting or executing it."""
+import importlib.util
 import hashlib, pathlib, shutil, stat, struct, subprocess, sys, tempfile, zipfile
 PIN="8f6eb5304f12e693187318abb5d4c716a298edf7d363d4142298ae85574c0b56"
 with open(sys.argv[1],"rb") as f:
@@ -44,4 +45,9 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-abi-") as work:
     with shell.open("rb") as f: h=f.read(64)
     if h[:6]!=b"\x7fELF\x02\x01" or struct.unpack_from("<H",h,18)[0]!=183:
         raise SystemExit("DEBIAN_ARM64_SHELL_INCOMPATIBLE: do not convert or replace pinned image")
+    spec=importlib.util.spec_from_file_location("elf_abi",pathlib.Path(__file__).with_name("elf-abi.py"))
+    abi=importlib.util.module_from_spec(spec);spec.loader.exec_module(abi)
+    with shell.open("rb") as f: family=abi.classify(f)
+    if family!="glibc": raise SystemExit("Unexpected Debian shell interpreter")
+    print("DISTRO_REAL_SHELL_INTERPRETER debian",family)
     print("H3_DEBIAN_ARM64_SHELL_ABI_PASS")
