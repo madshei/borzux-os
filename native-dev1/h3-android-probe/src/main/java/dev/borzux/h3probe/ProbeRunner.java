@@ -278,7 +278,8 @@ final class ProbeRunner {
                                     "Sibling storage changed");
                             }
                             result.putString("qemu_storage_isolation","PASS");
-                            if (!physicalOnly && java.util.Arrays.asList(c.getAssets().list("qemu/debian")).contains("SHA256SUMS")) {
+                            if (physicalOnly) require(java.util.Arrays.asList(c.getAssets().list("qemu/debian")).contains("SHA256SUMS"),"Physical Debian fixture missing");
+                            if (java.util.Arrays.asList(c.getAssets().list("qemu/debian")).contains("SHA256SUMS")) {
                                 File base=new File(work,"debian.erofs");
                                 File debianInit=new File(work,"debian.cpio");
                                 // Fresh disk for distro overlay; never reuse the marker fixture.
@@ -324,6 +325,8 @@ final class ProbeRunner {
                                         }
                                         require(mayCleanup && storageLock.isValid() && baseHash.equals(sha256(base)),"Debian lifecycle or base integrity failed");
                                     }
+                                    result.putString("distro_base_sha256",baseHash);
+                                    result.putString("distro_initrd_sha256",sha256(debianInit));
                                     result.putString("qemu_"+fixtureDistro+"_persistence","PASS");
                                 } finally {
                                     if(mayCleanup) { base.delete(); debianInit.delete(); }

@@ -78,6 +78,14 @@ def main():
     mode, apk, manifest, *args = sys.argv[1:]
     expected = read_manifest(manifest)
     verify_apk(apk, expected)
+    with zipfile.ZipFile(apk) as archive:
+        prefix="assets/qemu/debian/"
+        if prefix+"SHA256SUMS" in archive.namelist():
+            for key,name in (("distro_base_sha256","debian.erofs"),("distro_initrd_sha256","debian.cpio")):
+                if archive.namelist().count(prefix+name)!=1: raise ValueError("Missing or duplicate distro asset")
+                with archive.open(prefix+name) as f: expected[key]=hashlib.file_digest(f,"sha256").hexdigest()
+            if expected["distro_base_sha256"]!="935e7bbb62ecedd1e67a066923ecc9d00ee7b75c7e0c0375882b84ec98664f52": raise ValueError("Debian base pin mismatch")
+            expected.update({key:"PASS" for key in ("qemu_debian_persistence","qemu_ext4","qemu_ext4_persistence","qemu_storage_isolation","qemu_storage_lifecycle","storage_namespace","storage_lease")})
     if mode == "package" and not args:
         print("ARM64_DEVICE_PACKAGE_BYTES_PASS")
     elif mode == "report" and len(args) == 1:
