@@ -10,13 +10,14 @@ with tempfile.TemporaryDirectory(prefix="bx-debian-boot-") as work:
     with zipfile.ZipFile(archive) as z,z.open("debian.erofs") as src,image.open("xb") as dst:shutil.copyfileobj(src,dst)
     pin="935e7bbb62ecedd1e67a066923ecc9d00ee7b75c7e0c0375882b84ec98664f52"
     assert digest(image)==pin
+    assert image.stat().st_size==142106624
     image.chmod(0o400)
-    args=["qemu-system-aarch64","-no-user-config","-nodefaults","-machine","virt","-cpu","cortex-a57","-accel","tcg","-smp","1","-m","512M","-display","none","-monitor","none","-nic","none","-qmp","stdio","-serial","file:/proc/self/fd/2","-S","-action","reboot=reset,shutdown=poweroff,panic=exit-failure","-kernel",str(kernel),"-initrd",str(initrd),"-append","console=ttyAMA0 rdinit=/init loglevel=7 panic=0","-blockdev",json.dumps({"driver":"file","filename":str(image),"node-name":"basefile","read-only":True}),"-blockdev",json.dumps({"driver":"raw","file":"basefile","node-name":"base","read-only":True}),"-device","virtio-blk-device,drive=base"]
+    args=["qemu-system-aarch64","-no-user-config","-nodefaults","-machine","virt","-cpu","cortex-a57","-accel","tcg","-smp","1","-m","512M","-display","none","-monitor","none","-nic","none","-qmp","stdio","-serial","file:/proc/self/fd/2","-S","-action","reboot=reset,shutdown=poweroff,panic=exit-failure","-kernel",str(kernel),"-initrd",str(initrd),"-append","console=ttyAMA0 rdinit=/init loglevel=7 panic=0","-blockdev",json.dumps({"driver":"file","filename":str(image),"node-name":"basefile","read-only":True}),"-blockdev",json.dumps({"driver":"raw","file":"basefile","node-name":"base","read-only":True}),"-device","virtio-blk-device,drive=base,serial=BXDEBIANBASE"]
     disk=pathlib.Path(work)/"guest-data.raw"
     with disk.open("xb") as f:f.truncate(64*1024*1024)
     subprocess.run(["mkfs.ext4","-q","-F",str(disk)],check=True)
     identity=(disk.stat().st_ino,disk.stat().st_size)
-    args+=["-blockdev",json.dumps({"driver":"file","filename":str(disk),"node-name":"datafile","cache":{"direct":False,"no-flush":False}}),"-blockdev",json.dumps({"driver":"raw","file":"datafile","node-name":"data"}),"-device","virtio-blk-device,drive=data"]
+    args+=["-blockdev",json.dumps({"driver":"file","filename":str(disk),"node-name":"datafile","cache":{"direct":False,"no-flush":False}}),"-blockdev",json.dumps({"driver":"raw","file":"datafile","node-name":"data"}),"-device","virtio-blk-device,drive=data,serial=BXDEBIANDATA"]
     for phase in ("write","read"):
         args[args.index("-append")+1]="console=ttyAMA0 rdinit=/init loglevel=7 bx.phase="+phase+" panic=0"
         with tempfile.TemporaryFile() as inp:

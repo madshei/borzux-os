@@ -84,3 +84,5 @@ shell, persistence and device qualification remain open. Next: 7.4.
 
 ## 7.4 candidate
 Two independent QEMU processes use the same disposable ext4 data disk and immutable Debian base via guest overlayfs. First boot creates a user, owned file and configuration; second verifies them. Both require clean unmount, syncfs, QMP shutdown, offline fsck and unchanged base hash. Exact kernel/module version retained. Overlay module availability and actual execution pending. No existing user disk touched.
+
+Run 50222454469 confirmed reversed VirtIO enumeration: vda 64 MiB ext4, vdb 277552 sectors EROFS. Candidate correction binds roles to fixed serials, expected geometry, kernel read-only flag and filesystem magic, failing closed before mounting on any mismatch. No pin changes. Two-boot verification pending.

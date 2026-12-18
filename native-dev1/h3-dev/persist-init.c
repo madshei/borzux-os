@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdint.h>
+#include <linux/fs.h>
+#include <sys/ioctl.h>
 #include <sys/syscall.h>
 #include <string.h>
 static int check(int rc,const char *step){if(rc==0){fprintf(stderr,"DEBIAN_STEP_OK %s\n",step);return 1;}fprintf(stderr,"DEBIAN_STEP_FAIL %s errno=%d %s\n",step,errno,strerror(errno));return 0;}
@@ -24,6 +27,34 @@ static int load_modules(void){
  }
  return 1;
 }
+/* Identify the two fixed fixture disks by VirtIO serial, read-only state,
+ * geometry and superblock. Never infer role from enumeration order. */
+static int disk_role(const char *name){
+ char sys[128],dev[64],serial[64]={0};
+ snprintf(sys,sizeof(sys),"/sys/block/%s/serial",name);
+ int fd=open(sys,O_RDONLY);
+ if(fd<0)return 0;
+ ssize_t n=read(fd,serial,sizeof(serial)-1);close(fd);
+ if(n<=0)return 0;
+ serial[strcspn(serial,"\r\n")]=0;
+ snprintf(dev,sizeof(dev),"/dev/%s",name);
+ fd=open(dev,O_RDONLY|O_NOFOLLOW);
+ if(fd<0)return -1;
+ struct stat st;unsigned long long bytes=0;int ro=-1;
+ unsigned char magic[4]={0};
+ int ok=fstat(fd,&st)==0 && S_ISBLK(st.st_mode) &&
+    ioctl(fd,BLKGETSIZE64,&bytes)==0 && ioctl(fd,BLKROGET,&ro)==0;
+ int role=0;
+ if(ok && strcmp(serial,"BXDEBIANBASE")==0 && ro==1 &&
+    bytes==142106624ULL && pread(fd,magic,4,1024)==4 &&
+    memcmp(magic,"\xe2\xe1\xf5\xe0",4)==0)role=1;
+ if(ok && strcmp(serial,"BXDEBIANDATA")==0 && ro==0 &&
+    bytes==67108864ULL && pread(fd,magic,2,1080)==2 &&
+    memcmp(magic,"\x53\xef",2)==0)role=2;
+ close(fd);
+ fprintf(stderr,"PERSIST_DISK %s serial=%s bytes=%llu ro=%d role=%d\n",name,serial,bytes,ro,role);
+ return role?role:-1;
+}
 static int phase(void){
  char buf[1024]={0};int fd=open("/proc/cmdline",O_RDONLY);
  if(fd<0)return 0;
@@ -41,9 +72,15 @@ int main(void){
  if(ok)ok=check(mkdir("/proc",0700),"proc-dir") && check(mount("proc","/proc","proc",MS_NOSUID|MS_NODEV|MS_NOEXEC,NULL),"proc");
  int mode=ok?phase():0;
  if(!mode)ok=0;
- if(ok)ok=check(mount("/dev/vda","/mnt","erofs",MS_RDONLY|MS_NOSUID|MS_NODEV,NULL),"erofs-mount");
+ if(ok)ok=check(mount("sysfs","/sys","sysfs",MS_RDONLY|MS_NODEV|MS_NOSUID|MS_NOEXEC,NULL),"sysfs");
+ for(int i=0;ok && access("/dev/vdb",F_OK)!=0 && i<100;i++)usleep(100000);
+ int a=ok?disk_role("vda"):0,b=ok?disk_role("vdb"):0;
+ const char *base=a==1?"/dev/vda":"/dev/vdb";
+ const char *data=a==2?"/dev/vda":"/dev/vdb";
+ if(ok && !((a==1 && b==2)||(a==2 && b==1))){fprintf(stderr,"PERSIST_DISK_IDENTITY_FAIL\n");ok=0;}
+ if(ok)ok=check(mount(base,"/mnt","erofs",MS_RDONLY|MS_NOSUID|MS_NODEV,NULL),"erofs-mount");
  if(ok)ok=check(mkdir("/upperdisk",0700),"data-dir") && check(mkdir("/merged",0700),"merged-dir");
- if(ok)ok=check(mount("/dev/vdb","/upperdisk","ext4",MS_NODEV|MS_NOSUID,NULL),"data-mount");
+ if(ok)ok=check(mount(data,"/upperdisk","ext4",MS_NODEV|MS_NOSUID,NULL),"data-mount");
  if(ok && mode==1)ok=check(mkdir("/upperdisk/upper",0700),"upper") && check(mkdir("/upperdisk/work",0700),"work");
  if(ok)ok=check(mount("overlay","/merged","overlay",MS_NODEV|MS_NOSUID,"lowerdir=/mnt,upperdir=/upperdisk/upper,workdir=/upperdisk/work"),"overlay");
  if(ok){
