@@ -2,6 +2,8 @@
 // Trusted PID 1 for immutable Debian shell qualification, not a distro init replacement.
 #include <stdio.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <sys/syscall.h>
 #include <string.h>
 static int check(int rc,const char *step){if(rc==0){fprintf(stderr,"DEBIAN_STEP_OK %s\n",step);return 1;}fprintf(stderr,"DEBIAN_STEP_FAIL %s errno=%d %s\n",step,errno,strerror(errno));return 0;}
 #include <stdlib.h>
@@ -10,10 +12,22 @@ static int check(int rc,const char *step){if(rc==0){fprintf(stderr,"DEBIAN_STEP_
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+static int load_modules(void){
+ for(int i=0;i<32;i++){
+  char path[64];snprintf(path,sizeof(path),"/modules/%02d.ko",i);
+  int fd=open(path,O_RDONLY|O_NOFOLLOW);
+  if(fd<0)return errno==ENOENT && i>0;
+  int rc=(int)syscall(SYS_finit_module,fd,"",0);
+  int saved=errno;close(fd);errno=saved;
+  if(!check(rc,path))return 0;
+ }
+ return 1;
+}
 int main(void){
  int ok=getpid()==1 && check(mkdir("/mnt",0700),"mkdir") && check(mount("devtmpfs","/dev","devtmpfs",0,NULL),"devtmpfs");
  for(int i=0;ok && access("/dev/vda",F_OK)!=0 && i<100;i++)usleep(100000);
  if(ok)ok=check(access("/dev/vda",F_OK),"virtio-device");
+ if(ok)ok=load_modules();
  if(ok)ok=check(mount("/dev/vda","/mnt","erofs",MS_RDONLY|MS_NOSUID|MS_NODEV,NULL),"erofs-mount");
  if(ok){
   pid_t p=fork();

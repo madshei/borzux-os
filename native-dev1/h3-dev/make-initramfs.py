@@ -21,5 +21,9 @@ for directory in ("dev", "sys"):
     add(directory, stat.S_IFDIR | 0o755)
 add("dev/console", stat.S_IFCHR | 0o600, rmajor=5, rminor=1)
 add("init", stat.S_IFREG | 0o755, pathlib.Path(sys.argv[1]).read_bytes())
+if len(sys.argv)==4:
+    add("modules", stat.S_IFDIR | 0o700)
+    for module in sorted(pathlib.Path(sys.argv[3]).glob("*.ko")):
+        add("modules/"+module.name, stat.S_IFREG | 0o400, module.read_bytes())
 add("TRAILER!!!", 0)
 pathlib.Path(sys.argv[2]).write_bytes(out)
