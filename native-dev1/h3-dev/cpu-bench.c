@@ -13,7 +13,7 @@ static uint64_t ns(void) {
 int main(void) {
     volatile uint32_t x=1;
     uint64_t start=ns();
-    for(uint32_t i=0;i<20000000U;i++) x=x*1664525U+1013904223U;
+    for(uint32_t i=0;i<200000000U;i++) x=x*1664525U+1013904223U;
     uint64_t elapsed=ns()-start;
     printf("BX_CPU_BENCH %" PRIu32 " %" PRIu64 "\n",x,elapsed);
     fflush(stdout);
