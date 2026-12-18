@@ -3,3 +3,5 @@
 8.1 initial host baseline: CI 50303451983, all checksum and QMP checks passed. Five samples, 20 million dependent integer operations. Median native host 21.907 ms; TCG default 96.246 ms; single 135.368 ms; TB128 68.335 ms. High dispersion and different host/guest ISA mean no general speedup claim. No production settings changed.
 
 8.2 follow-up: 200 million operations, ten rotated trials, default/single/TB64/TB128/TB256, per-process peak RSS and wall/guest time. Host CI only, not Android or WASM comparison. Require repeated evidence before selecting a setting.
+
+Follow-up CI 50303995991 passed: default 575.783 ms / 255692 KiB; TB64 575.697 ms / 251132 KiB; TB128 575.090 ms / 251282 KiB; TB256 574.893 ms / 251192 KiB; single 575.735 ms / 255578 KiB. No meaningful CPU gain established. TB64 is a memory candidate only. WASM and Android regression jobs succeeded (50303995920, 50303995915). Stage 8.3 measures a fixed 64 MiB write/read workload at 256/512/768 MiB guest RAM, default versus TB64, five rotated trials. Host-only; no production change.

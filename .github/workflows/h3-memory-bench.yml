@@ -1,0 +1,26 @@
+name: H3 Stage 8 memory baseline
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/memory-bench*'
+      - '.github/workflows/h3-memory-bench.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-arm gcc-aarch64-linux-gnu
+      - name: Measure fixed memory workload
+        run: |
+          cd native-dev1
+          bash h3-dev/qemu-android/prepare-linux-fixture.sh
+          gcc -O2 -Wall -Wextra -Werror h3-dev/memory-bench.c -o "$RUNNER_TEMP/memory-native"
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror h3-dev/memory-bench.c -o "$RUNNER_TEMP/memory-guest"
+          python3 h3-dev/make-initramfs.py "$RUNNER_TEMP/memory-guest" "$RUNNER_TEMP/memory.cpio"
+          qemu-system-aarch64 --version
+          lscpu
+          python3 h3-dev/memory-bench.py h3-android-probe/build/generated/qemu-assets/qemu/linux.Image "$RUNNER_TEMP/memory.cpio" "$RUNNER_TEMP/memory-native"
