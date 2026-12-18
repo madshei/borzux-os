@@ -35,3 +35,31 @@ with tempfile.TemporaryDirectory(prefix="bx-recovery-") as work:
     assert digest(disk)==original and digest(legacy)==legacy_pin
     print("H3_RECOVERY_DAMAGED_PRIMARY_REJECT_PASS")
     print("H3_RECOVERY_LEGACY_UNCHANGED_PASS")
+
+    # Interrupt a staging writer after a durable partial copy, before publication.
+    import os, sys
+    staging=root/"migration.pending"
+    target=root/"migration.raw"
+    writer="""
+import os,sys,time
+with open(sys.argv[1],"xb") as f:
+    f.write(b"PARTIAL_MIGRATION")
+    f.flush()
+    os.fsync(f.fileno())
+    print("STAGED",flush=True)
+    time.sleep(60)
+"""
+    proc=subprocess.Popen([sys.executable,"-c",writer,str(staging)],stdout=subprocess.PIPE,text=True)
+    try:
+        assert proc.stdout.readline().strip()=="STAGED"
+        proc.kill()
+        assert proc.wait(timeout=5)<0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        proc.stdout.close()
+    assert staging.read_bytes()==b"PARTIAL_MIGRATION"
+    assert not target.exists()
+    assert digest(disk)==original and digest(legacy)==legacy_pin
+    print("H3_RECOVERY_INTERRUPTED_STAGING_PASS")
