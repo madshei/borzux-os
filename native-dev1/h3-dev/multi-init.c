@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <time.h>
 #include <linux/fs.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
@@ -70,6 +71,14 @@ int main(void){
  if(ok)ok=check(access("/dev/vda",F_OK),"virtio-device");
  if(ok)ok=load_modules();
  if(ok)ok=check(mkdir("/proc",0700),"proc-dir") && check(mount("proc","/proc","proc",MS_NOSUID|MS_NODEV|MS_NOEXEC,NULL),"proc");
+ struct timespec now={0};
+ if(ok)ok=check(clock_gettime(CLOCK_REALTIME,&now),"clock-read");
+ fprintf(stderr,"PERSIST_CLOCK_INITIAL %lld\n",(long long)now.tv_sec);
+ /* Offline fixture has no trusted RTC. Set a deterministic nonzero test epoch
+  * before any writable filesystem is mounted, to avoid epoch-zero dtime. */
+ if(ok && now.tv_sec<1700000000){struct timespec fixture={1700000000,0};ok=check(clock_settime(CLOCK_REALTIME,&fixture),"fixture-clock");}
+ if(ok)ok=check(clock_gettime(CLOCK_REALTIME,&now),"clock-verify") && now.tv_sec>=1700000000;
+ fprintf(stderr,"PERSIST_CLOCK_READY %lld\n",(long long)now.tv_sec);
  int mode=ok?phase():0;
  if(!mode)ok=0;
  if(ok)ok=check(mount("sysfs","/sys","sysfs",MS_RDONLY|MS_NODEV|MS_NOSUID|MS_NOEXEC,NULL),"sysfs");
