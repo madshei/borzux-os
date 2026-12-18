@@ -42,7 +42,7 @@ def run_one(kernel, initrd, vcpus):
         args = ["qemu-system-aarch64", "-no-user-config", "-nodefaults",
                 "-machine", "virt", "-cpu", "cortex-a57", "-accel", "tcg,thread=multi",
                 "-smp", str(vcpus), "-m", "512M", "-display", "none", "-monitor", "none",
-                "-nic", "none", "-qmp", f"unix:{qmp_path},server=on,wait=off",
+                "-nic", "none", "-qmp", f"unix:{qmp_path},server=on,wait=off", "-S",
                 "-serial", f"file:{serial}", "-action",
                 "reboot=reset,shutdown=poweroff,panic=exit-failure",
                 "-kernel", str(kernel), "-initrd", str(initrd),
@@ -69,7 +69,11 @@ def run_one(kernel, initrd, vcpus):
                 greeting, pending = qmp_read_line(sock, pending, 5)
                 assert "QMP" in greeting
                 sock.sendall(b'{"execute":"qmp_capabilities","id":"cap"}\r\n')
-                cap = False
+                cap_response, pending = qmp_read_line(sock, pending, 5)
+                assert cap_response.get("id") == "cap" and "return" in cap_response
+                cap = True
+                boot_started = time.monotonic_ns()
+                sock.sendall(b'{"execute":"cont","id":"boot"}\r\n')
                 ready_ns = None
                 console = ""
                 serial_offset = 0
@@ -87,7 +91,7 @@ def run_one(kernel, initrd, vcpus):
                     if fresh:
                         console += fresh
                         if READY in console and ready_ns is None:
-                            ready_ns = time.monotonic_ns() - started
+                            ready_ns = time.monotonic_ns() - boot_started
                     if FAIL in console or "Kernel panic" in console:
                         raise RuntimeError("Guest boot failed")
                     for line in pending.split(b"\n")[:-1]:
@@ -99,7 +103,7 @@ def run_one(kernel, initrd, vcpus):
                         qmp_events.append(event)
                     if b"\n" in pending:
                         pending = pending.split(b"\n")[-1]
-                    if proc.poll() is not None and cap and any(e.get("event") == "SHUTDOWN" for e in qmp_events):
+                    if proc.poll() is not None and cap and any(e.get("id") == "boot" and "return" in e for e in qmp_events) and any(e.get("event") == "SHUTDOWN" for e in qmp_events):
                         break
                     readable, _, _ = select.select([sock], [], [], 0.02)
                     if readable:
@@ -110,6 +114,7 @@ def run_one(kernel, initrd, vcpus):
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait(timeout=5)
+                    print("H3_BOOT_TIMEOUT", console[-4000:], qmp_events, (root / "qemu.log").read_text(errors="replace")[-2000:], flush=True)
                     raise TimeoutError("Guest did not shut down before deadline")
                 duration = time.monotonic_ns() - started
                 if pending.strip():
@@ -124,7 +129,7 @@ def run_one(kernel, initrd, vcpus):
                 assert proc.returncode == 0, f"QEMU exit {proc.returncode}: {qemu_output[-2000:]}"
                 assert console.count(READY) == 1 and FAIL not in console
                 assert ready_ns is not None and ready_ns > 0
-                assert cap and len(shutdown) == 1
+                assert cap and any(e.get("id") == "boot" and "return" in e for e in qmp_events) and len(shutdown) == 1
                 assert shutdown[0]["data"].get("guest") is True
                 assert shutdown[0]["data"].get("reason") == "guest-shutdown"
                 assert len(rss_lines) == 1
