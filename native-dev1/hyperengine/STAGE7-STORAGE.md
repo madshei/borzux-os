@@ -115,3 +115,11 @@ Policy tests passed in run 50246158406. Add real two-boot sibling sentinel integ
 - Runs 50250441537 and 50250441909: development and VirtIO storage workflows succeeded.
 
 Host fixture scope is complete. Android storage admission, real device isolation and lifecycle enforcement remain open for 7.9/7.10; no production dispatch, migration or user disk changes are authorized. Next: 7.8 recovery and migration safety, using disposable fixtures only.
+
+### 7.8 — disposable host recovery fixtures PASS
+
+Run 50251497848 verifies read-only damaged-image inspection, unchanged source/legacy sentinel, interrupted staging, no-overwrite publication, verified copy, and paused QEMU kill. Run 50251767168 verifies normal VirtIO flush and forced QEMU termination after the guest write-start marker; offline e2fsck -fn returned 0 and image SHA-256 remained unchanged during inspection. This does not establish durability of unflushed writes, repair of arbitrary corruption, or real migration. The copy-publication fixture is not a production migration implementation. No user disk is migrated or repaired.
+
+### 7.9 — Android integration admission
+
+Next gate: development-only private storage namespace, permanent lease, verified base/kernel identities, exclusive staging and fail-closed admission before any QEMU disk attachment. Retain production WASM-only dispatch. Device qualification and real migration remain separate gates.
