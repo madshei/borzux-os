@@ -1,0 +1,19 @@
+name: H3 Stage 7 storage policy
+on:
+  push:
+    branches: [h3-native-qemu-dev]
+    paths:
+      - 'native-dev1/h3-dev/storage-policy*'
+      - 'native-dev1/hyperengine/distros.mjs'
+      - '.github/workflows/h3-storage-policy.yml'
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test native-dev1/h3-dev/storage-policy.test.mjs

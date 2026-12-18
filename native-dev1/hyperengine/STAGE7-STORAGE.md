@@ -1,0 +1,59 @@
+# H3 Stage 7 — Multi-Distro & Persistence
+2026-12-18 — Architecture review candidate (7.1)
+Baseline: d2420c13c57b015bc253c598c7d1f410e94c2d4b
+
+## Findings from source review
+- runtime/assets.py verifies pinned System and six qualified ZIPs; EROFS
+  magic is checked for the six qualified images. This does not establish
+  ARM64 ELF ABI or suitability for boot under a standard Linux kernel.
+- runtime/disk.mjs uses raw sparse ext4, 4/8/16 GiB, with flush tracking.
+  Debian uses data.ext4; others use data-<distro>.ext4. These remain WASM-only.
+- QemuBoot.java currently uses a diskless AArch64 virt machine, TCG split-wx,
+  512 MiB, one CPU, no NIC, private QMP and guest-shutdown verdict.
+- prepare-linux-fixture.sh selects an Ubuntu ARM64 kernel via signed apt
+  metadata. Stage 6 verified Image hash
+  1245bde3616020288f7ed6a823640c3207c58c67212287c139665141f95558aa.
+  Selection is not a permanent version pin. Do not silently advance it.
+  Built-in versus modular VirtIO, EROFS, ext4 and overlay support is unverified.
+- WASM kernel pin 5164cd981975274d0a8d585191bad15662a5eaa9 stays unchanged.
+
+## Storage design v1 (development only)
+Private app-owned directory h3-storage-v1/<distro>/, separate from WASM.
+Allowlisted distro IDs: debian alpine kali ubuntu archlinux fedora void.
+Immutable verified ARM64 base image, dedicated raw ext4 data image, and
+manifest recording schema, engine, distro, image hashes, ABI, geometry and
+kernel provenance. No shared writable image, qcow backing chain, host
+filesystem passthrough, arbitrary QEMU arguments or network.
+First 7.2 fixture: fresh 64 MiB raw ext4, not a production size decision.
+Attach explicitly as raw VirtIO block, cache=writeback with flushes enabled,
+no cache=unsafe, no discard initially. Use fixed internal filenames and
+structured blockdev arguments; no user-controlled path interpolation.
+Use permanent per-storage lock plus engine admission before staging.
+Exclusive creation, fsync file and directory, no overwrite of existing
+image; reject symlinks, hardlinks, invalid geometry and manifest mismatch.
+Retain locks and quarantine on unconfirmed termination. Clean shutdown
+requires guest sync/unmount, QMP guest-shutdown, exit zero and reader end.
+Never treat forced stop as clean; offline read-only fsck before recovery.
+No automatic repair, migration, resize or access to existing WASM disks.
+
+## 7.1 executable gate
+Host policy test verifies disjoint namespaces, fixed distro allowlist,
+strict fixture geometry, immutable manifest identity, and rejection of
+legacy filenames and traversal. It does not open or modify disks.
+Next, inspect actual pinned ARM64 kernel configuration and modules,
+and inspect ELF headers in pinned rootfs images before choosing a boot
+strategy. If incompatible, report the blocker; separate signed ARM64
+distro source requires explicit provenance and qualification.
+
+## Remaining stages
+7.2 VirtIO block fixture and flush verification
+7.3 Debian ARM64 boot and shell
+7.4 persistence across clean reboot
+7.5 seven-distro matrix
+7.6 Native ABI compatibility (trusted Bionic only until proven otherwise)
+7.7 isolation and security
+7.8 recovery and migration safety (copies only)
+7.9 controlled Android integration
+7.10 CI, physical device, final review
+
+No production release or signing changes. No Stage 7 PASS until evidence.
