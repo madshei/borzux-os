@@ -7,3 +7,12 @@
 Follow-up CI 50303995991 passed: default 575.783 ms / 255692 KiB; TB64 575.697 ms / 251132 KiB; TB128 575.090 ms / 251282 KiB; TB256 574.893 ms / 251192 KiB; single 575.735 ms / 255578 KiB. No meaningful CPU gain established. TB64 is a memory candidate only. WASM and Android regression jobs succeeded (50303995920, 50303995915). Stage 8.3 measures a fixed 64 MiB write/read workload at 256/512/768 MiB guest RAM, default versus TB64, five rotated trials. Host-only; no production change.
 
 8.3 host memory CI 50305870196 passed. TB64 peak RSS medians 296456/300332/306532 KiB at 256/512/768 MiB guest RAM. Retain 512 MiB pending distro qualification. 8.4 compares buffered and direct host file IO with flushes enabled, five fresh disposable ext4 images per mode, 16 MiB verified payload, guest fsync and QMP shutdown, offline fsck and payload hash. Read timing includes guest cache and verification; not cold disk throughput. No production change.
+
+8.4 host storage CI [50306425159](https://github.com/madshei/borzux-os/actions/runs/50306425159) passed at 640290cb88634efa2f1dd9aa87c89833a7c1a1a8. All five buffered and five direct runs passed QMP, guest payload validation, read-only offline fsck and independent payload SHA-256. Medians (ms; observed range in parentheses):
+
+| Mode | Write + fsync | Cached read + verify | Total QEMU wall |
+| --- | ---: | ---: | ---: |
+| Buffered | 407.697 (393.078–426.430) | 89.875 (87.844–90.911) | 1677.046 (1632.213–1715.234) |
+| Direct | 392.916 (363.318–406.717) | 87.724 (87.338–89.249) | 1622.158 (1594.350–1734.753) |
+
+Direct host file IO reduced median write+sync time by 3.6% in this small sample, with overlapping ranges; not evidence for a general performance gain or Android storage behavior. Flushes remained enabled. H3 development CI 50306425055 and pinned WASM regression 50306424929 also passed. Keep existing production settings and user storage unchanged.
