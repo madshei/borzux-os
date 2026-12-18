@@ -194,8 +194,9 @@ final class ProbeRunner {
                     result.putString("qemu_guest_marker", "BORZUX_H3_LINUX_OK");
                     result.putString("qemu_boot_elapsed_ms", Long.toString(android.os.SystemClock.elapsedRealtime() - started));
                     result.putString("qemu_linux", "BORZUX_H3_ANDROID_QEMU_LINUX_PASS");
-                    // Emulator-only packaged fixture; never access existing guest disks.
-                    if (!physicalOnly && java.util.Arrays.asList(c.getAssets().list("qemu/storage")).contains("SHA256SUMS")) {
+                    // Disposable packaged fixture; never access existing guest disks.
+                    if (physicalOnly) require(java.util.Arrays.asList(c.getAssets().list("qemu/storage")).contains("SHA256SUMS"),"Physical storage fixture missing");
+                    if (java.util.Arrays.asList(c.getAssets().list("qemu/storage")).contains("SHA256SUMS")) {
                         File disk=new File(work,"guest-data.raw");
                         File storageInit=new File(work,"storage.cpio");
                         File readInit=new File(work,"read.cpio");
@@ -213,7 +214,13 @@ final class ProbeRunner {
                             }
                             String manifest;
                             try(InputStream in=c.getAssets().open("qemu/storage/SHA256SUMS")) {
-                                manifest=new String(in.readNBytes(1024),StandardCharsets.US_ASCII);
+                                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                                byte[] buf=new byte[256];
+                                for(int n;(n=in.read(buf))!=-1;) {
+                                    require(bytes.size()+n<=1024,"Storage manifest too large");
+                                    bytes.write(buf,0,n);
+                                }
+                                manifest=new String(bytes.toByteArray(),StandardCharsets.US_ASCII);
                             }
                             String[] names={"initramfs.cpio","guest-data.raw","read.cpio"};
                             File[] outputs={storageInit,disk,readInit};

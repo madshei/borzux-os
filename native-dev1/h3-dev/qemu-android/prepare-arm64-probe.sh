@@ -15,6 +15,7 @@ install -m 755 "$qemu" "$libs/arm64-v8a/libborzux_h3_qemu.so"
 # Refuse mixed or stale QEMU inputs rather than deleting anything.
 test ! -e "$libs/x86_64/libborzux_h3_qemu.so"
 bash h3-dev/qemu-android/prepare-linux-fixture.sh
+bash h3-dev/qemu-android/prepare-storage-fixture.sh
 bash h3-dev/build-android-probe.sh
 apk=h3-android-probe/build/outputs/apk/debug/h3-android-probe-debug.apk
 python3 h3-dev/qemu-android/verify-probe-package.py "$apk" "$qemu" \

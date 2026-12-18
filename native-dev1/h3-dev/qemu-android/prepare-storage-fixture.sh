@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Development-only fixture, separate from the diskless phone package.
+# Development-only fixture for emulator and physical probe packages.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 assets=h3-android-probe/build/generated/qemu-assets/qemu
