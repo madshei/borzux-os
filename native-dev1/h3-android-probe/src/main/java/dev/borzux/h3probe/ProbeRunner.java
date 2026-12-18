@@ -63,6 +63,8 @@ final class ProbeRunner {
     // Serializes the activity and instrumentation in the same process.
     static synchronized Result run(Context c, boolean qemuBoot, boolean physicalOnly) {
         Bundle result = new Bundle();
+        // H4 capability data is collected inside this app process; it never relies on adb shell.
+        AvfKvmProbe.append(c, result);
         EngineCoordinator engines = new EngineCoordinator();
         try {
             require(!poisoned, "Previous engine termination unconfirmed; restart probe process");
