@@ -16,10 +16,13 @@ restrictions can prevent this. See https://developer.android.com/tools/adb.
 2. In Termux install android-tools and python. Pair and connect to the phone
    through Developer options > Wireless debugging; use the distinct pairing
    and connection ports shown by Android. Do not share pairing codes.
-3. Check adb devices and adb -s SERIAL shell run-as dev.borzux.lab id.
-   Stop if run-as fails; do not uninstall.
+3. Check `adb devices`. The current modular preview package is
+   `dev.borzux.lab.preview030`; older debug builds may use
+   `dev.borzux.lab`. The export helper auto-detects exactly one supported,
+   debuggable package. Stop if detection is ambiguous or run-as fails; do not
+   uninstall or clear app data.
 4. Save the helper to Termux private storage, and run:
-   bash export-legacy-disk.sh SERIAL fedora fedora-build96.ext4.gz
+   bash export-legacy-disk.sh SERIAL fedora fedora-build105.ext4.gz
    Replace SERIAL with the exact connected device identifier. Each distro is
    exported separately. The helper validates source size, EXT4 magic, full
    SHA-256, and source stability. It never writes to the original app.
@@ -28,9 +31,9 @@ restrictions can prevent this. See https://developer.android.com/tools/adb.
    to GitHub or chat. Disable wireless debugging after the operation.
 
 This is an export-only rescue utility. Restore into a permanently signed APK
-must be separately designed and qualified (including sparse file geometry,
-matching EROFS base, no-overwrite handling and clean boot). A successful export
-does not by itself establish that migration works. Do not delete the old app.
+must be separately qualified (including sparse file geometry, matching EROFS
+base, no-overwrite handling and clean boot). A successful export does not by
+itself establish that migration works. Do not delete the old app.
 
 ## Manifest verification
 
@@ -39,7 +42,7 @@ EXT4 SHA-256 and original EROFS SHA-256. Keep both files together privately.
 An incomplete pair is not a valid backup. Verify with:
 
 ```sh
-python3 verify-legacy-backup.py fedora-build96.ext4.gz fedora-build96.ext4.gz.json --distro fedora --base-sha256 TRUSTED_BASE_SHA256
+python3 verify-legacy-backup.py fedora-build105.ext4.gz fedora-build105.ext4.gz.json --distro fedora --base-sha256 TRUSTED_BASE_SHA256
 ```
 
 Replace TRUSTED_BASE_SHA256 with the independently verified target EROFS hash
@@ -54,7 +57,7 @@ Termux storage (requires Python 3.11+ and a filesystem supporting hard links).
 It does not install into Android or overwrite any existing disk.
 
 ```sh
-python3 restore-legacy-backup.py fedora-build96.ext4.gz fedora-build96.ext4.gz.json restored-fedora.ext4 --distro fedora --base-sha256 TRUSTED_BASE_SHA256
+python3 restore-legacy-backup.py fedora-build105.ext4.gz fedora-build105.ext4.gz.json restored-fedora.ext4 --distro fedora --base-sha256 TRUSTED_BASE_SHA256
 ```
 
 Keep the original app and backup. Destination app import and clean boot are
